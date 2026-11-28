@@ -1,7 +1,11 @@
 *.key
+*.out
+*.err
+*.log
 build/
 feed/
 keys/private/
 tests/stub/*.log
 tests/stub/stock-lab.tgz
 __pycache__/
+.mcp.json
