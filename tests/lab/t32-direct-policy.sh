@@ -9,7 +9,8 @@ leak() { nft list chain inet labwatch post 2>/dev/null | sed -n 's/.*packets \([
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 inset() { nft get element inet detour $1 "{ $2 }" >/dev/null 2>&1 && echo yes || echo no; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
-st() { jsonfilter -i /tmp/detour/lists/$1.status -e "@.$2" 2>/dev/null; }
+# a list's state is written before its run ends (the sets, dnsmasq's restart, the flows reset): read once the run is over
+st() { pgrep -f libexec/detour/lists-update >/dev/null && return; jsonfilter -i /tmp/detour/lists/$1.status -e "@.$2" 2>/dev/null; }
 reload() { R=$(ubus call detour reload); echo "$R" | grep -q '"ok": true' || bad "reload: $R"; conntrack -F >/dev/null 2>&1; sleep 1; }
 # 1.1.1.1 from the client: through exit 1 (1), through the WAN (the leak counter of 1.1.1.0/24) (1)
 meas() { a=$(excnt 1); l=$(leak); cl "curl -s -m 6 -o /dev/null https://$1/" >/dev/null; echo "$(( $(excnt 1) - a > 0 ? 1 : 0 )) $(( $(leak) - l > 0 ? 1 : 0 ))"; }
@@ -117,11 +118,12 @@ U
 reload
 cl "nslookup example.com 192.168.1.1" >/dev/null
 waitfor yes "inset dom4_p$DID $A" 15 || true
-n0=$(logread | grep -c 'domains taken off a policy')
+# the last such line, not their count: the log ring drops old lines (dnsmasq restarts write many)
+n0=$(logread | grep 'domains taken off a policy' | tail -1)
 uci del_list detour.tdir.domain=example.com; uci commit detour
 reload; sleep 8
 [ "$(inset dom4_p$DID $A)" = yes ] && ok "\"com\" in the policy keeps example.com's $A" || bad "$A forgotten although \"com\" is in the policy"
-[ "$(logread | grep -c 'domains taken off a policy')" = "$n0" ] && ok "nothing forgotten" || bad "forgotten: $(logread | grep 'taken off' | tail -1)"
+[ "$(logread | grep 'domains taken off a policy' | tail -1)" = "$n0" ] && ok "nothing forgotten" || bad "forgotten: $(logread | grep 'taken off' | tail -1)"
 uci del_list detour.tdir.domain=com; uci commit detour; reload
 
 echo "== not a policy for the router's DNS, no 'no valid exit'"

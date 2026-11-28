@@ -155,7 +155,13 @@ return baseclass.extend({
 		if ((m = line.match(/^(start|reload|import): (\d+) exits, (\d+) policies$/)))
 			return ({ 'start': _('Detour started'), 'reload': _('Settings applied'), 'import': _('Settings imported') }[m[1]]) + ': ' +
 				N_(+m[2], '%d exit', '%d exits').format(+m[2]) + ', ' + N_(+m[3], '%d policy', '%d policies').format(+m[3]);
-		if ((m = line.match(/^new under a policy: .* - their direct flows reset \((\d+)\)$/))) return _('New addresses, devices or ports under a policy: their open direct connections were reset');
+		if ((m = line.match(/^new under a policy: .* - their (direct )?flows reset \((\d+)\)$/))) return _('New addresses, devices or ports under a policy: their open direct connections were reset');
+		if ((m = line.match(/^moved off policy (\S+): .* - their flows reset \((\d+)\)$/))) return _('Addresses, devices or ports left policy %s: their open connections through it were reset').format(L(m[1]));
+		if ((m = line.match(/^policy (\S+) lost what it covered: its flows reset \((\d+)\)$/))) return _('Policy %s was removed or switched off: its open connections were reset').format(L(m[1]));
+		if ((m = line.match(/^a list left policy (\S+): its flows reset \((\d+)\)$/))) return _('A list left policy %s: its open connections were reset').format(L(m[1]));
+		if ((m = line.match(/^domains new in a policy: (\d+), (\d+) addresses, their direct flows reset \((\d+)\)$/)))
+			return _('Sites added to a policy: their addresses are known at once, open direct connections to them were reset');
+		if ((m = line.match(/^lists changed: direct connections of the home networks reset/))) return _('The lists changed: open direct connections were reset, they go by the new lists');
 		if ((m = line.match(/^WARP (\S+) moved to (\S+) \(colo (\S+), was (\S+)\)$/))) return _('WARP %s moved to point %s (was %s)').format(L(m[1]), m[3], m[4]);
 		if ((m = line.match(/^WARP (\S+): pool scan, (\d+) tried, (\d+) added, (\d+) dropped, (\d+) in the pool$/)))
 			return _('WARP %s: the address pool was checked - %d tried, %d added, %d removed, %d in the pool').format(L(m[1]), +m[2], +m[3], +m[4], +m[5]);

@@ -182,6 +182,9 @@ export function render(cfg, active, opts) {
 	// answers of LAN devices to connections that came from outside (port forwards) are not new flows: they
 	// go back the way the connection came, whatever policy the device is under
 	add(sprintf('add rule %s prerouting ct direction reply return', T));
+	// to the router itself (DNS, LuCI, SSH): never routed through an exit, so not classified and not pinned - the
+	// resets of direct flows (rules or lists changed) must not cut the owner's own connections to the router
+	add(sprintf('add rule %s prerouting fib daddr type local return comment "to the router itself"', T));
 	add(sprintf('add rule %s prerouting meta nfproto ipv4 jump classify', T));
 	add(sprintf('add rule %s prerouting meta mark & %s != 0 meta mark & %s vmap @pol2exit', T, hex(K.pol), hex(K.pol)));
 	add(sprintf('add rule %s prerouting meta mark & %s != 0 ct mark set meta mark & %s', T, hex(K.both), hex(K.both)));

@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import { cursor } from 'uci';
 import { run, shq, marks, pol_mark, RUN, dnsproxy_bin } from 'detour.core';
+import * as net from 'detour.net';
 
 export const SERVERS = RUN + '/dns.servers';
 const CONF = 'detour.conf';
@@ -250,4 +251,28 @@ export function forget(gone) {
 			}
 	}
 	return { domains: done, kept, addrs: n };
+};
+
+// Domains new in a policy ("<policy id> <domain>"): the domain (and www.) is looked up through dnsmasq at once - its
+// answer fills the policy's set - and the direct flows of the home networks to those addresses are dropped, so the
+// next connection takes the policy. Without it the devices keep the addresses they had (their own DNS cache) and
+// the connections they have, and the policy would apply only as those expire. Run by "detour dom-learn" in the
+// background. -> { domains, addrs, flows }
+export function learn(added) {
+	let n = 0, flows = 0, done = 0;
+	const seen = {};
+	for (let k in added) {
+		const sp = index(k, ' '), pid = int(substr(k, 0, sp)), d = substr(k, sp + 1);
+		if (!pid || !length(d)) continue;
+		done++;
+		for (let h in [ d, 'www.' + d ])
+			for (let ip in addrs(h)) {
+				// only IPv4 is classified (IPv6 of policy domains is suppressed)
+				if (index(ip, ':') >= 0 || seen[ip]) continue;
+				seen[ip] = true;
+				n++;
+				flows += net.flush_unclassified([ ip ], [], [], []);
+			}
+	}
+	return { domains: done, addrs: n, flows };
 };

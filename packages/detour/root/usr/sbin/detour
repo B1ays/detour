@@ -7,6 +7,7 @@ import * as core from 'detour.core';
 import * as nft from 'detour.nft';
 import * as fw from 'detour.fw';
 import * as dns from 'detour.dns';
+import * as net from 'detour.net';
 import * as engines from 'detour.engines';
 import * as links from 'detour.links';
 import * as warp from 'detour.warp';
@@ -86,6 +87,21 @@ case 'dom-forget': {
 	const keys = filter(map(split(fs.readfile(f) ?? '', '\n'), (l) => trim(l)), (x) => length(x));
 	if (match(f, /^\/tmp\/detour\/forget-/)) fs.unlink(f);
 	printf('%J\n', dns.forget(keys));
+	exit(0);
+}
+case 'dom-learn': {
+	// detour dom-learn <file>: domains new in a policy, "<policy id> <domain>" a line (detourd, after a reload, in the
+	// background): looked up now (dnsmasq fills the set), the direct flows to their addresses dropped; the file goes
+	const f = ARGV[1] ?? '';
+	const keys = filter(map(split(fs.readfile(f) ?? '', '\n'), (l) => trim(l)), (x) => length(x));
+	if (match(f, /^\/tmp\/detour\/learn-/)) fs.unlink(f);
+	printf('%J\n', dns.learn(keys));
+	exit(0);
+}
+case 'flows-reset': {
+	// detour flows-reset: the direct flows of the home networks are dropped (lists-update, when the lists changed:
+	// what went directly may be under a policy now) -> the number of flows
+	print(net.flush_direct_lan(), '\n');
 	exit(0);
 }
 case 'dns-upstreams': {

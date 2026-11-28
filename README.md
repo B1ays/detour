@@ -87,6 +87,8 @@ flowchart LR
 
 **Exit failover.** The `detourd` daemon checks exits with a real request (`https://1.1.1.1/cdn-cgi/trace`). An exit that is down, has just started, or sends without getting answers is checked every `probe_period` seconds (2 by default). A working idle exit is checked every `probe_idle` seconds (30 by default), and one carrying traffic and getting answers once a minute. After `fails` consecutive failures (2 by default) the exit is considered down, policies move to the next exit, and connections through the old exit are reset.
 
+**Changes reach open connections.** A connection keeps the way it got when it opened, so when the rules change, the connections they concern are reset and reconnect by the new rules within seconds — no reboot is needed. This happens to direct connections to addresses, devices, sources, networks and ports that come under a policy, and to a policy's connections when something leaves it or the policy is removed or switched off. A site added to a policy is looked up at once, so its addresses are in the policy before the devices ask again, and its direct connections are reset. When a list update brings in other addresses (a new list, the nightly download), the direct connections of the home networks are reset. A device that keeps an address in its own DNS cache, or a browser with secure DNS (DoH), only reaches the policy for a site once it asks the router again.
+
 **Resilience.**
 - Routing rules come up early at boot (the `detour-fw` service, before dnsmasq), without the daemon.
 - Rules are reloaded in place, without deleting the table: there is no window for a leak.

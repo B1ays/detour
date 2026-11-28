@@ -7,7 +7,8 @@ cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 B=http://10.0.2.2:8765/tests/stub/lists
-st() { jsonfilter -i /tmp/detour/lists/$1.status -e "@.$2" 2>/dev/null; }
+# a list's state is written before its run ends (the sets, dnsmasq's restart, the flows reset): read once the run is over
+st() { pgrep -f libexec/detour/lists-update >/dev/null && return; jsonfilter -i /tmp/detour/lists/$1.status -e "@.$2" 2>/dev/null; }
 # the lists of earlier tests may still be loading: one run at a time, so ours would wait
 # behind them longer than the checks below allow - this test is about our lists, not that queue
 i=0; while pgrep -f /usr/libexec/detour/lists-update >/dev/null && [ $i -lt 300 ]; do sleep 2; i=$((i+2)); done

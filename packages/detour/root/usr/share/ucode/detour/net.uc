@@ -171,35 +171,54 @@ export function remove_all(forget) {
 	discard6(false);
 };
 
-// Flows that took no policy (ct mark 0, or "decided: directly") towards destinations / from devices that have just
-// come under a policy. Unoffloaded, their next packet is classified anew and moves to the exit; offloaded
-// (fw4 flowtable - BE7000: software for Wi-Fi and the engines' tun, PPE for wired ports) they keep going
-// directly and never meet our rules again. Deleting the entry gives both cases the same outcome.
-export function flush_unclassified(dsts, macs, ports, srcs) {
+// the marks of flows that took no policy: never classified (0) and classified as "directly" (the cached decision).
+// Flows to the router itself are not classified (0): selections by source or port take only "directly", or a
+// device newly under a policy would lose its SSH / LuCI connection to the router.
+export function direct_marks(by_dst) {
 	const L = marks();
-	// both kinds: never classified (0) and classified as "directly" (the cached decision)
-	const del = (args) => { for (let v in [ 0, L.direct ]) run(sprintf('conntrack -D -m 0x%x/0x%x %s', v, L.both, args)); };
+	return by_dst ? [ [ 0, L.both ], [ L.direct, L.both ] ] : [ [ L.direct, L.both ] ];
+};
+
+// "1.2.3.0/24" -> [ "1.2.3.0", "255.255.255.0" ]
+function net4(d) {
+	const m = match(d, /^([0-9.]+)(\/([0-9]+))?$/);
+	if (!m) return null;
+	const len = (m[3] != null) ? int(m[3]) : 32;
+	const v = (len == 0) ? 0 : ((0xffffffff << (32 - len)) & 0xffffffff);
+	return [ m[1], sprintf('%d.%d.%d.%d', (v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255) ];
+}
+
+// the marks of a policy's flows, whatever exit (or none: on_down 'direct') they are pinned to
+export function policy_marks(pid) {
+	return [ [ pol_mark(pid), 0xff << marks().shift ] ];
+};
+
+// conntrack -D, the number of flows it deleted
+function ct_del(args) {
+	const m = match(run('conntrack -D ' + args).out, /([0-9]+) flow entries/);
+	return m ? int(m[1]) : 0;
+}
+
+// Flows pinned by the old rules: direct ones (mk null: ct mark 0 or "decided: directly") towards destinations / from
+// devices that have just come under a policy, or a policy's (mk = policy_marks) for what has left it. Unoffloaded,
+// their next packet is classified anew and takes the new way; offloaded (fw4 flowtable - BE7000: software for Wi-Fi
+// and the engines' tun, PPE for wired ports) they keep the old way and never meet our rules again. Deleting the
+// entry gives both cases the same outcome. -> the number of flows deleted
+export function flush_unclassified(dsts, macs, ports, srcs, mk) {
 	let n = 0;
-	// "1.2.3.0/24" -> [ "1.2.3.0", "255.255.255.0" ]
-	const net4 = (d) => {
-		const m = match(d, /^([0-9.]+)(\/([0-9]+))?$/);
-		if (!m) return null;
-		const len = (m[3] != null) ? int(m[3]) : 32;
-		const v = (len == 0) ? 0 : ((0xffffffff << (32 - len)) & 0xffffffff);
-		return [ m[1], sprintf('%d.%d.%d.%d', (v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255) ];
-	};
-	for (let d in dsts) { const x = net4(d); if (x) { del(sprintf('-d %s --mask-dst %s', x[0], x[1])); n++; } }
-	for (let d in srcs ?? []) { const x = net4(d); if (x) { del(sprintf('-s %s --mask-src %s', x[0], x[1])); n++; } }
+	const del = (args, by_dst) => { for (let x in mk ?? direct_marks(by_dst)) n += ct_del(sprintf('-m 0x%x/0x%x %s', x[0], x[1], args)); };
+	for (let d in dsts) { const x = net4(d); if (x) del(sprintf('-d %s --mask-dst %s', x[0], x[1]), true); }
+	for (let d in srcs ?? []) { const x = net4(d); if (x) del(sprintf('-s %s --mask-src %s', x[0], x[1])); }
 	if (length(macs)) {
 		const neigh = run('ip -4 neigh show').out;
 		for (let l in split(neigh, '\n')) {
 			const x = match(l, /^([0-9.]+) .*lladdr ([0-9a-f:]+)/);
-			if (x && index(macs, x[2]) >= 0) { del('-s ' + x[1]); n++; }
+			if (x && index(macs, x[2]) >= 0) del('-s ' + x[1]);
 		}
 	}
 	for (let pp in ports ?? []) {
 		const x = match(pp, /^(tcp|udp)\/([0-9]+)$/);   // "tcp/443"; ranges are left to expire
-		if (x) { del(sprintf('-p %s --dport %s', x[1], x[2])); n++; }
+		if (x) del(sprintf('-p %s --dport %s', x[1], x[2]));
 	}
 	return n;
 };
@@ -217,6 +236,45 @@ export function dev_nets4(dev) {
 		push(out, sprintf('%d.%d.%d.%d/%d', (v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255, len));
 	}
 	return out;
+};
+
+// the IPv4 subnets of the home networks (the lan_ifs set): only their flows are reset, never the router's own
+// (the engines' connections to their servers, SSH, ...)
+export function lan_nets4() {
+	const out = [];
+	let j = null;
+	try { j = json(run('nft -j list set inet detour lan_ifs').out); } catch (e) { }
+	for (let o in j?.nftables ?? [])
+		for (let d in o.set?.elem ?? []) if (type(d) == 'string') for (let s in dev_nets4(d)) push(out, s);
+	return out;
+};
+
+// the direct flows of the home networks (the lists changed: what goes directly now may be theirs) -> flows deleted.
+// By destination, the router's own addresses left out: flows to it pinned "directly" before it stopped classifying
+// them (an upgrade from an older version) must not be cut either.
+export function flush_direct_lan() {
+	const L = marks(), local = {};
+	for (let l in split(run('ip -4 -o addr show').out, '\n')) { const m = match(l, / inet ([0-9.]+)\//); if (m) local[m[1]] = true; }
+	let n = 0;
+	for (let s in lan_nets4()) {
+		const x = net4(s);
+		if (!x) continue;
+		const sel = sprintf('-m 0x%x/0x%x -s %s --mask-src %s', L.direct, L.both, x[0], x[1]);
+		const dsts = {};
+		for (let l in split(run('conntrack -L -f ipv4 ' + sel).out, '\n')) {
+			const m = match(l, / dst=([0-9.]+) /);   // the first dst=: the original direction
+			if (m && !local[m[1]]) dsts[m[1]] = true;
+		}
+		for (let d in dsts) n += ct_del(sel + ' -d ' + d);
+	}
+	return n;
+};
+
+// a policy's flows (it is gone, switched off, a list left it) -> flows deleted
+export function flush_policy_all(pid) {
+	let n = 0;
+	for (let x in policy_marks(pid)) n += ct_del(sprintf('-m 0x%x/0x%x', x[0], x[1]));
+	return n;
 };
 
 export function flush_conntrack_exit(eid) {

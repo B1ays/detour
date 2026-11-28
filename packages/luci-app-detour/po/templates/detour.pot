@@ -267,6 +267,10 @@ msgstr ""
 msgid "A link for v2rayN, v2rayNG, Hiddify, NekoBox, Streisand…"
 msgstr ""
 
+#: root/www/luci-static/resources/detour/msg.js:161
+msgid "A list left policy %s: its open connections were reset"
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/settings.js:225
 msgid "A login needs a password, a password a login"
 msgstr ""
@@ -295,7 +299,7 @@ msgstr ""
 msgid "Access token"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:173
+#: root/www/luci-static/resources/detour/msg.js:179
 msgid "Action «%s» from the panel: %s"
 msgstr ""
 
@@ -337,6 +341,10 @@ msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:345
 msgid "Addresses"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/msg.js:159
+msgid "Addresses, devices or ports left policy %s: their open connections through it were reset"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:352
@@ -663,7 +671,7 @@ msgstr ""
 msgid "Configuration"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:175
+#: root/www/luci-static/resources/detour/msg.js:181
 msgid "Configuration: %s"
 msgstr ""
 
@@ -743,7 +751,7 @@ msgstr ""
 msgid "DNS mode"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:195
+#: root/www/luci-static/resources/detour/msg.js:201
 msgid "DNS through the tunnel: the dnsproxy package is not installed - if the exits fail, the provider's DNS is used unencrypted"
 msgstr ""
 
@@ -1757,6 +1765,10 @@ msgstr ""
 msgid "Policy %s switched from %s to %s"
 msgstr ""
 
+#: root/www/luci-static/resources/detour/msg.js:160
+msgid "Policy %s was removed or switched off: its open connections were reset"
+msgstr ""
+
 #: root/www/luci-static/resources/detour/msg.js:153
 msgid "Policy %s: an exit works again - the traffic goes through it"
 msgstr ""
@@ -2127,6 +2139,10 @@ msgstr ""
 msgid "Sites"
 msgstr ""
 
+#: root/www/luci-static/resources/detour/msg.js:163
+msgid "Sites added to a policy: their addresses are known at once, open direct connections to them were reset"
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/policies.js:101
 msgid "Sites, addresses, devices and lists are added on the policy's page: it opens right after."
 msgstr ""
@@ -2341,6 +2357,10 @@ msgstr ""
 
 #: root/www/luci-static/resources/detour/listsui.js:279
 msgid "The list of categories did not come: %s"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/msg.js:164
+msgid "The lists changed: open direct connections were reset, they go by the new lists"
 msgstr ""
 
 #: root/www/luci-static/resources/detour/listsui.js:99
@@ -2647,7 +2667,7 @@ msgstr ""
 msgid "Two-factor login"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:176
+#: root/www/luci-static/resources/detour/msg.js:182
 msgid "Two-factor login protection: %s"
 msgstr ""
 
@@ -2739,15 +2759,15 @@ msgstr ""
 msgid "Verbose level"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:178
+#: root/www/luci-static/resources/detour/msg.js:184
 msgid "Verbose log switched off"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:177
+#: root/www/luci-static/resources/detour/msg.js:183
 msgid "Verbose log switched on for %d h"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:179
+#: root/www/luci-static/resources/detour/msg.js:185
 msgid "Verbose log: its time is over, the normal level again"
 msgstr ""
 
@@ -2759,31 +2779,31 @@ msgstr ""
 msgid "Vision is used with TCP and TLS or Reality, as the server says."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:159
+#: root/www/luci-static/resources/detour/msg.js:165
 msgid "WARP %s moved to point %s (was %s)"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:167
+#: root/www/luci-static/resources/detour/msg.js:173
 msgid "WARP %s: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:165
+#: root/www/luci-static/resources/detour/msg.js:171
 msgid "WARP %s: no address answered - WARP seems unreachable, the pool is kept"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:166
+#: root/www/luci-static/resources/detour/msg.js:172
 msgid "WARP %s: no address answered through the tunnel"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:162
+#: root/www/luci-static/resources/detour/msg.js:168
 msgid "WARP %s: no address passes the filters of points and countries"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:164
+#: root/www/luci-static/resources/detour/msg.js:170
 msgid "WARP %s: no address with a suitable point answered - the working one stays (%s)"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:161
+#: root/www/luci-static/resources/detour/msg.js:167
 msgid "WARP %s: the address pool was checked - %d tried, %d added, %d removed, %d in the pool"
 msgstr ""
 
@@ -2979,7 +2999,7 @@ msgstr ""
 msgid "add an address or a subnet of a device"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:169
+#: root/www/luci-static/resources/detour/msg.js:175
 msgid "add an exit from a link"
 msgstr ""
 
@@ -3015,7 +3035,7 @@ msgstr ""
 msgid "and %d more: narrow the search"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:172
+#: root/www/luci-static/resources/detour/msg.js:178
 msgid "another server for an exit"
 msgstr ""
 
@@ -3083,11 +3103,11 @@ msgstr ""
 msgid "checking…"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:171
+#: root/www/luci-static/resources/detour/msg.js:177
 msgid "choose a server of a subscription"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:172
+#: root/www/luci-static/resources/detour/msg.js:178
 msgid "collect the logs"
 msgstr ""
 
@@ -3139,7 +3159,7 @@ msgstr ""
 msgid "domains and addresses"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:173
+#: root/www/luci-static/resources/detour/msg.js:179
 msgid "done"
 msgstr ""
 
@@ -3155,7 +3175,7 @@ msgstr ""
 msgid "downloaded %s, uploaded %s"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:171
+#: root/www/luci-static/resources/detour/msg.js:177
 msgid "edit an exit"
 msgstr ""
 
@@ -3167,7 +3187,7 @@ msgstr ""
 msgid "empty: no obfuscation"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:196
+#: root/www/luci-static/resources/detour/msg.js:202
 msgid "encrypted DNS: the dnsproxy package is not installed - the provider's DNS is used unencrypted"
 msgstr ""
 
@@ -3187,7 +3207,7 @@ msgstr ""
 msgid "exit «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:148 root/www/luci-static/resources/view/detour/exits.js:484 root/www/luci-static/resources/detour/msg.js:173 root/www/luci-static/resources/detour/sitecheckui.js:73
+#: root/www/luci-static/resources/view/detour/exits.js:148 root/www/luci-static/resources/view/detour/exits.js:484 root/www/luci-static/resources/detour/msg.js:179 root/www/luci-static/resources/detour/sitecheckui.js:73
 msgid "failed"
 msgstr ""
 
@@ -3223,7 +3243,7 @@ msgstr ""
 msgid "http(s) address"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:170
+#: root/www/luci-static/resources/detour/msg.js:176
 msgid "import settings"
 msgstr ""
 
@@ -3471,31 +3491,31 @@ msgstr ""
 msgid "point filtered"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:186
+#: root/www/luci-static/resources/detour/msg.js:192
 msgid "policy %s has no exit - its traffic is blocked"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:187
+#: root/www/luci-static/resources/detour/msg.js:193
 msgid "policy %s refers to a missing exit %s"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:191
+#: root/www/luci-static/resources/detour/msg.js:197
 msgid "policy %s: the network «%s» is missing or down - its devices are not under the policy now"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:190
+#: root/www/luci-static/resources/detour/msg.js:196
 msgid "policy %s: wrong device address «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:189
+#: root/www/luci-static/resources/detour/msg.js:195
 msgid "policy %s: wrong domain «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:192
+#: root/www/luci-static/resources/detour/msg.js:198
 msgid "policy %s: wrong network name «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:188
+#: root/www/luci-static/resources/detour/msg.js:194
 msgid "policy %s: wrong port «%s»"
 msgstr ""
 
@@ -3515,15 +3535,15 @@ msgstr ""
 msgid "refuse all IPv6 of the network"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:170
+#: root/www/luci-static/resources/detour/msg.js:176
 msgid "register WARP"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:170
+#: root/www/luci-static/resources/detour/msg.js:176
 msgid "remove WARP"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:171
+#: root/www/luci-static/resources/detour/msg.js:177
 msgid "remove an exit"
 msgstr ""
 
@@ -3635,7 +3655,7 @@ msgstr ""
 msgid "the one the rules choose"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:193
+#: root/www/luci-static/resources/detour/msg.js:199
 msgid "the packet mark bits %s are also used by %s - set other bits in Settings → Packet mark bits"
 msgstr ""
 
@@ -3745,7 +3765,7 @@ msgstr ""
 msgid "until %s"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:169
+#: root/www/luci-static/resources/detour/msg.js:175
 msgid "update a subscription"
 msgstr ""
 
@@ -3757,7 +3777,7 @@ msgstr ""
 msgid "update failed"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:169
+#: root/www/luci-static/resources/detour/msg.js:175
 msgid "update lists"
 msgstr ""
 
@@ -3817,7 +3837,7 @@ msgstr ""
 msgid "works · %d ms"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:194
+#: root/www/luci-static/resources/detour/msg.js:200
 msgid "wrong packet mark bits «%s» - the default ones are used"
 msgstr ""
 

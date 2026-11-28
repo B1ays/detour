@@ -247,6 +247,12 @@ config_foreach handle_list list
 # --- CIDR: one transaction per set (flush + add); IPv4 lines to lst4_p<id>, IPv6 lines to lst6_p<id> ----------
 nft -t list table $T >/dev/null 2>&1 || { logger -t detour "lists: table $T missing"; exit 1; }
 sets="$(nft -t list table $T | sed -n 's/^[[:space:]]*set \(lst[46]_p[0-9]*\) {.*/\1/p')"
+# grew: a set got other addresses than it had (a list added to a policy, a new download): the direct flows of the
+# home networks are dropped at the end - a connection keeps the way it got when it opened, and one to an address
+# the lists now cover would go directly while it lasts (hours for a messenger). Not at boot (--restore).
+grew=0
+# a set made anew (its policy removed and added again) gets another handle: its sum does not match the old one
+handles="$(nft -a -t list table $T | sed -n 's/^[[:space:]]*set \(lst[46]_p[0-9]*\) { # handle \([0-9]*\).*/\1=\2/p')"
 for set in $sets; do
 	tgt=${set#lst?_}
 	case "$set" in lst6_*) sel='index($0, ":") > 0' ;; *) sel='index($0, ":") == 0' ;; esac
@@ -257,6 +263,10 @@ for set in $sets; do
 			awk -v set="$set" -v T="$T" 'NR % 1000 == 1 { if (NR > 1) print " }"; printf "add element %s %s { %s", T, set, $0; next } { printf ", %s", $0 } END { if (NR) print " }" }'
 	done >> "$f"
 	nft -f "$f" || logger -t detour "lists: loading $set failed"
+	# only its checksum is kept (a copy of a big list would take as much memory again)
+	sum="$(echo "$handles" | sed -n "s/^$set=//p") $(md5sum < "$f" | cut -c1-32)"
+	[ "$RESTORE" = 0 ] && [ "$sum" != "$(cat "$RUN/.$set.sum" 2>/dev/null)" ] && grep -q '^add element' "$f" && grew=1
+	echo "$sum" > "$RUN/.$set.sum"
 	rm -f "$f"
 done
 
@@ -313,6 +323,12 @@ done
 # never left stopped (dnsmasq-restart)
 if [ "$changed" = 1 ]; then
 	[ "$RESTORE" = 1 ] && ! pidof dnsmasq >/dev/null || /usr/libexec/detour/dnsmasq-restart
+fi
+# the domain lists changed too (dnsmasq has just restarted with them): the next connections ask again and
+# take the new way
+if [ "$RESTORE" = 0 ] && { [ "$grew" = 1 ] || [ "$changed" = 1 ]; }; then
+	n=$(/usr/sbin/detour flows-reset 2>/dev/null)
+	logger -t detour "lists changed: direct connections of the home networks reset (${n:-0}), they go by the new lists"
 fi
 # snapshots of lists that are gone from the config
 for f in "$SNAP"/*.snap; do
