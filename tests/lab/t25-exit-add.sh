@@ -93,7 +93,7 @@ R=$(detour exit-parse $T/clash.yaml)
 	&& [ "$(echo "$R" | jsonfilter -e '@.candidates[2].proto')" = 'Trojan · TLS · gRPC' ] && [ "$(echo "$R" | jsonfilter -e '@.candidates[3].kind')" = awg ] \
 	&& [ -n "$(echo "$R" | jsonfilter -e '@.candidates[4].error')" ] && ok "Clash YAML: ss, vmess+ws (flow map), trojan+grpc, AmneziaWG, unsupported snell told" || bad "clash: $R"
 ALL=$(parse "$SS"; parse "$CONF"; parse "$VPN"; detour exit-parse $T/clash.yaml)
-echo "$ALL" | grep -qE "$PW|$K1|11111111-2222|secret" && bad "a secret in what parse tells" || ok "no keys, passwords or UUIDs in what is told"
+echo "$ALL" | grep -qF -e "$PW" -e "$K1" -e 11111111-2222 -e secret && bad "a secret in what parse tells" || ok "no keys, passwords or UUIDs in what is told"
 
 echo "== adding: a Shadowsocks exit that works, a WireGuard exit (netifd), several at once"
 printf '%s' "$SS" > $T/in

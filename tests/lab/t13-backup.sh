@@ -35,7 +35,9 @@ waitfor x "ubus call detour status >/dev/null 2>&1 && echo x" 60
 # a peer without a name (as wgconf and the stock import make them): it must come back as one
 A=$(uci add network wireguard_wgx2); uci set network.$A.description=t13anon; uci set network.$A.public_key=$(wg genkey | wg pubkey)
 uci add_list network.$A.allowed_ips=10.255.255.1/32; uci commit network; /etc/init.d/network reload
-sleep 20; H0=$(healthy)   # the lab servers just started: the probes need a moment
+# the probes need a moment after the network reload: every exit healthy, or 20 s (then the healthy ones are the start)
+NX=$(ubus call detour status | jsonfilter -e '@.exits[*].name' | wc -l)
+sleep 2; waitfor $NX "healthy | wc -w" 20; H0=$(healthy)
 uci export detour > /tmp/t13.detour
 net > /tmp/t13.network
 others > /tmp/t13.others
@@ -111,7 +113,9 @@ uci export detour > /tmp/t13.n1; same /tmp/t13.detour /tmp/t13.n1 && ok "and for
 echo "== refused"
 W=/tmp/t13w; rm -rf $W; mkdir -p $W/x
 pf=$W/pw; echo -n "$PW" > $pf
-dec() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:$pf -in /tmp/t13.bak | tar -xzf - -C $W/x; }
+# decrypted once (pbkdf2 with 200000 rounds takes seconds on the emulated router), copied for each case
+mkdir -p $W/orig; openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:$pf -in /tmp/t13.bak | tar -xzf - -C $W/orig
+dec() { cp -a $W/orig/. $W/x/; }
 enc() { ( cd $W/x && rm -f sums.sha256 && find . -type f ! -name sums.sha256 | sort | xargs sha256sum > sums.sha256 ); tar -czf - -C $W/x . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass file:$pf -out /tmp/detour-restore.bin; }
 dec; ln -s /etc/shadow $W/x/files/evil; enc
 r=$(call backup_check); echo "$r" | grep -q 'links or special' && ok "a link in the archive" || bad "link: $r"
@@ -141,7 +145,7 @@ mkdir -p $W/x/files/sshtun; echo "lab-old-tunnel-key" > $W/x/files/sshtun/id_ed2
 printf "\nconfig sshtun 'sshtun'\n\toption host 'vps.example'\n" >> $W/x/detour.uci
 mkdir -p $W/x/files/traffic
 echo '{"05":{"d":{"02:aa:bb:cc:dd:ee":[100,200]},"x":{},"v":[0,0]}}' > $W/x/files/traffic/2025-01.json
-ucode -e 'let f=ARGV[0], d={}; try { d=json(fs.readfile(f)); } catch(e) {} d[ARGV[1]]={d:{"02:aa:bb:cc:dd:ef":[300,400]},x:{},v:[0,0]}; fs.writefile(f, sprintf("%J", d));' -l fs 	$W/x/files/traffic/$M.json $OD 2>/dev/null || echo "{\"$OD\":{\"d\":{\"02:aa:bb:cc:dd:ef\":[300,400]},\"x\":{},\"v\":[0,0]}}" > $W/x/files/traffic/$M.json
+ucode -e 'let f=ARGV[0], d={}; try { d=json(fs.readfile(f)); } catch(e) {} d[ARGV[1]]={d:{"02:aa:bb:cc:dd:ef":[1000000000000,1000000000000]},x:{},v:[0,0]}; fs.writefile(f, sprintf("%J", d));' -l fs 	$W/x/files/traffic/$M.json $OD 2>/dev/null || echo "{\"$OD\":{\"d\":{\"02:aa:bb:cc:dd:ef\":[1000000000000,1000000000000]},\"x\":{},\"v\":[0,0]}}" > $W/x/files/traffic/$M.json
 enc
 LAN0=$(uci -q get detour.main.lan_dev)
 r=$(call backup_restore); echo "$r" | grep -q '"restored"' || bad "restore of the crafted backup: $r"

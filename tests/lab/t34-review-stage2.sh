@@ -11,7 +11,7 @@ D=208.67.222.222   # in no lab policy
 EX=$(uci -q get detour.warp.id)
 mark() { conntrack -L -p icmp -s $CL -d $D 2>/dev/null | sed -n 's/.*mark=\([0-9]*\).*/\1/p' | head -1; }
 errs() { ubus call detour status | jsonfilter -e '@.errors[*]'; }
-cleanup() { for s in tsrc tnet tbad; do uci -q delete detour.$s; done; uci commit detour; ubus call detour reload >/dev/null; sleep 3; conntrack -D -d $D >/dev/null 2>&1; }
+cleanup() { for s in tsrc tnet tbad; do uci -q delete detour.$s; done; uci commit detour; ubus call detour reload >/dev/null; conntrack -D -d $D >/dev/null 2>&1; }
 cleanup
 
 echo "== a device by its address"
@@ -29,7 +29,7 @@ logread | tail -20 | grep -q 'new under a policy: .* 1 sources' && ok "its direc
 waitfor $(( (EX << 16) | (34 << 8) )) "mark" 15 && ok "its traffic goes through the policy ($(mark))" || bad "mark after: '$(mark)' want $(( (EX << 16) | (34 << 8) ))"
 nft list set $T src4_p34 | grep -q "$CL" && ok "src4_p34 holds the address" || bad "src4_p34"
 nft list chain $T classify | grep -q "iifname @lan_ifs ip saddr @src4_p34" && ok "only traffic from a home network is matched by source" || bad "src rule"
-uci delete detour.tsrc; uci commit detour; ubus call detour reload >/dev/null; sleep 3; conntrack -D -d $D >/dev/null 2>&1
+uci delete detour.tsrc; uci commit detour; ubus call detour reload >/dev/null; conntrack -D -d $D >/dev/null 2>&1
 
 echo "== a whole network"
 uci -q batch <<'U'
@@ -39,7 +39,7 @@ add_list detour.tnet.exit=warp
 add_list detour.tnet.network=lan
 commit detour
 U
-ubus call detour reload >/dev/null; sleep 3
+ubus call detour reload >/dev/null
 logread | tail -20 | grep -q 'new under a policy: .* 1 networks' && ok "the direct flows of the network reset (logged)" || bad "no reset of the network: $(logread | grep 'new under a policy' | tail -1)"
 LD=$(ubus call network.interface.lan status | jsonfilter -e '@.l3_device')
 nft list set $T ifs_p35 | grep -q "\"$LD\"" && ok "the network lan is its device $LD" || bad "ifs_p35: $(nft list set $T ifs_p35)"
@@ -56,7 +56,7 @@ add_list detour.tbad.exit=warp
 add_list detour.tbad.network=nosuch
 commit detour
 U
-ubus call detour reload >/dev/null; sleep 3
+ubus call detour reload >/dev/null
 errs | grep -q 'policy tbad: network "nosuch" has no device now' && ok "reported" || bad "errors: $(errs)"
 
 echo "== dnsproxy in the status"

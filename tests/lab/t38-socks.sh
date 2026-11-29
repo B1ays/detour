@@ -72,9 +72,10 @@ ls -l /tmp/detour/socks.json | grep -q '^-rw------- .* dtsocks ' && ok "its conf
 mwant https://1.1.1.1/ d1111 "1 0 0" && ok "1.1.1.1 (the vpn policy): exit 1" || bad "1.1.1.1: $M1 (exit1 exit2 wan)"
 mwant https://$FREE/ d8888 "0 0 1" && ok "$FREE (no policy): the WAN" || bad "$FREE: $M1"
 c=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' -x socks5h://192.168.1.1:1080 https://1.1.1.1/"; echo " $?")
-case "$c" in 200*) bad "no login: let through ($c)";; *) ok "no login: refused ($c)";; esac
+# a refused SOCKS handshake gives no HTTP answer at all (000); any code (1.1.1.1 answers 301) means it got through
+case "$c" in 000*) ok "no login: refused ($c)";; *) bad "no login: let through ($c)";; esac
 c=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' -x socks5h://$PU:wrongpw_t38@192.168.1.1:1080 https://1.1.1.1/"; echo " $?")
-case "$c" in 200*) bad "a wrong password: let through";; *) ok "a wrong password: refused";; esac
+case "$c" in 000*) ok "a wrong password: refused";; *) bad "a wrong password: let through ($c)";; esac
 sleep 1; logread | grep -q 'wrongpw_t38' && bad "the password tried is in the system log" || ok "the password tried is not in the system log"
 
 echo "== a site of a policy: resolved by the router, its set filled, through the exit"

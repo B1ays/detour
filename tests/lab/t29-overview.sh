@@ -10,8 +10,10 @@ echo "== outside address"
 waitfor x "st '@.extip.direct.ip'" 90 && ok "directly: $(st '@.extip.direct.ip') ($(st '@.extip.direct.loc'))" || bad "no direct address: $(st '@.extip')"
 act=$(st "@.policies[@.name='vpn'].active")
 waitfor x "st \"@.extip.exits.$act.ip\"" 90 && ok "through $act (the exit of vpn): $(st "@.extip.exits.$act.ip")" || bad "no address through $act: $(st '@.extip')"
+ts0=$(st '@.extip.exits.alt.ts'); sleep 1
 ubus call detour exit_check '{"name":"alt"}' >/dev/null
-[ -n "$(st '@.extip.exits.alt.ip')" ] && ok "Check keeps the address of alt" || bad "exit_check did not keep it"
+# learnt anew by the check (the periodic prober may have filled it before)
+waitfor x "[ \"\$(st '@.extip.exits.alt.ts')\" -gt ${ts0:-0} ] 2>/dev/null && echo x" 30 && [ -n "$(st '@.extip.exits.alt.ip')" ] && ok "Check keeps the address of alt" || bad "exit_check did not refresh it: ts $ts0 -> $(st '@.extip.exits.alt.ts')"
 
 echo "== counters for the speed graph"
 R=$(ubus call detour rates)
@@ -22,13 +24,7 @@ l3=$(ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n1)
 t1=$(echo "$R" | jsonfilter -e '@.t'); w1=$(echo "$R" | jsonfilter -e '@.wan.rx')
 ping -c3 -i 0.3 1.1.1.1 >/dev/null 2>&1; sleep 1
 R2=$(ubus call detour rates)
-[ "$(echo "$R2" | jsonfilter -e '@.t')" -gt "$t1" ] && [ "$(echo "$R2" | jsonfilter -e '@.wan.rx')" -ge "$w1" ] && ok "they grow, the time goes on" || bad "t/rx: $t1 $w1 -> $R2"
+[ "$(echo "$R2" | jsonfilter -e '@.t')" -gt "$t1" ] && [ "$(echo "$R2" | jsonfilter -e '@.wan.rx')" -gt "$w1" ] && ok "they grow, the time goes on" || bad "t/rx: $t1 $w1 -> $R2"
 
-echo "== VPN switch"
-uci set detour.main.enabled=0; uci commit detour; reload_config
-i=0; while nft list tables | grep -q detour && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
-[ -z "$(nft list tables | grep detour)" ] && ok "off: no rules after ${i} s (everything directly)" || bad "off: the table is still there after 30 s"
-uci set detour.main.enabled=1; uci commit detour; reload_config
-waitfor x "nft list tables | grep detour" 30 && ok "on: the rules are back" || bad "on: no table"
-waitfor x "st '@.policies[0].name'" 30 && ok "on: the daemon answers" || bad "on: no daemon"
+# switching Detour off and on (the page's switch, main.enabled): t24
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

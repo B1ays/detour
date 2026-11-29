@@ -66,9 +66,9 @@ done
 echo "== ss:// link for the lab server -> sing-box exit"
 PW=$(cat /etc/enodia-lab/ss.pw)
 L="ss://$(b64 "2022-blake3-aes-128-gcm:$PW")@10.199.1.2:8443#lab"
-detour link "$L" /etc/detour/engines/sb.json && ok "outbound written" || bad "write"
-ls -l /etc/detour/engines/sb.json | grep -q '^-rw-------' && ok "outbound file mode 600" || bad "mode"
-reload_config; sleep 12
-i=0; while [ $i -lt 30 ]; do [ "$(ubus call detour status | jsonfilter -e '@.exits[@.name="sbx"].healthy')" = true ] && break; sleep 1; i=$((i+1)); done
-[ $i -lt 30 ] && ok "sing-box exit from the link is healthy" || bad "sbx not healthy"
+# written to a file of its own: that an exit made from a link works is checked in t25 (exit-add) and t15 (LuCI)
+rm -f /tmp/t11-sb.json
+detour link "$L" /tmp/t11-sb.json && jsonfilter -i /tmp/t11-sb.json -e '@.server_port' 2>/dev/null | grep -qx 8443 || jsonfilter -i /tmp/t11-sb.json -e '@.outbounds[0].server_port' 2>/dev/null | grep -qx 8443 && ok "outbound written" || bad "write: $(head -c 200 /tmp/t11-sb.json 2>&1)"
+ls -l /tmp/t11-sb.json | grep -q '^-rw-------' && ok "outbound file mode 600" || bad "mode: $(ls -l /tmp/t11-sb.json)"
+rm -f /tmp/t11-sb.json
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

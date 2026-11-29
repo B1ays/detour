@@ -9,21 +9,24 @@ waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && retu
 rpc_login() { curl -s http://127.0.0.1/ubus -d '{"jsonrpc":"2.0","id":1,"method":"call","params":["00000000000000000000000000000000","session","login",{"username":"root","password":"x"}]}' | grep -c 'Access denied'; }
 open_() { ubus call detour status | jsonfilter -e '@.auth.http_login_open'; }
 echo "== baseline (2FA off): stock ACL"
-[ "$(open_)" = true ] && ok "login over /ubus allowed (stock)" || bad "baseline: $(open_)"
+[ "$(open_)" = true ] && [ "$(rpc_login)" = 0 ] && ok "login over /ubus allowed (stock)" || bad "baseline: $(open_), denied $(rpc_login)"
+cp $F /tmp/t4-stock.json   # the stock file, put back below as a reinstall of rpcd would
 echo "== 2FA on"
 uci set luci_plugins.global.enabled=1; uci set luci_plugins.global.auth_login_enabled=1
 uci set luci_plugins.$P.enabled=1; uci set luci_plugins.$P.key_root=JBSWY3DPEHPK3PXP; uci set luci_plugins.$P.type_root=totp
 uci commit luci_plugins; ubus call detour reload >/dev/null
 waitfor false open_ 10 && ok "closed by the daemon" || bad "still open"
 [ "$(rpc_login)" = 1 ] && ok "HTTP session.login -> Access denied" || bad "HTTP login not denied"
-echo "== rpcd reinstall brings the stock file back"
-apk fix -r rpcd >/dev/null 2>&1
-grep -q '"login"' $F && ok "stock file is back after reinstall" || echo "  note: reinstall kept our file"
-waitfor false open_ 75 && ok "re-closed by the periodic guard" || bad "not re-closed"
+echo "== an rpcd reinstall brings the stock file back"
+# the file a reinstall writes, put back by the test (apk fix may keep the changed file: then nothing was checked)
+cp /tmp/t4-stock.json $F
+grep -q '"login"' $F && ok "stock file is back" || bad "the stock file did not go back"
+waitfor false open_ 75 && [ "$(rpc_login)" = 1 ] && ok "re-closed by the periodic guard (HTTP login denied again)" || bad "not re-closed: open $(open_), denied $(rpc_login)"
 echo "== 2FA off -> stock restored"
 uci set luci_plugins.$P.enabled=0; uci set luci_plugins.global.auth_login_enabled=0; uci -q delete luci_plugins.$P.key_root; uci commit luci_plugins
 ubus call detour reload >/dev/null
 waitfor true open_ 10 && ok "restored" || bad "not restored"
-grep -q '"login"' $F && ok "file grants login again" || bad "file"
+grep -q '"login"' $F && [ "$(rpc_login)" = 0 ] && ok "file grants login again, HTTP login allowed" || bad "file / login: denied $(rpc_login)"
+rm -f /tmp/t4-stock.json
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
 uci -q delete detour.main.ssh_guard; uci commit detour

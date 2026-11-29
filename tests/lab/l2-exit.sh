@@ -41,6 +41,9 @@ table ip exnat {
 EOF
 
 # router side: netifd-managed WireGuard interface + firewall zones
+# what network/firewall hold for this exit before: unchanged and the tunnel answering - no reload (each one costs seconds and
+# takes every lab exit down for a moment)
+was=$(uci -q show network.$WG; uci -q show network.wgpeer$N; uci -q show firewall.vpn; uci -q show firewall.labex)
 uci -q batch <<EOF
 set network.$WG=interface
 set network.$WG.proto='wireguard'
@@ -86,6 +89,12 @@ fi
 uci -q get firewall.vpn.network | grep -qw $WG || { uci add_list firewall.vpn.network=$WG; uci commit firewall; }
 uci -q get firewall.labex.device | grep -qw $V || { uci add_list firewall.labex.device=$V; uci commit firewall; }
 
+now=$(uci -q show network.$WG; uci -q show network.wgpeer$N; uci -q show firewall.vpn; uci -q show firewall.labex)
+if [ "$was" = "$now" ] && ping -c 1 -W 1 -I $WG 10.200.$N.2 >/dev/null 2>&1; then
+	echo "exit $N: tunnel up ($WG -> $NS), kept"
+	wg show $WG latest-handshakes
+	exit 0
+fi
 /etc/init.d/network reload
 sleep 4
 fw4 -q reload

@@ -1,6 +1,7 @@
 """Lab stub of the Telegram Bot API sendMessage and of ntfy's JSON publishing (no real sends).
 POST /bot<token>/sendMessage -> {"ok": true}; POST / (ntfy) -> {"id": ...}, 403 for the topic "denied";
-every request is appended to tg_stub.log as JSON (of ntfy's Authorization header only its scheme and length).
+every request is appended to tg_stub.log as JSON (of ntfy's Authorization header only its scheme and length), with
+the code it was answered and "delivered" (true only for an accepted message: tests count those, not attempts).
 GET /log -> the log; GET /fail?n=N -> the next N requests answer 502 (simulate a blocked API).
 Run: python tests/stub/tg_stub.py 8766
 """
@@ -59,13 +60,16 @@ class H(BaseHTTPRequestHandler):
             rec['msg'] = json.loads(body)
         except ValueError:
             rec['raw'] = body[:200]
+        code = 502 if fail_next > 0 else (200 if ok_path else 404)
+        rec['code'] = code
+        rec['delivered'] = code == 200
         with open(LOG, 'a', encoding='utf-8') as f:
             f.write(json.dumps(rec, ensure_ascii=False) + '\n')
         if fail_next > 0:
             fail_next -= 1
             self._send(502, {'ok': False})
             return
-        self._send(200 if ok_path else 404, {'ok': ok_path, 'result': {'message_id': 1}})
+        self._send(code, {'ok': ok_path, 'result': {'message_id': 1}})
 
 
     def _ntfy(self, body):
@@ -78,6 +82,16 @@ class H(BaseHTTPRequestHandler):
             rec['msg'] = json.loads(body)
         except ValueError:
             rec['raw'] = body[:200]
+        if fail_next > 0:
+            code = 502
+        elif not isinstance(rec.get('msg'), dict) or not rec['msg'].get('topic'):
+            code = 400
+        elif rec['msg']['topic'] == 'denied':
+            code = 403
+        else:
+            code = 200
+        rec['code'] = code
+        rec['delivered'] = code == 200
         with open(LOG, 'a', encoding='utf-8') as f:
             f.write(json.dumps(rec, ensure_ascii=False) + '\n')
         if fail_next > 0:

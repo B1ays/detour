@@ -74,7 +74,8 @@ grep -q '\[ubus\] engine_add .*\*\*\*' $V && ok "the call engine_add, its link m
 grep -q '\[ubus\] backup_create .*\*\*\*' $V && ok "the call backup_create, its password masked" || bad "backup call: $(grep '\[ubus\] backup_create' $V | head -c 300)"
 grep -q '\[notify\] via ' $V && ok "notification attempts" || bad "no notify lines"
 grep -q '\[event\] verbose log on' $V && ok "the switch is the first event" || bad "no switch event"
-grep -q '\[ubus\] status ' $V && bad "status polls are written (noise)" || ok "status polls left out"
+ubus call detour status >/dev/null; ubus call detour rates >/dev/null; sleep 1
+grep -q '\[ubus\] \(status\|rates\) ' $V && bad "status polls are written (noise)" || ok "status polls left out"
 
 echo "== the archive"
 r=$(ubus -t 180 call detour logs_archive)

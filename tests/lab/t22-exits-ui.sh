@@ -23,7 +23,7 @@ echo "== exits_info"
 [ "$(xi sbx kind)" = singbox ] && [ "$(xi sbx proto)" = 'Shadowsocks' ] && ok "sbx: sing-box, Shadowsocks ($(xi sbx server):$(xi sbx port))" || bad "sbx: $(info | jsonfilter -e "@.exits[@.name='sbx']")"
 [ "$(xi xrx kind)" = xray ] && [ "$(xi xrx proto)" = 'Shadowsocks' ] && ok "xrx: Xray, $(xi xrx proto)" || bad "xrx: $(xi xrx kind) '$(xi xrx proto)'"
 [ "$(xi warp kind)" = wireguard ] && [ -n "$(xi warp server)" ] && ok "warp: WireGuard to $(xi warp server):$(xi warp port)" || bad "warp: $(info | jsonfilter -e "@.exits[@.name='warp']")"
-info | grep -qiE "$PW|private_key|password" && bad "a secret in exits_info" || ok "no secrets in exits_info"
+info | grep -qiF -e "$PW" -e private_key -e password && bad "a secret in exits_info" || ok "no secrets in exits_info"
 [ "$(xi sbx healthy)" = true ] && ok "state merged in (healthy)" || bad "healthy '$(xi sbx healthy)'"
 
 echo "== exit_check: a real request through the exit"

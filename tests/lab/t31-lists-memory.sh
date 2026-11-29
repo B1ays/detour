@@ -16,7 +16,7 @@ upd() { /usr/libexec/detour/lists-update "$@" >/dev/null 2>&1; }
 cleanup() {
 	for s in ma mb mc; do uci -q delete detour.$s; done
 	uci -q delete detour.main.lists_mem_max; uci -q delete detour.main.lists_mem_reserve; uci commit detour
-	upd
+	upd ma mb mc   # by name: a full run also fetches the v2fly catalogue (the sets are rebuilt from every list either way)
 }
 cleanup
 INST=$(detour lists-mem | jsonfilter -e '@.instances')
@@ -36,7 +36,7 @@ L=$(detour lists-mem | jsonfilter -e '@.cap'); [ "$L" = 2097152 ] && ok "main.li
 echo "== fits, then two that fit alone but not together"
 # a cap of 2 MB: ma = 3000 domains (~0.9 MB), mb = 4000 (~1.2 MB): each fits alone, both do not
 mk ma 3000 a; mk mb 4000 b; lst ma; lst mb; uci commit detour
-upd
+upd ma mb
 [ "$(st ma ok)" = true ] && [ "$(wc -l < $R/ma.data)" = 3000 ] && ok "ma (0.9 MB of 2) loaded" || bad "ma: $(cat $R/ma.status)"
 [ "$(st mb ok)" = false ] && [ ! -s $R/mb.data ] && echo "$(st mb message)" | grep -q '^not enough memory: needs ~1.2 MB, 1.1 MB left for lists' \
 	&& ok "mb refused in the same run: $(st mb message)" || bad "mb: $(cat $R/mb.status)"
@@ -69,7 +69,7 @@ uci -q delete detour.mc.file; uci -q delete detour.mc.url; uci add_list detour.m
 upd mc
 echo "$(st mc message)" | grep -qE '^download too big for the memory: over [0-9]+ MB' && [ ! -s $R/mc.data ] && ok "cut off: $(st mc message)" || bad "big download: $(cat $R/mc.status)"
 echo "$(st mc message)" | grep -qE '\(free: [0-9.]+ MB free, [0-9.]+ MB stay free\)' && ok "with the free memory and the reserve set by hand" || bad "cut reason: $(st mc message)"
-ls $R/mc.raw $R/mc.new 2>/dev/null && bad "work files left" || ok "no work files left"
+[ -e $R/mc.raw ] || [ -e $R/mc.new ] && bad "work files left: $(ls $R/mc.raw $R/mc.new 2>/dev/null)" || ok "no work files left"
 
 echo "== boot (--restore) loads what was accepted before, whatever the limits"
 lim 0 100000

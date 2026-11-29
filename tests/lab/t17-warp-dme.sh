@@ -3,6 +3,13 @@
 # endpoints. Each answers the point URLs (198.51.100.80: /cdn-cgi/trace and /meta, DNATed inside the netns to a
 # local uhttpd; the address is on its lo too, for the pings) with its own point: ex3 -> DME (RU), ex4 -> ARN (SE).
 # The WARP exit starts on ex3 (DME). The scanner tunnel uses the exit's key next to the live one.
+# Also the registration itself against the lab stub of the Cloudflare API (10.0.2.2:8767): what it writes, a policy's
+# traffic through the exit, a server key that is not WARP's refused, deregistration removing everything, the token
+# never on a command line.
+CL=192.168.1.145
+cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
+. /tmp/lab-lib.sh
+S=http://10.0.2.2:8767
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 D=/etc/enodia-lab
@@ -33,9 +40,19 @@ echo "== register a WARP exit on ex3"
 uci set detour.main.warp_check=0; uci commit detour   # the daemon stays out until its own step
 inpool() { detour warp-pool wd | jsonfilter -e '@.entries[*].endpoint' | grep -qx "$1"; }
 SPUB=$(cat $D/ex3.pub)
-wget -qO- "http://10.0.2.2:8767/setpeer?key=$(echo "$SPUB" | sed 's/+/%2B/g; s/\//%2F/g; s/=/%3D/g')&ep=10.199.3.2&v4=10.200.3.1" >/dev/null
+wget -qO- "$S/setpeer?key=$(echo "$SPUB" | sed 's/+/%2B/g; s/\//%2F/g; s/=/%3D/g')&ep=10.199.3.2&v4=10.200.3.1" >/dev/null
+# every curl the CLI runs is logged with its arguments (a PATH shim): the token must never be among them
+mkdir -p /tmp/t17bin; rm -f /tmp/t17-argv
+printf '#!/bin/sh\necho "$*" >> /tmp/t17-argv\nexec /usr/bin/curl "$@"\n' > /tmp/t17bin/curl; chmod +x /tmp/t17bin/curl
+export PATH=/tmp/t17bin:$PATH
 detour warp-unregister wd >/dev/null 2>&1
-detour warp-register wd api=http://10.0.2.2:8767/v0a2158 peer=$SPUB port=51820 >/dev/null || bad "register"
+R=$(detour warp-register wd api=$S/v0a2158 peer=$SPUB port=51820)
+echo "$R" | grep -q '"exit_id"' && ok "registered: $(echo "$R" | tr -d '\n\t ')" || bad "register: $R"
+wget -qO- $S/log | tail -1 | grep -q '"ok": true' && ok "stub saw the expected client headers/body" || bad "stub: $(wget -qO- $S/log | tail -1)"
+[ "$(uci -q get network.wd.proto)" = wireguard ] && ok "netifd interface wd" || bad "no interface"
+[ "$(uci -q get network.wd.fwmark)" = 0x10000000 ] && ok "underlay mark on wd" || bad "fwmark"
+ls -l /etc/detour/warp/wd.json | grep -q '^-rw-------' && ok "registration saved, mode 600" || bad "reg file"
+TOK=$(jsonfilter -i /etc/detour/warp/wd.json -e '@.token')
 CPUB=$(jsonfilter -i /etc/detour/warp/wd.json -e '@.pub')
 for N in 3 4; do ip netns exec ex$N wg set wgex peer "$CPUB" allowed-ips 0.0.0.0/0; done
 uci set network.wd.nohostroute=1; uci commit network; ifup wd; sleep 4
@@ -49,6 +66,19 @@ uci set detour.wd.warp_pool_min=1   # the lab has one other address: do not scan
 uci set detour.main.warp_hosts=10.199.4.2; uci set detour.main.warp_ports=51820
 uci commit detour; reload_config; sleep 3
 [ "$(curl -s -m 5 --interface wd http://198.51.100.80/cdn-cgi/trace | sed -n 's/^colo=//p')" = DME ] && ok "tunnel lands on DME (ex3)" || bad "start colo"
+
+echo "== a policy through the WARP exit"
+uci -q delete detour.pw; uci set detour.pw=policy; uci set detour.pw.id=5; uci add_list detour.pw.exit=wd; uci add_list detour.pw.dst=9.9.9.0/24; uci commit detour
+reload_config
+# the policy applied (reload_config is not waited for) and on wd: the exit itself was healthy before it
+waitfor wd "ubus call detour status | jsonfilter -e '@.policies[@.name=\"pw\"].active'" 30 || bad "policy pw not applied: $(ubus call detour status | jsonfilter -e '@.policies[@.name=\"pw\"]')"
+waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"wd\"].healthy'" 40 && ok "wd exit healthy (handshake + probe)" || bad "wd not healthy: $(wg show wd 2>&1 | head -5)"
+conntrack -D -d 9.9.9.9 >/dev/null 2>&1
+xwatch wd 9.9.9.9; xwatch eth1 9.9.9.9; w0=$(xcnt eth1 9.9.9.9); t0=$(xcnt wd 9.9.9.9)
+for i in 1 2 3; do r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://9.9.9.9/"); [ -n "$r" ] && [ "$r" != 000 ] && break; sleep 3; done
+t1=$(xcnt wd 9.9.9.9)
+[ -n "$r" ] && [ "$r" != 000 ] && [ $((t1 - t0)) -gt 0 ] && [ "$(xcnt eth1 9.9.9.9)" = "$w0" ] && ok "policy traffic via wd (http $r), none via the WAN" || { bad "via wd: http=$r tx+$((t1 - t0)) wan+$(( $(xcnt eth1 9.9.9.9) - w0 ))"; { ubus call detour status | jsonfilter -e '@.policies[@.name="pw"]'; nft list set inet detour dst4_p5; nft list chain inet detour classify | grep p5; conntrack -L -d 9.9.9.9; ip rule | grep -v '^0:'; ubus call detour status | jsonfilter -e '@.exits[@.name="wd"]'; ubus call detour status | jsonfilter -e '@.errors[*]'; } 2>&1 | sed 's/^/  -- diag /'; }
+uci -q delete detour.pw; uci commit detour; ubus call detour reload >/dev/null; xclear
 
 echo "== empty pool, DME: the scanner finds ex4, the live tunnel moves there"
 R=$(detour warp-pick wd)
@@ -126,9 +156,22 @@ else
 fi
 R=$(detour warp-proto wd awg xyz); echo "$R" | grep -q 'quic, dns or stun' && ok "unknown I1 profile refused" || bad "mask check: $R"
 
-echo "== cleanup"
-detour warp-unregister wd >/dev/null
+echo "== a server key that is not WARP's is refused"
+wget -qO- "$S/setpeer?key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%3D" >/dev/null
+R2=$(detour warp-register warp2 api=$S/v0a2158 port=51820)
+echo "$R2" | grep -q "not WARP" && ok "refused (key is not WARP's)" || bad "accepted foreign key: $R2"
+[ -z "$(uci -q get network.warp2)" ] && ok "nothing written for warp2" || bad "warp2 left in config"
+
+echo "== unregister"
+R3=$(detour warp-unregister wd)
+echo "$R3" | grep -q '"deregistered": true' && ok "deregistered at the API (Bearer token)" || bad "unregister: $R3"
+[ -z "$(uci -q get network.wd)$(uci -q get detour.wd)" ] && ok "interface and exit removed" || bad "leftovers"
+[ ! -f /etc/detour/warp/wd.json ] && ok "registration file removed" || bad "reg file left"
 [ -f /etc/detour/warp/wd.pool ] && bad "pool file left" || ok "pool removed with the exit"
+[ -s /tmp/t17-argv ] && [ -n "$TOK" ] && ! grep -qF "$TOK" /tmp/t17-argv && ok "token on no curl command line ($(wc -l < /tmp/t17-argv) calls seen)" || bad "token in argv, or no curl seen: $(wc -l < /tmp/t17-argv 2>/dev/null) calls"
+rm -rf /tmp/t17bin /tmp/t17-argv
+
+echo "== cleanup"
 for k in warp_trace warp_meta warp_ping warp_hosts warp_ports; do uci -q delete detour.main.$k; done; uci set detour.main.warp_check=0; uci commit detour   # lab: its "WARP" exits are not real
 for N in 3 4; do ip netns exec ex$N nft delete table ip trace 2>/dev/null; ip -n ex$N addr del 198.51.100.80/32 dev lo 2>/dev/null; done
 for p in $(pgrep -f 'uhttpd -p 10.200'); do kill $p; done

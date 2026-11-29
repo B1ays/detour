@@ -14,7 +14,7 @@ errs() { ubus call detour status | jsonfilter -e '@.errors[*]'; }
 cleanup() {
 	uci -q delete detour.l33; uci -q delete detour.vpn.ipv6_block; uci -q delete detour.main.fw_mask; uci commit detour
 	rm -f /tmp/t33.txt; [ -f /tmp/t33-own-pbr ] || rm -f /etc/config/pbr
-	ubus call detour reload >/dev/null; sleep 3
+	ubus call detour reload >/dev/null
 }
 [ -f /etc/config/pbr ] && touch /tmp/t33-own-pbr || rm -f /tmp/t33-own-pbr
 cleanup
@@ -37,7 +37,7 @@ set detour.l33.file=/tmp/t33.txt
 set detour.l33.min_lines=1
 commit detour
 U
-ubus call detour reload >/dev/null; sleep 3; detour lists-update l33 >/dev/null 2>&1
+ubus call detour reload >/dev/null; detour lists-update l33 >/dev/null 2>&1
 s6=$(nft list set $T lst6_p$PV); s4=$(nft list set $T lst4_p$PV)
 echo "$s6" | grep -q '2001:db8:33::/48' && echo "$s6" | grep -q '2001:db8:34::1' && ok "IPv6 networks in lst6_p$PV" || bad "lst6: $s6"
 echo "$s6" | grep -qE 'fd00|ffff' && bad "a private or mapped address in lst6" || ok "private and IPv4-mapped lines left out"
@@ -46,14 +46,14 @@ echo "$s4" | grep -q '203.0.113.33' && ok "the IPv4 line in lst4_p$PV" || bad "l
 nft list chain $T v6block | grep -qE "ip6 daddr @lst6_p$PV counter( packets [0-9]+ bytes [0-9]+)? reject" && ok "IPv6 of the list is refused (not sent past the tunnel)" || bad "no lst6 reject"
 
 echo "== a policy refusing all IPv6"
-uci set detour.vpn.ipv6_block=1; uci commit detour; ubus call detour reload >/dev/null; sleep 3
+uci set detour.vpn.ipv6_block=1; uci commit detour; ubus call detour reload >/dev/null
 nft list chain $T v6block | grep -q '"vpn: no IPv6"' && ok "a reject-all rule at the policy's place" || bad "no reject-all rule"
-uci delete detour.vpn.ipv6_block; uci commit detour; ubus call detour reload >/dev/null; sleep 3
+uci delete detour.vpn.ipv6_block; uci commit detour; ubus call detour reload >/dev/null
 nft list chain $T v6block | grep -q '"vpn: no IPv6"' && bad "the rule stayed" || ok "gone when switched off"
 
 echo "== the fwmark bits moved (main.fw_mask 0x0ffff000)"
 EX=$(uci -q get detour."$(ubus call detour status | jsonfilter -e '@.policies[@.name="vpn"].active')".id)
-uci set detour.main.fw_mask=0x0ffff000; uci commit detour; ubus call detour reload >/dev/null; sleep 5
+uci set detour.main.fw_mask=0x0ffff000; uci commit detour; ubus call detour reload >/dev/null
 expect_rules=$(ip rule show | grep 'lookup detour_' | grep -c '/0xff00000 ')
 [ "$expect_rules" = "$NX" ] && ok "every exit rule with the moved mask" || bad "rules: $(ip rule show | grep detour_)"
 conntrack -D -d 1.1.1.1 >/dev/null 2>&1
@@ -62,15 +62,15 @@ for i in 1 2 3 4; do r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https:
 m=$(conntrack -L -p tcp -s $CL -d 1.1.1.1 2>/dev/null | sed -n 's/.*mark=\([0-9]*\).*/\1/p' | head -1)
 [ "$r" != 000 ] && [ "$m" = $(( ((EX << 8) | PV) << 12 )) ] && ok "policy traffic through the exit with the moved marks (http $r, mark $m)" || bad "moved marks: http=$r mark=$m want $(( ((EX << 8) | PV) << 12 ))"
 [ -z "$(errs)" ] && ok "no config errors" || bad "errors: $(errs)"
-uci delete detour.main.fw_mask; uci commit detour; ubus call detour reload >/dev/null; sleep 5
+uci delete detour.main.fw_mask; uci commit detour; ubus call detour reload >/dev/null
 [ "$(ip rule show | grep 'lookup detour_' | grep -c '/0xff0000 ')" = "$NX" ] && ok "back to the default bits" || bad "rules after: $(ip rule show | grep detour_)"
 
 echo "== a warning when pbr uses the same bits"
 if [ -f /tmp/t33-own-pbr ]; then echo "  skip: this router has pbr"; else
 	printf "config pbr 'config'\n\toption enabled '1'\n" > /etc/config/pbr
-	ubus call detour reload >/dev/null; sleep 3
+	ubus call detour reload >/dev/null
 	errs | grep -q 'also used by pbr' && ok "the overlap is reported" || bad "no warning: $(errs)"
-	rm -f /etc/config/pbr; ubus call detour reload >/dev/null; sleep 3
+	rm -f /etc/config/pbr; ubus call detour reload >/dev/null
 	[ -z "$(errs)" ] && ok "and gone without pbr" || bad "errors stayed: $(errs)"
 fi
 

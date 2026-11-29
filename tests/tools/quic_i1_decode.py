@@ -42,7 +42,7 @@ def rfc_vectors():
 
 def fill(mask):
     out = b''
-    for tag, val in re.findall(r'<(b|r|rc|rd|c|t) ?([^>]*)>', mask):
+    for tag, val in re.findall(r'<(rc|rd|b|r|c|t) ?([^>]*)>', mask):
         if tag == 'b': out += bytes.fromhex(val[2:])
         elif tag == 'r': out += os.urandom(int(val))
         else: raise SystemExit('unsupported tag ' + tag)

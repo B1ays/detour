@@ -4,6 +4,7 @@
 # too short source keeps the previous data; boot restore from the flash snapshot; 30k CIDR timing.
 CL=192.168.1.145
 cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
+. /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 B=http://10.0.2.2:8765/tests/stub/lists
@@ -49,11 +50,15 @@ waitfor 0 "ls /tmp/dnsmasq.*.d/detour-list-tl_dom.conf >/dev/null 2>&1; echo \$?
 waitfor ok "cl 'nslookup example.org 192.168.1.1' | grep -q '^Address: [0-9]' && echo ok" 30 || true
 echo "== traffic"
 conntrack -D -d 8.8.8.8 >/dev/null 2>&1
-t0=$(txb wgx1); r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.8.8/"); t1=$(txb wgx1)
-[ "$r" != 000 ] && [ $((t1 - t0)) -gt 0 ] && ok "8.8.8.8 (from the list) via the vpn policy's exit" || bad "via list: http=$r tx+$((t1 - t0))"
+# the client's own packets to 8.8.8.8 leaving through wgx1 (a tx_bytes count also grew with the router's probes)
+xwatch wgx1 8.8.8.8; xwatch eth1 8.8.8.8
+t0=$(xcnt wgx1 8.8.8.8); w0=$(xcnt eth1 8.8.8.8); r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.8.8/"); t1=$(xcnt wgx1 8.8.8.8)
+[ "$r" != 000 ] && [ -n "$r" ] && [ $((t1 - t0)) -gt 0 ] && [ "$(xcnt eth1 8.8.8.8)" = "$w0" ] && ok "8.8.8.8 (from the list) via the vpn policy's exit, nothing via the WAN" || bad "via list: http=$r wgx1+$((t1 - t0)) wan+$(( $(xcnt eth1 8.8.8.8) - w0 ))"
 for i in 1 2 3 4 5; do A=$(cl "nslookup ifconfig.io 192.168.1.1" | awk '/^Address: [0-9.]+$/{print $2}' | head -n1); [ -n "$A" ] && break; sleep 2; done
 [ -n "$A" ] && [ "$(inset dom4_p1 $A)" = yes ] && ok "ifconfig.io ($A) in dom4_p1 via the list" || { bad "dom4_p1 for ifconfig.io ($A)"; cl "nslookup ifconfig.io 192.168.1.1" | tail -5; nft list set inet detour dom4_p1 | head -5; cat /tmp/dnsmasq.*.d/detour-list-tl_dom.conf | head -2 | cut -c1-120; }
-[ "$(cl "nslookup -type=AAAA ifconfig.io 192.168.1.1" | grep 'Address: [0-9a-f]*:' | grep -vcE 'Address: (::|100::)$')" = 0 ] && ok "AAAA suppressed for list domains" || bad "AAAA"
+Q=$(cl "nslookup -type=AAAA ifconfig.io 192.168.1.1")
+# the answer is the discard prefix (an empty answer - ssh or DNS failing - is not "suppressed")
+echo "$Q" | grep -q 'Address: 100::$' && [ "$(echo "$Q" | grep 'Address: [0-9a-f]*:' | grep -vcE 'Address: (::|100::)$')" = 0 ] && ok "AAAA suppressed for list domains" || bad "AAAA: $(echo "$Q" | tail -3)"
 echo "== a failing source keeps the previous data"
 uci set detour.tl_cidr.url=$B/missing.txt; uci commit detour
 detour lists-update tl_cidr
@@ -87,7 +92,9 @@ t=$(date +%s); detour lists-update tl_big; t=$(( $(date +%s) - t ))
 [ "$(st tl_big count)" = 30000 ] && ok "30000 entries loaded in ${t} s (TCG emulation)" || bad "big: $(cat /tmp/detour/lists/tl_big.status)"
 echo "  memory: $(free | awk '/Mem:/{print $3}') KiB used"
 echo "== removing lists cleans up"
-cleanup; reload_config; sleep 3; detour lists-update
+# the names of the removed lists, not a full run: that one also fetches the v2fly catalogue from the internet (up to a
+# minute); the sets and dnsmasq files are rebuilt from every list either way
+cleanup; reload_config; sleep 3; detour lists-update tl_cidr tl_dom tl_dir tl_short tl_big tl_geo tl_v2 tl_long
 [ ! -e /etc/detour/lists/tl_cidr.snap ] && ! ls /tmp/dnsmasq.*.d/detour-list-*.conf >/dev/null 2>&1 && ok "snapshots and dnsmasq files removed" || bad "leftovers"
 [ "$(inset lst4_p1 8.8.8.8)" = no ] && ok "lst4_p1 emptied" || bad "lst4_p1 still filled"
 echo "== long names: dnsmasq lines stay under 1024 bytes (dnsmasq 2.92 refuses longer ones, 2.93 reads them), dnsmasq keeps running"

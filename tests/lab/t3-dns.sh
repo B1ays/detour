@@ -3,6 +3,7 @@
 CL=192.168.1.145
 cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
 q() { cl "nslookup -timeout=3 $1 192.168.1.1 2>&1" | awk '/^Address: [0-9.]+$/{a=$2} END{print a?"ok":"FAIL"}'; }
+. /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 expect() { if [ "$2" = "$3" ]; then ok "$1 ($2)"; else bad "$1: got '$2' want '$3'"; fi; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
@@ -25,7 +26,10 @@ expect "servers file" "$(cat /tmp/detour/dns.servers | tr '\n' ' ')" "server=1.1
 waitfor dnsproxy "ps w | grep '[d]nsproxy -l 127.0.0.1' | awk '{print \$2}' | head -n1" 15 && ok "dnsproxy runs as user dnsproxy" || bad "dnsproxy user: $(ps w | grep '[d]nsproxy -l')"
 expect "skuid exemption rule for dnsproxy" "$(skuid | grep -cx "$(id -u dnsproxy)")" "1"
 expect "mode" "$(dmode)" "tunnel"
-a=$(excnt 1); r=$(q example.net); expect "client DNS via tunnel" "$r $(( $(excnt 1) - a > 0 ? 1 : 0 ))" "ok 1"
+# the router's queries (dnsmasq for the client) leaving through wgx1: DNS packets only, not the exit's other traffic
+xwatch lo 127.0.0.255; nft list chain inet labx post | grep -q 'comment "dns wgx1"' || nft add rule inet labx post oifname wgx1 udp dport 53 counter comment '"dns wgx1"'
+dnsw() { _c=$(nft list chain inet labx post | grep 'comment "dns wgx1"' | sed -n 's/.*packets \([0-9]*\).*/\1/p'); echo ${_c:-0}; }
+a=$(dnsw); cl "nslookup -timeout=3 x$(date +%s).example.org 192.168.1.1" >/dev/null 2>&1; r=$(q example.net); expect "client DNS via tunnel" "$r $(( $(dnsw) - a > 0 ? 1 : 0 ))" "ok 1"
 
 echo "== all exits down -> fallback"
 ifdown wgx1; ifdown wgx2
@@ -56,8 +60,8 @@ set detour.te2.outbound=/tmp/te2.json
 commit detour
 U
 ubus call detour reload >/dev/null; sleep 2
-C=$(cat /tmp/dnsmasq.*.d/detour.conf)
-echo "$C" | grep -q 'chained.example' && bad "a disabled engine got DNS lines" || ok "disabled engines: no lines"
+C=$(cat /tmp/dnsmasq.*.d/detour.conf 2>/dev/null)
+[ -n "$C" ] && ! echo "$C" | grep -q 'chained.example' && ok "disabled engines: no lines" || bad "disabled engine: $( [ -z "$C" ] && echo 'no detour.conf' || echo 'got DNS lines')"
 uci set detour.te1.enabled=1; uci set detour.te2.enabled=1; uci commit detour
 # enabled engines with junk outbounds would fail to start: only the DNS side is looked at, then removed
 ubus call detour reload >/dev/null; sleep 2
@@ -113,17 +117,32 @@ uci set detour.main.dns_provider=nosuch; uci commit detour
 # every provider and protocol of the table answers (a dnsproxy of its own on a spare port, the lab's internet)
 DP=$(command -v dnsproxy)
 # DoT and DoQ (port 853) are cut by some networks (the lab's own line, Russian ISPs): checked only where 853 gets out
-open853=0; curl -sv -m 5 -o /dev/null telnet://9.9.9.9:853 2>&1 | grep -q '^\* Connected' && open853=1
+NPP=0; open853=0; curl -sv -m 5 -o /dev/null telnet://9.9.9.9:853 2>&1 | grep -q '^\* Connected' && open853=1
+# all at once, each on a port of its own (one after another took up to 30 s each)
+W3=/tmp/t3-dp; rm -rf $W3; mkdir -p $W3; port=5399; NL=0
 for pp in $(ucode -L /usr/share/ucode -e 'import * as d from "detour.dnsprov"; for (let p in d.list()) for (let k in p.protos) print(p.id, ":", k, " ");'); do
+	NPP=$((NPP + 1))
 	case "$pp" in *:tls|*:quic) [ $open853 = 1 ] || { echo "  skip $pp: port 853 does not get out of this network"; continue; } ;; esac
 	R=$(ucode -L /usr/share/ucode -e 'import * as d from "detour.dnsprov"; const a = split(ARGV[0], ":"); const r = d.resolve(a[0], a[1]); print(join(" ", map(r.upstreams, (u) => "-u " + u)), " ", join(" ", map(r.bootstrap, (b) => "-b " + b)));' -- "$pp")
-	$DP -l 127.0.0.1 -p 5399 $R >/tmp/t3-dp.log 2>&1 & P=$!
-	# the emulated lab is slow at TLS/QUIC handshakes: up to 30 s, the first answer counts
-	a=0; i=0; while [ $i -lt 15 ] && [ "$a" = 0 ]; do sleep 2; a=$(nslookup -port=5399 example.com 127.0.0.1 2>/dev/null | grep -A1 '^Name' | grep -c Address); i=$((i+1)); done
-	kill $P 2>/dev/null; wait $P 2>/dev/null
-	[ "$a" -gt 0 ] && ok "$pp answers" || bad "$pp: no answer ($(grep -iE 'error|fail' /tmp/t3-dp.log | tail -n 1 | cut -c1-200))"
+	port=$((port + 1)); NL=$((NL + 1))
+	(
+		$DP -l 127.0.0.1 -p $port $R >$W3/$pp.log 2>&1 & P=$!
+		# the emulated lab is slow at TLS/QUIC handshakes: up to 30 s, the first answer counts
+		a=0; i=0; while [ $i -lt 15 ] && [ "$a" = 0 ]; do sleep 2; a=$(nslookup -port=$port example.com 127.0.0.1 2>/dev/null | grep -A1 '^Name' | grep -c Address); i=$((i+1)); done
+		kill $P 2>/dev/null; wait $P 2>/dev/null
+		echo "$a" > $W3/$pp.res
+	) &
+	[ $((port % 5)) = 4 ] && wait   # five at a time: each dnsproxy takes memory on the small lab router
 done
-rm -f /tmp/t3-dp.log
+wait
+for f in $W3/*.res; do
+	[ -e "$f" ] || continue
+	pp=$(basename $f .res)
+	[ "$(cat $f)" -gt 0 ] && ok "$pp answers" || bad "$pp: no answer ($(grep -iE 'error|fail' $W3/$pp.log | tail -n 1 | cut -c1-200))"
+done
+[ "$(ls $W3/*.res 2>/dev/null | wc -l)" = $NL ] || bad "$NL providers started, $(ls $W3/*.res 2>/dev/null | wc -l) results"
+rm -rf $W3
+[ $NPP -gt 0 ] || bad "no provider listed (dnsprov.list() failed)"
 uci -q delete detour.main.dns_provider; uci -q delete detour.main.dns_proto; uci commit detour
 
 echo "== dns=off restores dnsmasq"
@@ -131,4 +150,4 @@ uci set detour.main.dns=off; uci commit detour; reload_config; sleep 6
 waitfor "" "uci -q get dhcp.@dnsmasq[0].serversfile" 20 && ok "serversfile removed" || bad "serversfile still set"
 waitfor 0 "ps w | grep -c '[d]nsproxy -l 127.0.0.1'" 15 && ok "dnsproxy instance gone" || bad "dnsproxy still running"
 waitfor ok "q example.org" 20 && ok "client DNS (ISP upstream again)" || bad "client DNS after dns=off"
-echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
+xclear; echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

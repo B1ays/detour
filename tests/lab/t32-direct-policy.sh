@@ -6,21 +6,26 @@ CL=192.168.1.145
 cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
 excnt() { ip netns exec ex$1 nft list chain ip exnat cnt 2>/dev/null | sed -n 's/.*packets \([0-9]*\).*/\1/p' | head -n1; }
 leak() { nft list chain inet labwatch post 2>/dev/null | sed -n 's/.*packets \([0-9]*\).*/\1/p' | head -n1; }
+. /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 inset() { nft get element inet detour $1 "{ $2 }" >/dev/null 2>&1 && echo yes || echo no; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 # a list's state is written before its run ends (the sets, dnsmasq's restart, the flows reset): read once the run is over
 st() { pgrep -f libexec/detour/lists-update >/dev/null && return; jsonfilter -i /tmp/detour/lists/$1.status -e "@.$2" 2>/dev/null; }
 reload() { R=$(ubus call detour reload); echo "$R" | grep -q '"ok": true' || bad "reload: $R"; conntrack -F >/dev/null 2>&1; sleep 1; }
-# 1.1.1.1 from the client: through exit 1 (1), through the WAN (the leak counter of 1.1.1.0/24) (1)
-meas() { a=$(excnt 1); l=$(leak); cl "curl -s -m 6 -o /dev/null https://$1/" >/dev/null; echo "$(( $(excnt 1) - a > 0 ? 1 : 0 )) $(( $(leak) - l > 0 ? 1 : 0 ))"; }
+# an address from the client: its own packets through wgx1 (exit 1), through the WAN (eth1) - counted on the router before
+# NAT, so the router's probes through exit 1 do not count; the curl must get an answer one way or the other
+meas() { xwatch wgx1 $1; xwatch eth1 $1; a=$(xcnt wgx1 $1); l=$(xcnt eth1 $1)
+	c=$(cl "curl -s -m 6 -o /dev/null -w '%{http_code}' https://$1/")
+	[ -n "$c" ] && [ "$c" != 000 ] || { echo "no answer ($c)"; return; }
+	echo "$(( $(xcnt wgx1 $1) - a > 0 ? 1 : 0 )) $(( $(xcnt eth1 $1) - l > 0 ? 1 : 0 ))"; }
 # up to 3 tries (the first packets after a rules reload may still be in the WireGuard handshake): want <ip> <expected>
 mwant() { M1=; for i in 1 2 3; do m=$(meas $1); [ -n "$M1" ] || M1=$m; [ "$m" = "$2" ] && return 0; done; return 1; }
 cleanup() {
 	for s in tdir tdl; do uci -q delete detour.$s; done
 	uci -q delete detour.main.dns_policy; uci set detour.main.dns=off
 	uci commit detour; ubus call detour reload >/dev/null
-	nft delete table inet labwatch 2>/dev/null
+	nft delete table inet labwatch 2>/dev/null; xclear
 }
 cleanup
 [ "$(uci -q get detour.vpn.id)" = 1 ] && [ -n "$(uci -q get detour.warp)" ] || { echo "needs t2-routing's config"; echo "RESULT: FAIL"; exit 1; }

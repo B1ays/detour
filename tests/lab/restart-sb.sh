@@ -13,6 +13,11 @@ cat > $D/sb-server.json <<J
   "route": { "default_domain_resolver": "qemu" } }
 J
 sing-box check -c $D/sb-server.json || echo "sb-server.json rejected"
+# already running with this config: kept (a restart takes down the exits that dial it)
+if cmp -s $D/sb-server.json $D/sb-server.run && ip netns exec ex1 netstat -ltn 2>/dev/null | grep -q ':8443 '; then
+	echo "ex1 server running, kept"; exit 0
+fi
+cp $D/sb-server.json $D/sb-server.run
 for p in $(ip netns pids ex1); do kill $p 2>/dev/null; done
 sleep 1
 (ip netns exec ex1 sing-box run -c $D/sb-server.json > /tmp/sb-server.log 2>&1 &)

@@ -5,6 +5,7 @@
 # where an address goes and why (the winning rule and the ones that lost), does it open directly / through an exit.
 CL=192.168.1.145
 cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
+. /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 pst() { ubus call detour status | jsonfilter -e "@.policies[@.name='$1'].$2"; }
@@ -16,7 +17,9 @@ cleanup() {
 	uci commit detour; ubus call detour reload >/dev/null
 	rm -f /tmp/t26-*.list
 	nft delete table inet t26 2>/dev/null
-	ifup wgx2 2>/dev/null
+	# only when it is down (ifup on an up interface takes it down and up: alt fails over meanwhile)
+	ifstatus wgx2 | jsonfilter -e @.up | grep -q true || ifup wgx2 2>/dev/null
+	xclear
 }
 cleanup
 printf 'example.net\n' > /tmp/t26-dom.list
@@ -65,29 +68,34 @@ nft list chain inet detour blockrej | grep -q 'reject with tcp reset' && ok "blo
 nft list map inet detour pol2exit | grep -q '0x00000900 : jump blockrej' && ok "the block policy -> blockrej" || bad "pol2exit: $(nft list map inet detour pol2exit)"
 t0=$(date +%s); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9.9.9/"); t1=$(date +%s)
 [ "$r" = 000 ] && [ $((t1 - t0)) -le 3 ] && ok "a blocked address is refused at once ($((t1 - t0)) s)" || bad "9.9.9.9: http=$r in $((t1 - t0)) s"
-r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9.8.8/"); [ "$r" = 000 ] && ok "an address list into Block: refused" || bad "9.9.8.8: $r"
-cl "nslookup example.org 192.168.1.1" | grep -qiE "NXDOMAIN|can't find|No answer" && ok "a blocked domain: no such name" || bad "example.org resolves: $(cl "nslookup example.org 192.168.1.1" | tail -3)"
-cl "nslookup example.net 192.168.1.1" | grep -qiE "NXDOMAIN|can't find|No answer" && ok "a domain list into Block: no such name" || bad "example.net resolves"
+t0=$(date +%s); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9.8.8/"); t1=$(date +%s)
+# refused at once and really by the list (a host that does not answer also gives 000, after the timeout)
+[ "$r" = 000 ] && [ $((t1 - t0)) -le 3 ] && nft get element inet detour lst4_p9 '{ 9.9.8.8 }' >/dev/null 2>&1 && ok "an address list into Block: refused" || bad "9.9.8.8: $r in $((t1 - t0)) s"
+nx() { Q=$(cl "nslookup $1 192.168.1.1"); echo "$Q" | grep -qiE "NXDOMAIN|can't find" && ! echo "$Q" | grep -q '^Address: [0-9.]*$'; }
+nx example.org && ok "a blocked domain: no such name" || bad "example.org resolves: $(cl "nslookup example.org 192.168.1.1" | tail -3)"
+nx example.net && ok "a domain list into Block: no such name" || bad "example.net resolves"
 grep -rq 'address=/example.net/$' /tmp/dnsmasq*.d/detour-list-zl_dom.conf && ok "list file: address=/…/ (no set)" || bad "list conf: $(cat /tmp/dnsmasq*.d/detour-list-zl_dom.conf | head -2)"
-[ "$(ubus call detour status | jsonfilter -e '@.blocked')" -gt 0 ] && ok "status counts what was refused ($(ubus call detour status | jsonfilter -e '@.blocked'))" || bad "blocked counter"
+b0=$(ubus call detour status | jsonfilter -e '@.blocked'); cl "curl -s -m 5 -o /dev/null https://9.9.9.9/"
+[ "$(ubus call detour status | jsonfilter -e '@.blocked')" -gt "${b0:-0}" ] && ok "status counts what was refused ($(ubus call detour status | jsonfilter -e '@.blocked'))" || bad "blocked counter"
 [ "$(pst zblock block)" = true ] && ok "status: block" || bad "status block"
 ubus call detour status | jsonfilter -e '@.errors' | grep -q zblock && bad "errors about the block policy" || ok "no 'no exit' error for Block"
 
 echo "== all exits down: directly (on_down direct) vs blocked (default)"
 waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"alt\"].healthy'" 30 || bad "alt not healthy at start"
-t=$(txb wgx2); r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.4.4/"); [ "$r" != 000 ] && [ $(($(txb wgx2) - t)) -gt 0 ] && ok "zopen via alt while it works" || bad "zopen via alt: $r"
-ifdown wgx2
+xwatch wgx2 8.8.4.4
+t=$(xcnt wgx2 8.8.4.4); r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.4.4/"); [ "$r" != 000 ] && [ $(($(xcnt wgx2 8.8.4.4) - t)) -gt 0 ] && ok "zopen via alt while it works" || bad "zopen via alt: $r"
+M=$(lmark); ifdown wgx2
 waitfor true "pst zopen direct" 30 && ok "alt down: zopen goes directly" || bad "zopen not direct: $(ubus call detour status | jsonfilter -e "@.policies[@.name='zopen']")"
 r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.4.4/"); [ "$r" != 000 ] && ok "zopen traffic goes directly ($r)" || bad "zopen direct: $r"
 ctn() { conntrack -L -m 0xa00/0xffff00 2>/dev/null | grep -c .; }
 [ "$(ctn)" -gt 0 ] && ok "its direct flows are pinned (ct mark: the policy, no exit)" || bad "no pinned direct flow"
 r=$(cl "curl -s -m 6 -o /dev/null -w '%{http_code}' https://8.8.8.8/"); [ "$r" = 000 ] && ok "zclosed stays blocked" || bad "zclosed leaked: $r"
 nft list map inet detour pol2exit | grep -q '0x00000a00 : jump podirect' && ok "pol2exit: zopen -> podirect (direct, flows pinned)" || bad "map: $(nft list map inet detour pol2exit)"
-logread | grep -q 'policy zopen: no working exit - goes directly' && ok "event logged" || bad "no event"
+lsince $M | grep -q 'policy zopen: no working exit - goes directly' && ok "event logged" || bad "no event"
 ifup wgx2
 waitfor false "pst zopen direct" 60 && ok "alt back: zopen through its exit again" || bad "zopen still direct"
 [ "$(ctn)" = 0 ] && ok "the flows it opened directly were dropped" || bad "direct flows left: $(ctn)"
-sleep 2; t=$(txb wgx2); r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.4.4/"); [ $(($(txb wgx2) - t)) -gt 0 ] && ok "zopen traffic through alt again" || bad "zopen not via alt: $r"
+sleep 2; t=$(xcnt wgx2 8.8.4.4); r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.4.4/"); [ "$r" != 000 ] && [ $(($(xcnt wgx2 8.8.4.4) - t)) -gt 0 ] && ok "zopen traffic through alt again" || bad "zopen not via alt: $r"
 ubus call detour reload >/dev/null
 [ "$(pst zopen direct)" = false ] && ok "a reload keeps it on the exit (alt works)" || bad "after reload"
 

@@ -4,6 +4,7 @@
 # line; private URL refused without allow_private; failed download keeps the servers; works over a "via" exit.
 CL=192.168.1.145
 cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
+. /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 S=http://10.0.2.2:8768
@@ -29,26 +30,38 @@ set detour.prov.hwid=lab-hwid-1
 set detour.prov.allow_private=1
 commit detour
 U
+LS0=$(wget -qO- $S/log | wc -l)   # the stub keeps its log for its whole life: only this run's requests are looked at
 R=$(detour sub-update prov)
 echo "$R" | grep -q '"servers": 2' && ok "2 servers parsed (junk line skipped)" || bad "update: $R"
 [ "$(uci -q get detour.prov_sub)" = exit ] && [ "$(uci -q get detour.prov_sub_eng.type)" = singbox ] && ok "exit + engine created" || bad "exit/engine"
-wget -qO- $S/log | grep -q '"ua": "v2rayNG/1.10.0", "hwid": "lab-hwid-1"' && ok "User-Agent and x-hwid sent" || bad "headers: $(wget -qO- $S/log)"
+wget -qO- $S/log | tail -n +$((LS0 + 1)) | grep -q '"ua": "v2rayNG/1.10.0", "hwid": "lab-hwid-1"' && ok "User-Agent and x-hwid sent" || bad "headers: $(wget -qO- $S/log)"
 reload_config; sleep 10
 [ "$(jsonfilter -i /tmp/detour/engines/prov_sub_eng.json -e '@.outbounds[2].type')" = urltest ] && ok "urltest group over 2 servers" || bad "no urltest"
 sing-box check -c /tmp/detour/engines/prov_sub_eng.json && ok "sing-box accepts it" || bad "sing-box check"
 waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"prov_sub\"].healthy'" 120 && ok "exit prov healthy (urltest found the working server)" || bad "prov not healthy"
 # speed: the subscription as a whole and one server of it (the group's check inbound, user sN), from the lab's PC
 BIG=$(wget -qO- http://10.0.2.2:8765/feed/ | grep -o 'xray-core-[^"]*\.apk' | head -n1)   # ~12 MB, on the lab's PC
+[ -n "$BIG" ] || bad "precondition: no big file in the PC's feed for the speed test"
 uci set detour.main.speed_url=http://10.0.2.2:8765/feed/$BIG; uci commit detour
 R=$(ubus -t 30 call detour exit_speed '{"name":"prov_sub"}'); echo "$R" | grep -q '"ok": true' && ok "speed of the subscription: $(echo "$R" | jsonfilter -e '@.mbps') Mbit/s" || bad "subscription speed: $R"
 jsonfilter -i /tmp/detour/engines/prov_sub_eng.json -e '@.inbounds[@.tag="check"].type' | grep -qx socks && ok "sing-box group has its check inbound" || bad "no check inbound in the sing-box config"
 R=$(ubus -t 30 call detour sub_speed '{"name":"prov_sub","index":1}'); echo "$R" | grep -q '"ok": true' && ok "speed of server 2 (good): $(echo "$R" | jsonfilter -e '@.mbps') Mbit/s" || bad "server speed: $R"
 R=$(ubus -t 30 call detour sub_speed '{"name":"prov_sub","index":0}'); echo "$R" | grep -q '"ok": false' && ok "server 1 (dead): no speed, said so" || bad "dead server speed: $R"
 uci -q delete detour.main.speed_url; uci commit detour
-uci set detour.ps=policy; uci set detour.ps.id=8; uci add_list detour.ps.exit=prov_sub; uci add_list detour.ps.dst=9.9.9.0/24; uci commit detour; reload_config; sleep 5
+uci set detour.ps=policy; uci set detour.ps.id=8; uci add_list detour.ps.exit=prov_sub; uci add_list detour.ps.dst=9.9.9.0/24; uci commit detour; reload_config
+waitfor prov_sub "ubus call detour status | jsonfilter -e '@.policies[@.name=\"ps\"].active'" 30
 conntrack -D -d 9.9.9.9 >/dev/null 2>&1
-t0=$(txb provtun); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9.9.9/"); t1=$(txb provtun)
-[ "$r" != 000 ] && [ $((t1 - t0)) -gt 0 ] && ok "policy traffic through the subscription exit (http $r)" || bad "traffic: http=$r tx+$((t1 - t0))"
+xwatch provtun 9.9.9.9; xwatch eth1 9.9.9.9
+# the engine may still be starting (its tunnel just made): no answer (000) is tried again, up to 4 times; an answer
+# that did not come through the engine's tunnel fails at once, and nothing may go out through the WAN
+w0=$(xcnt eth1 9.9.9.9)
+for i in 1 2 3 4; do
+	t0=$(xcnt provtun 9.9.9.9); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9.9.9/"); t1=$(xcnt provtun 9.9.9.9)
+	[ -n "$r" ] && [ "$r" != 000 ] && break   # an answer: through the exit or not, judged below (no retry hides it)
+	echo "  -- diag try $i: http=$r tx+$((t1 - t0)) wan+$(( $(xcnt eth1 9.9.9.9) - w0 )) act=$(ubus call detour status | jsonfilter -e '@.policies[@.name="ps"].active') healthy=$(ubus call detour status | jsonfilter -e '@.exits[@.name="prov_sub"].healthy')"; conntrack -L -d 9.9.9.9 2>/dev/null | head -2 | sed 's/^/  -- diag /'; conntrack -D -d 9.9.9.9 >/dev/null 2>&1; sleep 2
+done
+[ "$(xcnt eth1 9.9.9.9)" = "$w0" ] && ok "nothing of it through the WAN" || bad "9.9.9.9 through the WAN: +$(( $(xcnt eth1 9.9.9.9) - w0 ))"
+[ -n "$r" ] && [ "$r" != 000 ] && [ $((t1 - t0)) -gt 0 ] && ok "policy traffic through the subscription exit (http $r)" || { bad "traffic: http=$r tx+$((t1 - t0)) (try $i)"; ip rule | grep -E '^1[01][0-9]{3}' | sed 's/^/  -- diag /'; conntrack -L -d 9.9.9.9 2>/dev/null | head -2 | sed 's/^/  -- diag /'; }
 grep -rq 'SECRET-TOKEN-123' /tmp/detour/subs 2>/dev/null && bad "URL left in /tmp" || ok "subscription URL not left in files"
 logread | grep -q 'SECRET-TOKEN-123' && bad "URL in the log" || ok "subscription URL not in the log"
 
@@ -78,8 +91,9 @@ echo "== subscription over another exit (via)"
 uci set detour.prov.url=$S/sub/SECRET-TOKEN-123/b64; uci set detour.prov.via=alt; uci commit detour
 detour sub-update prov >/dev/null
 [ "$(uci -q get detour.prov_sub_eng.via)" = alt ] && ok "engine via alt" || bad "via"
-reload_config; sleep 8
+reload_config
+waitfor wgx2 "jsonfilter -i /tmp/detour/engines/prov_sub_eng.json -e '@.outbounds[1].bind_interface' 2>/dev/null" 30
 [ "$(jsonfilter -i /tmp/detour/engines/prov_sub_eng.json -e '@.outbounds[1].bind_interface')" = wgx2 ] && ok "servers dialled through wgx2" || bad "bind_interface"
 
 cleanup; reload_config
-echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
+xclear; echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

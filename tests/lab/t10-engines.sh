@@ -4,6 +4,7 @@
 # "vpn", so the engines' own traffic must carry the underlay mark to work at all.
 CL=192.168.1.145
 cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
+. /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 expect() { if [ "$2" = "$3" ]; then ok "$1 ($2)"; else bad "$1: got '$2' want '$3'"; fi; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
@@ -60,7 +61,8 @@ waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"xrx\"].h
 echo "== traffic of policy px through sing-box"
 waitfor sbx act 20 || true
 conntrack -D -d 1.0.0.1 >/dev/null 2>&1
-t0=$(txb sbtun); r=$(probe); expect "via sbtun" "$r $(( $(txb sbtun) - t0 > 0 ? 1 : 0 ))" "200 1"
+xwatch sbtun 1.0.0.1; xwatch xtun 1.0.0.1
+t0=$(xcnt sbtun 1.0.0.1); r=$(probe); expect "via sbtun" "$r $(( $(xcnt sbtun 1.0.0.1) - t0 > 0 ? 1 : 0 ))" "200 1"
 echo "== tun address flushed (netifd restart on the BE7000) -> the daemon puts it back"
 ip -4 addr flush dev sbtun
 waitfor 1 "ip -4 -o addr show dev sbtun | grep -c 'inet 172.19.'" 15 && ok "sbtun address restored" || bad "sbtun has no address"
@@ -69,10 +71,10 @@ echo "== sing-box disabled -> failover to Xray"
 uci set detour.sb.enabled=0; uci commit detour; reload_config
 waitfor xrx act 30 && ok "switched to xrx" || bad "no failover ($(act))"
 conntrack -D -d 1.0.0.1 >/dev/null 2>&1
-t0=$(txb xtun); r=$(probe); expect "via xtun" "$r $(( $(txb xtun) - t0 > 0 ? 1 : 0 ))" "200 1"
+t0=$(xcnt xtun 1.0.0.1); r=$(probe); expect "via xtun" "$r $(( $(xcnt xtun 1.0.0.1) - t0 > 0 ? 1 : 0 ))" "200 1"
 echo "== both engines off: fail-closed"
 uci set detour.xr.enabled=0; uci commit detour; reload_config; sleep 10
 expect "blocked" "$(probe)" "000"
 echo "== cleanup"
-uci set detour.sb.enabled=1; uci set detour.xr.enabled=1; uci commit detour; reload_config
+uci set detour.sb.enabled=1; uci set detour.xr.enabled=1; uci commit detour; reload_config; xclear
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

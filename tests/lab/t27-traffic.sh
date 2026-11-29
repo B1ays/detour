@@ -58,11 +58,11 @@ for m in $macs; do ip neigh show | grep -i "lladdr $m" | grep -q " dev br-lan " 
 T1=$(tr_ '@.total.rx')
 /etc/init.d/detour restart; sleep 3; step
 T2=$(tr_ '@.total.rx')
-[ $(( (T2 - T1) / 1048576 )) -lt 1 ] && ok "daemon restart: nothing counted twice (+$(( (T2 - T1) / 1024 )) KB)" || bad "daemon restart added $(mb $((T2 - T1))) MB"
+[ -n "$T2" ] && [ $((T2 - T1)) -ge 0 ] && [ $(( (T2 - T1) / 1048576 )) -lt 1 ] && ok "daemon restart: nothing counted twice (+$(( (T2 - T1) / 1024 )) KB)" || bad "daemon restart: $T1 -> $T2 (a drop is a loss, a rise of 1 MB+ a double count)"
 # nlbwmon keeps its numbers over a restart (it saves and restores its database): no reset seen, nothing twice
 /etc/init.d/nlbwmon restart; sleep 3; step
 T3=$(tr_ '@.total.rx')
-[ $(( (T3 - T2) / 1048576 )) -lt 2 ] && ok "nlbwmon restart: nothing counted twice (+$(( (T3 - T2) / 1024 )) KB)" || bad "nlbwmon restart added $(mb $((T3 - T2))) MB"
+[ -n "$T3" ] && [ $((T3 - T2)) -ge 0 ] && [ $(( (T3 - T2) / 1048576 )) -lt 2 ] && ok "nlbwmon restart: nothing counted twice (+$(( (T3 - T2) / 1024 )) KB)" || bad "nlbwmon restart: $T2 -> $T3 (a drop is a loss, a rise of 2 MB+ a double count)"
 # an interface coming up only reloads nlbwmon (procd keeps the process): its open connections are not lost
 P=$(pidof nlbwmon); ifdown wgx2; sleep 2; ifup wgx2; sleep 5
 # the reload may show a second short-lived process for a moment: what counts is that the first one lives on
@@ -73,6 +73,7 @@ F=/etc/detour/traffic/$(date +%Y-%m).json
 D=$(date +%d)
 fl() { jsonfilter -i $F -e "@['$D'].d['52:54:00:0c:00:01'][0]" 2>/dev/null; }
 S1=$(fl)
+[ -n "$S1" ] || bad "precondition: nothing on flash for the client yet"
 n=$(dl 5000000); ctd; step
 [ "$(fl)" = "$S1" ] && ok "5 MB more: not on flash yet ($(mb $S1) MB there)" || bad "flash changed before the stop: $(fl) vs $S1"
 /etc/init.d/detour stop

@@ -3,6 +3,7 @@
 # processes down, without "exit down" messages; "Start for 10 minutes" (exit_wake) runs one for a check and it stops
 # again by itself; an exit a used one connects through (via) runs; WireGuard exits are never touched. Needs
 # t10/t30's engine exits sbx (sing-box, sbtun) and xrx (Xray, xtun) under the policy px.
+. /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 running() { ps w | grep -v grep | grep -c "engines/$1.json"; }
@@ -17,14 +18,15 @@ cleanup
 waitfor 1 "running sb" 20 && waitfor 1 "running xr" 20 && ok "px on: both engines run" || bad "engines: sb $(running sb), xr $(running xr)"
 
 echo "== the policy off: its engine exits stop"
-n0=$(logread | grep -c 'notify: \|stopped answering')
+# the daemon's own "exit X down" (logged whatever the notifications are set to) after this point
+M=$(lmark)
 uci set detour.px.enabled=0; apply
 waitfor 0 "running sb" 20 && waitfor 0 "running xr" 20 && ok "both engines stopped" || bad "still running: sb $(running sb), xr $(running xr)"
 [ "$(st sbx idle)" = true ] && [ "$(st xrx idle)" = true ] && [ "$(st sbx healthy)" = false ] && ok "status: idle, not healthy" || bad "status sbx: $(st sbx idle)/$(st sbx healthy)"
 [ "$(st warp idle)" = false ] && ip link show wgx1 >/dev/null 2>&1 && ok "WireGuard exit untouched" || bad "warp: idle $(st warp idle)"
 ubus call detour exits_info | jsonfilter -e "@.exits[@.name='sbx'].idle" | grep -q true && ok "exits_info says so (LuCI)" || bad "exits_info"
 sleep 15
-[ "$(logread | grep -c 'notify: \|stopped answering')" = "$n0" ] && ok "no message about the stopped exits" || bad "messages: $(logread | grep 'notify: \|stopped answering' | tail -2)"
+lsince $M | grep -qE 'exit (sbx|xrx) down|stopped answering' && bad "the stopped exits reported: $(lsince $M | grep -E 'exit (sbx|xrx) down|stopped answering' | tail -2)" || ok "no 'down' about the stopped exits"
 detour check >/dev/null 2>&1 && ok "detour check: no errors" || bad "check: $(detour check 2>&1 | head -2)"
 
 echo "== started for a check"

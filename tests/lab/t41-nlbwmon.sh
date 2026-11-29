@@ -2,10 +2,11 @@
 # nlbwmon that hangs (its process is there, nlbw gets no answer - OpenWrt 25.12 after many reloads) is restarted by
 # Detour after two silent checks; LuCI Components and the traffic page say so instead of "not running".
 # The checks run in one ucode process, as in the daemon (the count of silent checks lives in the module).
+. /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 S=/tmp/detour/traffic/nlbwmon.json
 js() { jsonfilter -i $S -e "@.$1" 2>/dev/null; }
-[ -x /usr/sbin/nlbwmon ] || { echo "  skip: no nlbwmon"; echo "RESULT: PASS"; exit 0; }
+[ -x /usr/sbin/nlbwmon ] || skip "no nlbwmon"
 /etc/init.d/nlbwmon restart; sleep 2
 cat > /tmp/t41.uc <<'EOF'
 import * as t from 'detour.traffic';

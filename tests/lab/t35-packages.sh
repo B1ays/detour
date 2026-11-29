@@ -34,9 +34,15 @@ c pkg_run '{"action":"update"}' >/dev/null
 c pkg_run '{"action":"update"}' | grep -q 'another action is running' && ok "one action at a time" || bad "two at once"
 waitfor false running 90
 
-echo "== remove and install a small component (qrencode)"
-had=$(apk info -e qrencode >/dev/null && echo 1 || echo 0)
-if [ "$had" = 1 ]; then
+echo "== remove and install a small component (qrencode), with a feed out of reach (a PC's feed while the PC is off)"
+# a feed that does not answer must not stop the others: everything below runs with one in the list
+L=/etc/apk/repositories.d/customfeeds.list
+cp $L /tmp/t35-feeds
+trap 'cp /tmp/t35-feeds $L; rm -f /tmp/t35-feeds' EXIT
+echo http://127.0.0.1:9/feed/packages.adb >> $L
+c pkg_run '{"action":"update"}' >/dev/null
+waitfor false running 120 && [ "$(code)" = 0 ] && grep -q '127.0.0.1:9/feed' /tmp/detour/pkg/log && ok "update: done, the feed out of reach named" || bad "update: $(cat /tmp/detour/pkg/log | tail -5)"
+if apk info -e qrencode >/dev/null; then
 	c pkg_run '{"action":"remove","packages":"qrencode"}' >/dev/null
 	waitfor false running 60 && [ "$(code)" = 0 ] && ! apk info -e qrencode >/dev/null && ok "removed" || bad "remove: $(c pkg_job | head -c 400)"
 	[ "$(comp qrencode installed)" = false ] && [ "$(comp qrencode available)" = true ] && ok "now: not installed, available" || bad "state after remove"
@@ -44,18 +50,6 @@ fi
 c pkg_run '{"action":"install","packages":"qrencode"}' >/dev/null
 waitfor false running 120 && [ "$(code)" = 0 ] && apk info -e qrencode >/dev/null && ok "installed" || bad "install: $(c pkg_job | head -c 400)"
 [ "$(comp qrencode installed)" = true ] && ok "now: installed" || bad "state after install"
-
-echo "== a feed out of reach (a PC's feed while the PC is off) does not stop the others"
-L=/etc/apk/repositories.d/customfeeds.list
-cp $L /tmp/t35-feeds
-trap 'cp /tmp/t35-feeds $L; rm -f /tmp/t35-feeds' EXIT
-echo http://127.0.0.1:9/feed/packages.adb >> $L
-c pkg_run '{"action":"update"}' >/dev/null
-waitfor false running 120 && [ "$(code)" = 0 ] && grep -q '127.0.0.1:9/feed' /tmp/detour/pkg/log && ok "update: done, the feed out of reach named" || bad "update: $(cat /tmp/detour/pkg/log | tail -5)"
-c pkg_run '{"action":"remove","packages":"qrencode"}' >/dev/null
-waitfor false running 60
-c pkg_run '{"action":"install","packages":"qrencode"}' >/dev/null
-waitfor false running 120 && [ "$(code)" = 0 ] && apk info -e qrencode >/dev/null && ok "install: done" || bad "install: $(tail -5 /tmp/detour/pkg/log)"
 c pkg_run '{"action":"upgrade","packages":"qrencode"}' >/dev/null
 waitfor false running 120 && [ "$(code)" = 0 ] && ! grep -q 'Not continuing' /tmp/detour/pkg/log && ok "upgrade: done" || bad "upgrade: $(tail -5 /tmp/detour/pkg/log)"
 cp /tmp/t35-feeds $L

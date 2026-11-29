@@ -1,6 +1,7 @@
 #!/bin/sh
 # Stage 4 "everything without SSH": the LuCI actions through the same path the pages use
-# (LuCI login session -> /ubus JSON-RPC -> detourd deferred methods). Password: /tmp/lab-pw or /etc/enodia-lab/root.pw.
+# (LuCI login session -> /ubus JSON-RPC -> detourd deferred methods): the menu has the Detour pages, the views are
+# served, the ACL lets them read status/uci and pin/unpin. Password: /tmp/lab-pw or /etc/enodia-lab/root.pw.
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 PW=$(cat /tmp/lab-pw 2>/dev/null || cat /etc/enodia-lab/root.pw 2>/dev/null)   # lab only; /tmp is lost on a reboot
@@ -14,6 +15,17 @@ SID=$(awk '/sysauth/{print $7}' /tmp/cj | head -n1)
 [ -n "$SID" ] && ok "LuCI session" || { bad "login"; exit 1; }
 rpc() { curl -s -m 90 http://127.0.0.1/ubus -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$SID\",\"detour\",\"$1\",${2:-{\}}]}"; }
 D=/etc/enodia-lab
+
+echo "== the pages: menu, views, what they read"
+M=$(curl -s -b /tmp/cj "http://127.0.0.1/cgi-bin/luci/admin/menu")
+for p in overview policies exits settings; do echo "$M" | grep -q "\"$p\"" && ok "menu: $p" || bad "menu: $p"; done
+for v in overview policies exits settings; do
+	c=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/luci-static/resources/view/detour/$v.js); [ "$c" = 200 ] && ok "view $v.js served" || bad "view $v.js $c"; done
+rpc status | grep -q '"policies"' && ok "rpc detour.status" || bad "rpc status: $(rpc status | head -c 120)"
+curl -s http://127.0.0.1/ubus -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$SID\",\"uci\",\"get\",{\"config\":\"detour\"}]}" | grep -q '"warp"' && ok "rpc uci get detour" || bad "uci get"
+r=$(rpc pin '{"policy":"vpn","exit":"alt"}'); echo "$r" | grep -q '"pinned":"alt"' && ok "rpc pin" || bad "pin: $r"
+waitfor alt "ubus call detour status | jsonfilter -e \"@.policies[@.name='vpn'].active\"" 10 && ok "pin applied" || bad "pin not applied"
+r=$(rpc unpin '{"policy":"vpn"}'); echo "$r" | grep -q '"policy":"vpn"' && ok "rpc unpin" || bad "unpin: $r"
 
 echo "== exit from a link"
 PW2=$(cat $D/ss.pw)

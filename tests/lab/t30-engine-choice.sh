@@ -23,8 +23,12 @@ cleanup() {
 cleanup
 # the server: VLESS over XHTTP on 8444 and over WebSocket on 8445, no TLS (a private address: Xray allows it); IPv4
 # only: the lab's upstream DNS may be a Detour router, its AAAA 100:: is a reserved address Xray's freedom refuses
+# its DNS is given in the config (QEMU's resolver), as restart-sb.sh does for sing-box: started right after a dnsmasq
+# restart (the test before toggles Detour), "ip netns exec" found no resolv.conf and Xray asked [::1]:53 - every
+# name failed through the servers ("now": null, check and speed failed) while addresses worked
 cat > $D/xray-t30.json <<J
 { "log": { "loglevel": "warning" },
+  "dns": { "servers": [ "10.0.2.3" ], "queryStrategy": "UseIPv4" },
   "inbounds": [
     { "listen": "10.199.2.2", "port": 8444, "protocol": "vless", "settings": { "clients": [ { "id": "$U" } ], "decryption": "none" },
       "streamSettings": { "network": "xhttp", "xhttpSettings": { "path": "/xh", "mode": "auto" } } },
@@ -110,10 +114,15 @@ X=/tmp/detour/engines/txs_sub_eng.json
 	&& ok "every server carries the underlay mark" || bad "marks"
 xray run -test -c $X >/dev/null 2>&1 && ok "Xray accepts it" || bad "xray -test: $(xray run -test -c $X 2>&1 | tail -1)"
 healthy txs_sub 90 && ok "txs (Xray balancer) healthy" || bad "txs not healthy"
-R=$(ubus call detour sub_state '{"name":"txs_sub"}'); echo "$R" | grep -q '"now": [01]' && ok "the group says which server it uses" || bad "sub_state: $R"
-R=$(ubus call detour sub_check '{"name":"txs_sub","index":1}'); echo "$R" | grep -q '"ok": true' && ok "one server checked through the check inbound" || bad "sub_check: $R"
+# the balancer names its server once the observatory has measured them (its first round after a start; slower
+# while the router is still busy after the previous test): polled, as LuCI does
+i=0; while [ $i -lt 60 ]; do R=$(ubus call detour sub_state '{"name":"txs_sub"}'); echo "$R" | grep -q '"now": [01]' && break; sleep 3; i=$((i+3)); done
+echo "$R" | grep -q '"now": [01]' && ok "the group says which server it uses (after $i s)" || bad "sub_state: $R"
+for i in 1 2 3; do R=$(ubus -t 30 call detour sub_check '{"name":"txs_sub","index":1}'); echo "$R" | grep -q '"ok": true' && break; sleep 5; done
+echo "$R" | grep -q '"ok": true' && ok "one server checked through the check inbound" || bad "sub_check: $R"
 # the usual speed address (the internet, as the checks above): the lab's Xray server does not reach the PC's private address
-R=$(ubus -t 30 call detour sub_speed '{"name":"txs_sub","index":0}'); echo "$R" | grep -q '"ok": true' && ok "speed of one server of the Xray group: $(echo "$R" | jsonfilter -e '@.mbps') Mbit/s" || bad "xray server speed: $R"
+for i in 1 2; do R=$(ubus -t 30 call detour sub_speed '{"name":"txs_sub","index":0}'); echo "$R" | grep -q '"ok": true' && break; sleep 5; done
+echo "$R" | grep -q '"ok": true' && ok "speed of one server of the Xray group: $(echo "$R" | jsonfilter -e '@.mbps') Mbit/s" || bad "xray server speed: $R"
 ps w | grep -v grep | grep 'xray run' | grep -q -- "-c $X" && ok "Xray runs it" || bad "no xray process"
 uci -q delete detour.txs.engine; uci commit detour
 R=$(detour sub-update txs)

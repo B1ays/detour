@@ -8,7 +8,9 @@ FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 S=http://10.0.2.2:8768
 T=http://10.0.2.2:8766
-nlog() { wget -qO- $T/log | grep -c "$1"; }
+# messages the stub accepted, not attempts; L0: where this run's messages start in the stub's log (it keeps growing)
+nlog() { wget -qO- $T/log | grep '"delivered": true' | grep -c "$1"; }
+L0=$(wget -qO- $T/log | wc -l)
 b64() { ucode -e 'print(b64enc(ARGV[0]))' "$1"; }
 PW=$(cat /etc/enodia-lab/ss.pw)
 lab tests/lab/restart-sb.sh >/dev/null
@@ -34,7 +36,7 @@ set detour.notify.lang=ru
 commit detour
 U
 # a fresh daemon: what it already told today (once a day, once per failure) is in its memory
-/etc/init.d/detour restart; sleep 5
+/etc/init.d/detour restart; sleep 1
 waitfor true "ubus call detour status >/dev/null 2>&1 && echo true" 20
 
 echo "== subscription: traffic and end date from the headers"
@@ -119,7 +121,9 @@ waitfor $((n_b+1)) "nlog 'Интернет у провайдера вернул�
 [ -n "$(ip -4 route show default table main)" ] || { ip route add $DEF; bad "default route not restored"; }
 
 echo "== messages are Russian"
-wget -qO- $T/log | tail -5 | grep -qE 'is working again|not responding|now goes through' && bad "an English message" || ok "no English texts"
+# every message this run sent has Cyrillic text (not only "no known English phrase")
+M=$(wget -qO- $T/log | tail -n +$((L0 + 1)) | grep '"delivered": true' | grep -o '"text": "[^"]*"')
+[ -n "$M" ] && [ -z "$(echo "$M" | grep -v '[А-Яа-яЁё]')" ] && ok "all $(echo "$M" | wc -l) messages in Russian" || bad "not Russian: $(echo "$M" | grep -v '[А-Яа-яЁё]' | head -2)"
 
 cleanup
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
