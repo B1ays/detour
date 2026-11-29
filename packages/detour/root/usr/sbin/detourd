@@ -198,6 +198,28 @@ function evaluate() {
 	update_dns();
 }
 
+// what a probe found (or a check from LuCI that got through: the exit works, it is not left "not responding" until
+// the next probe)
+function probe_result(e, good, ms) {
+	const h = health[e.name] ??= { ok: false, fails: 0, seen: false };
+	const was = h.ok && h.fails < cfg.main.fails;
+	h.seen = true;
+	// the time a good probe took: LuCI shows it beside the exit (the policy page)
+	if (good) { h.ok = true; h.fails = 0; h.last_ok = time(); h.ms = ms; }
+	else { h.fails++; if (h.fails >= cfg.main.fails) h.ok = false; }
+	const now = h.ok && h.fails < cfg.main.fails;
+	if (was != now) {
+		ev(sprintf('exit %s %s', e.name, now ? 'up' : 'down'));
+		// the message about "down" waits main.alert_hold seconds (alerts()); "up" is said only after it
+		if (!now) { h.down_at = time(); h.told = false; }
+		else {
+			if (h.told) tell('exit_up', null, sprintf(_('Exit %s works again (it did not answer for %s)'), watch.q(e.label ?? e.name), watch.dur(time() - h.down_at)));
+			h.down_at = null; h.told = false;
+		}
+	}
+	evaluate();
+}
+
 function probe(e) {
 	const cmd = net.probe_cmd(e, cfg.main.probe_timeout);
 	// one probe of an exit at a time: a slow answer must not be counted twice by the probes started after it
@@ -211,23 +233,8 @@ function probe(e) {
 			core.vlog('probe', sprintf('%s via %s: %s -> %s (%d ms)', e.name, e.device, e.probe, code == 0 ? 'ok' : 'failed, code ' + code,
 				(t[0] - t_start[0]) * 1000 + int((t[1] - t_start[1]) / 1000000)));
 		}
-		const h = health[e.name] ??= { ok: false, fails: 0, seen: false };
-		const was = h.ok && h.fails < cfg.main.fails;
-		h.seen = true;
-		// the time a good probe took: LuCI shows it beside the exit (the policy page)
-		if (code == 0) { const t = clock(true); h.ok = true; h.fails = 0; h.last_ok = time(); h.ms = (t[0] - t_start[0]) * 1000 + int((t[1] - t_start[1]) / 1000000); }
-		else { h.fails++; if (h.fails >= cfg.main.fails) h.ok = false; }
-		const now = h.ok && h.fails < cfg.main.fails;
-		if (was != now) {
-			ev(sprintf('exit %s %s', e.name, now ? 'up' : 'down'));
-			// the message about "down" waits main.alert_hold seconds (alerts()); "up" is said only after it
-			if (!now) { h.down_at = time(); h.told = false; }
-			else {
-				if (h.told) tell('exit_up', null, sprintf(_('Exit %s works again (it did not answer for %s)'), watch.q(e.label ?? e.name), watch.dur(time() - h.down_at)));
-				h.down_at = null; h.told = false;
-			}
-		}
-		evaluate();
+		const t = clock(true);
+		probe_result(e, code == 0, (t[0] - t_start[0]) * 1000 + int((t[1] - t_start[1]) / 1000000));
 	});
 	if (!proc) delete probing[e.name];
 }
@@ -544,6 +551,8 @@ function exit_check(req) {
 		for (let l in split(body, '\n')) { const m = match(l, /^([a-z]+)=(.*)$/); if (m) kv[m[1]] = m[2]; }
 		const ok = w[0] == '200' && kv.ip;
 		if (ok) extip.exits[e.name] = { ip: kv.ip, loc: kv.loc, colo: kv.colo, ts: time() };
+		// it got through: the exit works now (a failed check is left to the probes - one try says little)
+		if (ok && e.enabled && !e.idle) probe_result(e, true, int((w[1] ?? 0) * 1000));
 		req.reply(ok ? { ok: true, ms: int((w[1] ?? 0) * 1000), ip: kv.ip, loc: kv.loc, colo: kv.colo, warp: kv.warp }
 			: { ok: false, http: w[0] ?? '000', error: (w[0] == '000' || !length(w[0] ?? '')) ? 'no answer through the exit' : 'unexpected answer ' + w[0] });
 	});

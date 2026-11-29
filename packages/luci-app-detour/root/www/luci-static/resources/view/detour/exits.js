@@ -171,7 +171,8 @@ return view.extend({
 		const il = idleLine(x);
 		if (il) lines.push(il);
 
-		const bCheck = E('button', { 'class': 'btn cbi-button-action', 'click': function() {
+		const bCheck = E('button', { 'class': 'btn cbi-button-action', 'click': function(ev) {
+			const card = ev.currentTarget.closest('.detour-card');
 			busy(bCheck, true);
 			result.replaceChildren(E('em', {}, _('Checking…')));
 			return callCheck(x.name).then(function(r) {
@@ -180,7 +181,7 @@ return view.extend({
 				result.replaceChildren(failed, E('em', {}, _('Finding out why…')));
 				// why: does the server answer directly, through another exit
 				return L.resolveDefault(callDiag(x.name), null).then(function(d) { result.replaceChildren(failed, self.diagNote(x, d)); });
-			}).finally(function() { busy(bCheck, false); });
+			}).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
 		} }, _('Check'));
 		const bSpeed = this.speedButton(x, result);
 		const bShare = E('button', { 'class': 'btn', 'click': function() { self.exportExit(x); } }, _('Share'));
@@ -203,6 +204,15 @@ return view.extend({
 			result,
 			E('div', { 'class': 'detour-actions detour-card-actions' }, (x.idle && x.enabled) ? [ wakeButton(x), bPool, bEdit, bShare, bToggle, bRemove ] : [ bCheck, bSpeed, bPool, bEdit, bShare, bToggle, bRemove ])
 		]);
+	},
+
+	// after a check: the state in the card's head as the daemon now has it (a check that got through counts)
+	refreshBadge: function(card, name) {
+		return L.resolveDefault(callInfo(), null).then(function(info) {
+			const nx = ((info || {}).exits || []).filter(function(e) { return e.name == name; })[0];
+			const old = card && card.querySelector('.detour-card-head .detour-badge');
+			if (nx && old) old.replaceWith(stateBadge(nx));
+		});
 	},
 
 	redrawCard: function(card, name, by) {
@@ -514,14 +524,15 @@ return view.extend({
 				else location.reload();
 			}).finally(function() { busy(bUpdate, false); });
 		} }, _('Update now'));
-		const bCheck = E('button', { 'class': 'btn', 'click': function() {
+		const bCheck = E('button', { 'class': 'btn', 'click': function(ev) {
+			const card = ev.currentTarget.closest('.detour-card');
 			busy(bCheck, true);
 			result.replaceChildren(E('em', {}, _('Checking…')));
 			return callCheck(x.name).then(function(r) {
 				result.replaceChildren(r && r.ok
 					? note(_('Works: answer in %d ms, the internet sees the address %s (%s).').format(r.ms, r.ip, r.loc), 'success')
 					: note((r && r.error) ? _('No answer through this exit (%s).').format(r.error) : _('No answer from the router'), 'warning'));
-			}).finally(function() { busy(bCheck, false); });
+			}).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
 		} }, _('Check'));
 		const bSpeed = this.speedButton(x, result);
 		const bEdit = E('button', { 'class': 'btn', 'click': function() { self.editSub(x, by); } }, _('Edit'));

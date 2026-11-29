@@ -33,6 +33,17 @@ ifdown wgx2; sleep 2
 R=$(ubus -t 30 call detour exit_check '{"name":"alt"}')
 [ "$(echo "$R" | jsonfilter -e @.ok)" = false ] && ok "a down exit: no answer reported" || bad "down check: $R"
 ifup wgx2
+# an exit its probes call "not responding" while it carries traffic (here: a probe address that never answers):
+# a check that gets through counts - it is "working" at once, not after the next probe (the page showed "not
+# responding" next to "Works" after a check)
+P0=$(uci -q get detour.alt.probe)
+waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"alt\"].healthy'" 30
+uci set detour.alt.probe=10.200.2.99; uci commit detour; ubus call detour reload >/dev/null
+waitfor false "xi alt healthy" 30 && ok "precondition: alt not responding to its probes" || bad "precondition: alt healthy '$(xi alt healthy)'"
+R=$(ubus -t 30 call detour exit_check '{"name":"alt"}')
+[ "$(echo "$R" | jsonfilter -e @.ok)" = true ] && [ "$(xi alt healthy)" = true ] && ok "a check that got through: alt working at once" || bad "after the check: $R, healthy '$(xi alt healthy)'"
+uci set detour.alt.probe=$P0; uci commit detour; ubus call detour reload >/dev/null
+waitfor true "xi alt healthy" 30 || bad "alt not healthy again"
 
 echo "== subscription servers by name, choosing one"
 DEAD="ss://$(b64 "2022-blake3-aes-128-gcm:$PW")@10.199.1.2:9999#Dead%20one"
