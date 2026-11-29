@@ -193,8 +193,11 @@ export function render(cfg, active, opts) {
 
 	// 9. router's own traffic (type route: routing is redone after the mark change)
 	add(sprintf('add rule %s output meta mark & %s != 0 return comment "underlay 0x10000000 + nfqws 0x40000000"', T, hex(M_SKIP)));
+	// a flow of an exempt user stays direct to its end: the packets the kernel sends for it without a socket (the
+	// last ACK of TIME_WAIT, a RST) have no uid and would be classified - and then dropped by the kill-switch
+	add(sprintf('add rule %s output ct mark & %s == %s return comment "decided: directly"', T, hex(K.both), hex(K.direct)));
 	for (let u in opts.skip_uid ?? [])
-		add(sprintf('add rule %s output meta skuid %d return comment "always direct (DNS fallback, notifications, bypass_user)"', T, u));
+		add(sprintf('add rule %s output meta skuid %d ct mark set ct mark & %s | %s return comment "always direct (DNS fallback, notifications, bypass_user)"', T, u, keep, hex(K.direct)));
 	// the local SOCKS5 proxy (socks.uc, user dtsocks): its connections are the router's own. Local and private
 	// destinations (dnsmasq, the home network) as they are; no IPv6 past the router (the policies and the
 	// kill-switch are IPv4). By the policies: on to classify as any traffic of the router. All through one policy:
