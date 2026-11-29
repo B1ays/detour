@@ -1,6 +1,6 @@
 #!/usr/bin/ucode
 // "Check a site", the rules part (sitecheck.explain): run by detourd as a child process, so its nslookup and the
-// many "nft get element" never stop the daemon's probes. Args: <state.json> <target> [mac]; prints the JSON.
+// set lookups never stop the daemon's probes. Args: <state.json> <target> [mac]; prints the JSON.
 'use strict';
 
 import * as fs from 'fs';

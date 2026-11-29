@@ -175,6 +175,15 @@ export function run(cmd) {
 	return { code, out };
 };
 
+// an address in one of Detour's sets. Not "nft get element": it reads the elements of every set of the table first
+// (seconds each with big lists); listing the one set does not
+export function set_has(set, ip) {
+	const r = run(sprintf('nft list set inet detour %s', set));
+	if (r.code != 0 || !length(ip ?? '')) return false;
+	return !!match(r.out, regexp('[ \t\n{,]' + replace(ip, /\./g, '\\.') + '([ \t\n,}]|$)'));
+};
+
+
 // a simple command (no pipes, no ";") that may hang - a client of a service that stopped answering: at most
 // secs seconds, then it is killed (code 143) and what it wrote so far is the output. Busybox of OpenWrt 25.12
 // has no "timeout". The output goes through a file: the killer's sleep must not hold a pipe open.

@@ -45,6 +45,13 @@ d=$(( (t1 - t0) * 10 ))
 nft delete element inet detour dom4_p43 '{ 192.0.2.43 }' 2>/dev/null
 [ "$(inlist 43 198.18.5.6)" = yes ] && [ "$(inlist 43 198.18.5.7)" = no ] && ok "lookups: 198.18.5.6 in the list, 198.18.5.7 not" || bad "inlist: $(inlist 43 198.18.5.6) $(inlist 43 198.18.5.7)"
 
+echo "== the site check with big lists (it looked each prefix length's set up with nft: seconds each)"
+t0=$(date +%s); R=$(ubus -t 60 call detour site_explain '{"target":"198.18.5.6"}'); t1=$(date +%s)
+echo "$R" | grep -q '"address_list"' && echo "$R" | grep -q '"t43l"' && ok "198.18.5.6: address list t43l, in $((t1 - t0)) s" || bad "site_explain: $(echo "$R" | head -c 400)"
+[ $((t1 - t0)) -le 5 ] || bad "the site check took $((t1 - t0)) s"
+R=$(ubus -t 60 call detour site_explain '{"target":"198.18.5.7"}')
+echo "$R" | grep -q '"address_list"' && bad "198.18.5.7 is not in the list: $(echo "$R" | head -c 300)" || ok "198.18.5.7: not in the list"
+
 echo "== a switch with big lists"
 t0=$(ms); R=$(ubus call detour pin '{"policy":"t43","exit":"alt"}'); t1=$(ms)
 d=$(( (t1 - t0) * 10 ))

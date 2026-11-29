@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { run, shq, RUN, PRIVATE4, is_private6 } from 'detour.core';
+import { run, shq, RUN, PRIVATE4, is_private6, set_has } from 'detour.core';
 
 const T = 'inet detour';
 const RE_HOST = /^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)+[A-Za-z0-9-]{2,63}$/;
@@ -49,25 +49,48 @@ function resolve(host) {
 	return out;
 }
 
-function in_set(set, ip) { return run(sprintf('nft get element %s %s { %s }', T, set, ip)).code == 0; }
+const in_set = set_has;
 
-// an IPv4 address in a policy's address lists: a hash set per prefix length (lst4_p<id>_<len>, lists-update), the
-// address masked to each length
-function in_lists4(pid, ip) {
-	const o = split(ip, '.');
-	if (length(o) != 4) return false;
-	const t = run(sprintf('nft -t list table %s', T)).out;
-	for (let l in split(t, '\n')) {
-		const m = match(l, regexp(sprintf('^[ \t]*set lst4_p%d_([0-9]+) ', pid)));
-		if (!m) continue;
-		const L = int(m[1]), net = [];
+// the networks of every length an IPv4 address is in: [ [ len, "a.b.c.d" ], ... ] (/1 to /32)
+function nets_of(ip) {
+	const o = split(ip, '.'), out = [];
+	for (let L = 1; L <= 32; L++) {
+		const net = [];
 		for (let i = 0; i < 4; i++) {
 			const k = L - 8 * i, keep = k < 0 ? 0 : (k > 8 ? 8 : k), step = 1 << (8 - keep);
 			push(net, int(o[i]) - int(o[i]) % step);
 		}
-		if (in_set(sprintf('lst4_p%d_%d', pid, L), join('.', net))) return true;
+		push(out, [ L, join('.', net) ]);
 	}
-	return false;
+	return out;
+}
+
+// the first of the IPv4 addresses that is in a policy's address lists, or null. lists-update keeps the networks it loaded ("<len> <network>" a line,
+// .lst4_p<id>.nets): the address masked to every length is looked up there at once. Asking the sets ("nft get
+// element") takes seconds per set with big lists - and a list has a set per prefix length
+function lists4_hit(pid, ips) {
+	ips = filter(ips, (ip) => length(split(ip, '.')) == 4);
+	if (!length(ips)) return null;
+	const nets = sprintf('%s/lists/.lst4_p%d.nets', RUN, pid);
+	if (fs.access(nets)) {
+		// every network of every address, one pass over the file with a hash lookup (grep -F with 32 patterns took
+		// most of a second for each address with big lists); the line found says whose network it is
+		const want = {};
+		for (let ip in ips) for (let n in nets_of(ip)) want[n[0] + ' ' + n[1]] = ip;
+		const r = run(sprintf("awk -v w=%s 'BEGIN { n = split(w, a, \"|\"); for (i = 1; i <= n; i++) h[a[i]] = 1 } ($0 in h) { print; exit }' %s",
+			shq(join('|', keys(want))), shq(nets)));
+		return want[trim(r.out)] ?? null;
+	}
+	// no networks file (lists-update has not run since the update): the sets themselves
+	const t = run(sprintf('nft -t list table %s', T)).out;
+	for (let ip in ips)
+		for (let l in split(t, '\n')) {
+			const m = match(l, regexp(sprintf('^[ \t]*set lst4_p%d_([0-9]+) ', pid)));
+			if (!m) continue;
+			const n = nets_of(ip)[int(m[1]) - 1];
+			if (in_set(sprintf('lst4_p%d_%d', pid, n[0]), n[1])) return ip;
+		}
+	return null;
 }
 
 // the name and its parents: a.b.example.org -> [ a.b.example.org, b.example.org, example.org, org ]
@@ -79,26 +102,30 @@ function suffixes(host) {
 
 // which big list of a target holds the name (domain lists) or the address (address lists)
 function lists_of(tgt, kind, host, ip) {
-	const out = [];
+	const out = [], files = [];
 	const c = cursor();
 	c.foreach('detour', 'list', function(s) {
 		if (s.enabled == '0' || (s.policy ?? '') != tgt) return;
 		const f = sprintf('%s/lists/%s.data', RUN, s['.name']);
 		const k = trim(fs.readfile(sprintf('%s/lists/%s.kind', RUN, s['.name'])) ?? '');
 		if (!fs.access(f) || (k && k != kind)) return;
-		let hit = false;
-		if (kind == 'domain' && host) {
-			const args = join(' ', map(suffixes(host), (x) => '-e ' + shq(x)));
-			hit = run(sprintf('grep -Fxq %s %s', args, shq(f))).code == 0;
-		}
-		else if (kind == 'cidr' && ip) {
-			const fh = fs.open(f);
-			let l;
+		push(files, { f, s });
+	});
+	let args = null;
+	if (kind == 'domain' && host) args = join(' ', map(suffixes(host), (x) => '-e ' + shq(x)));
+	// an address: the network as a list writes it ("a.b.c.d/len", a single address with or without /32)
+	else if (kind == 'cidr' && ip && match(ip, /^[0-9.]+$/)) args = '-e ' + shq(ip) + ' ' + join(' ', map(nets_of(ip), (n) => '-e ' + shq(n[1] + '/' + n[0])));
+	if (args)
+		for (let x in files) if (run(sprintf('grep -Fxq %s %s', args, shq(x.f))).code == 0) push(out, { list: x.s['.name'], label: x.s.label });
+	// none: a network written with host bits (rare) - line by line, slow with big lists
+	if (!length(out) && kind == 'cidr' && ip)
+		for (let x in files) {
+			const fh = fs.open(x.f);
+			let l, hit = false;
 			while (!hit && (l = fh.read('line')) != null && length(l)) if (in_cidr(ip, trim(l))) hit = true;
 			fh.close();
+			if (hit) push(out, { list: x.s['.name'], label: x.s.label });
 		}
-		if (hit) push(out, { list: s['.name'], label: s.label });
-	});
 	return out;
 }
 
@@ -135,7 +162,8 @@ export function explain(cfg, state, q, mac) {
 			for (let ip in ips) if (in_set(sprintf('dom4_p%d', p.id), ip)) inset = true;
 			if (length(l) || inset) add({ ...P, why: 'domain_list', lists: l });
 		}
-		for (let ip in ips) if (in_lists4(p.id, ip)) { add({ ...P, why: 'address_list', lists: lists_of(p.name, 'cidr', null, ip), ip }); break; }
+		const lip = lists4_hit(p.id, ips);
+		if (lip) add({ ...P, why: 'address_list', lists: lists_of(p.name, 'cidr', null, lip), ip: lip });
 		for (let pr in [ 'tcp', 'udp' ])
 			for (let r in p.ports?.[pr] ?? []) {
 				const a = split(r, '-'), lo = int(a[0]), hi = int(a[1] ?? a[0]);

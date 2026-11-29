@@ -4,7 +4,7 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { run, shq, marks, pol_mark, RUN, dnsproxy_bin } from 'detour.core';
+import { run, shq, marks, pol_mark, RUN, dnsproxy_bin, set_has } from 'detour.core';
 import * as net from 'detour.net';
 
 export const SERVERS = RUN + '/dns.servers';
@@ -244,7 +244,7 @@ export function forget(gone) {
 			for (let ip in addrs(h)) {
 				const v6 = index(ip, ':') >= 0;
 				const set = sprintf('dom%d_p%d', v6 ? 6 : 4, pid);
-				if (run(sprintf('nft get element inet detour %s { %s }', set, ip)).code != 0) continue;
+				if (!set_has(set, ip)) continue;
 				run(sprintf('nft destroy element inet detour %s { %s }', set, ip));
 				run(sprintf('conntrack -D -f %s -d %s -m 0x%x/0x%x', v6 ? 'ipv6' : 'ipv4', ip, pol_mark(pid), pmask));
 				n++;

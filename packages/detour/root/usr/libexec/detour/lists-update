@@ -303,7 +303,15 @@ for fp in $lchains; do
 	sum="$(echo "$tbl" | sed -n "s/^[[:space:]]*chain $ch { # handle \([0-9]*\).*/\1/p") $(md5sum < "$nets" | cut -c1-32)"
 	[ "$RESTORE" = 0 ] && [ "$sum" != "$(cat "$RUN/.lst${fam}_p$pid.sum" 2>/dev/null)" ] && [ -s "$nets" ] && grew=1
 	echo "$sum" > "$RUN/.lst${fam}_p$pid.sum"
-	rm -f "$f" "$nets"
+	# the networks stay (a few MB with big lists): the site check looks an address up in them - "nft get element"
+	# reads the elements of every set first, seconds for each lookup with big lists
+	rm -f "$f"
+done
+# those of policies that are gone
+for f in "$RUN"/.lst[46]_p*.nets; do
+	[ -e "$f" ] || continue
+	fp=${f##*/.lst}; fp=${fp%.nets}   # "4_p5"
+	case " $(echo $lchains) " in *" ${fp%%_p*}:${fp#*_p} "*) ;; *) rm -f "$f" ;; esac
 done
 
 # --- domains: dnsmasq files (restart only when something changed) -------------------------
