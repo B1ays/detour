@@ -70,7 +70,7 @@ t0=$(date +%s); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9
 [ "$r" = 000 ] && [ $((t1 - t0)) -le 3 ] && ok "a blocked address is refused at once ($((t1 - t0)) s)" || bad "9.9.9.9: http=$r in $((t1 - t0)) s"
 t0=$(date +%s); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9.8.8/"); t1=$(date +%s)
 # refused at once and really by the list (a host that does not answer also gives 000, after the timeout)
-[ "$r" = 000 ] && [ $((t1 - t0)) -le 3 ] && nft get element inet detour lst4_p9 '{ 9.9.8.8 }' >/dev/null 2>&1 && ok "an address list into Block: refused" || bad "9.9.8.8: $r in $((t1 - t0)) s"
+[ "$r" = 000 ] && [ $((t1 - t0)) -le 3 ] && [ "$(inlist 9 9.9.8.8)" = yes ] && ok "an address list into Block: refused" || bad "9.9.8.8: $r in $((t1 - t0)) s"
 nx() { Q=$(cl "nslookup $1 192.168.1.1"); echo "$Q" | grep -qiE "NXDOMAIN|can't find" && ! echo "$Q" | grep -q '^Address: [0-9.]*$'; }
 nx example.org && ok "a blocked domain: no such name" || bad "example.org resolves: $(cl "nslookup example.org 192.168.1.1" | tail -3)"
 nx example.net && ok "a domain list into Block: no such name" || bad "example.net resolves"

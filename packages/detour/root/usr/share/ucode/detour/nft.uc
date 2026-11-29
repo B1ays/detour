@@ -26,7 +26,8 @@ function wanted(cfg) {
 	const sets = { lan_ifs: 1, bypass4: 1, bypass6: 1, exit_devs: 1 };
 	const chains = { classify: 1, prerouting: 1, output: 1, killswitch: 1, v6block: 1, dnsredir: 1, dotblock: 1, blockrej: 1, podirect: 1 };
 	for (let p in cfg.policies) {
-		for (let k in [ 'dev', 'dst4', 'dst6', 'dom4', 'dom6', 'lst4', 'lst6', 'src4', 'src6', 'ifs' ]) sets[sprintf('%s_p%d', k, p.id)] = 1;
+		for (let k in [ 'dev', 'dst4', 'dst6', 'dom4', 'dom6', 'src4', 'src6', 'ifs' ]) sets[sprintf('%s_p%d', k, p.id)] = 1;
+		for (let k in [ 'l4', 'l6', 'lv4', 'lv6' ]) chains[sprintf('%s_p%d', k, p.id)] = 1;
 	}
 	for (let e in cfg.exits) {
 		chains[sprintf('exit%d', e.id)] = 1;
@@ -50,8 +51,13 @@ export function stale(cfg) {
 	}
 	if (j == null) { log('nft: could not list the table - stale objects stay until the next reload'); return { sets: [], chains: [] }; }
 	const w = wanted(cfg);
+	const pids = {};
+	for (let p in cfg.policies) pids['' + p.id] = 1;
 	const out = { sets: [], chains: [], maps: [] };
 	for (let o in j?.nftables ?? []) {
+		// the list sets lst4_p<id>_<prefix length> are made by lists-update: kept while their policy is
+		const ls = o.set ? match(o.set.name, /^lst[46]_p([0-9]+)_[0-9]+$/) : null;
+		if (ls && pids[ls[1]]) continue;
 		if (o.set && !w.sets[o.set.name]) push(out.sets, o.set.name);
 		if (o.chain && !w.chains[o.chain.name]) push(out.chains, o.chain.name);
 	}
@@ -75,9 +81,16 @@ export function render(cfg, active, opts) {
 	add(sprintf('\tset bypass4 { type ipv4_addr; flags interval; elements = { %s }; }', join(', ', PRIVATE4)));
 	add(sprintf('\tset bypass6 { type ipv6_addr; flags interval; elements = { %s }; }', join(', ', PRIVATE6)));
 	for (let p in cfg.policies) {
-		// big downloaded lists: filled by lists-update, never flushed by a rules reload
-		add(sprintf('\tset lst4_p%d { type ipv4_addr; flags interval; auto-merge; }', p.id));
-		add(sprintf('\tset lst6_p%d { type ipv6_addr; flags interval; auto-merge; }', p.id));
+		// big downloaded address lists (lists-update): a hash set per prefix length, lst4_p<id>_<len>, looked up with
+		// the address masked to that length - in chain l4_p<id> (l6_p<id>), which lists-update writes and a rules
+		// reload leaves alone. Not one interval set: changing any element of a set makes nft read the elements of
+		// every interval set first, and dnsmasq adds the addresses of the domain lists one by one - with big lists
+		// it waited seconds for each and the router's DNS stopped answering. A match goes to lv4_p<id> (lv6_p<id>):
+		// what the policy does with it, written here
+		add(sprintf('\tchain l4_p%d { }', p.id));
+		add(sprintf('\tchain l6_p%d { }', p.id));
+		add(sprintf('\tchain lv4_p%d { }', p.id));
+		add(sprintf('\tchain lv6_p%d { }', p.id));
 		add(sprintf('\tset dev_p%d { type ether_addr; }', p.id));
 		add(sprintf('\tset src4_p%d { type ipv4_addr; flags interval; auto-merge; }', p.id));
 		add(sprintf('\tset src6_p%d { type ipv6_addr; flags interval; auto-merge; }', p.id));
@@ -108,6 +121,7 @@ export function render(cfg, active, opts) {
 	const chains = [ 'classify', 'prerouting', 'output', 'killswitch', 'v6block', 'dnsredir', 'dotblock', 'blockrej', 'podirect' ];
 	for (let e in cfg.exits) { push(chains, sprintf('exit%d', e.id)); push(chains, sprintf('ks%d', e.id)); }
 	for (let p in cfg.policies) if (pol_chained(p)) push(chains, sprintf('pol%d', p.id));
+	for (let p in cfg.policies) { push(chains, sprintf('lv4_p%d', p.id)); push(chains, sprintf('lv6_p%d', p.id)); }
 	for (let ch in chains) add(sprintf('flush chain %s %s', T, ch));
 	add(sprintf('flush map %s pol2exit', T));
 	for (let s in [ 'lan_ifs', 'exit_devs' ]) add(sprintf('flush set %s %s', T, s));
@@ -137,6 +151,14 @@ export function render(cfg, active, opts) {
 		if (length(p.src4)) add(sprintf('add element %s src4_p%d { %s }', T, p.id, elems(p.src4)));
 		if (length(p.src6)) add(sprintf('add element %s src6_p%d { %s }', T, p.id, elems(p.src6)));
 		if (length(p.ifdevs)) add(sprintf('add element %s ifs_p%d { %s }', T, p.id, elems(p.ifdevs, true)));
+	}
+
+	// the verdict of a match in a policy's address lists (l4_p<id> / l6_p<id> go here): IPv4 - the policy's mark
+	// ("Directly": the "directly" value, classify takes it off); IPv6 - refused, "Directly" lets it go (the end
+	// of v6block: the rules of the policies below it never see it)
+	for (let p in cfg.policies) {
+		add(sprintf('add rule %s lv4_p%d meta mark set meta mark & %s | %s', T, p.id, hex(~K.pol & 0xffffffff), hex(p.direct ? K.direct : pol_mark(p.id))));
+		add(sprintf('add rule %s lv6_p%d %s', T, p.id, p.direct ? 'accept' : 'counter reject'));
 	}
 
 	// 5. exit chains: set the exit id, keep everything else
@@ -175,7 +197,13 @@ export function render(cfg, active, opts) {
 		add(sprintf('add rule %s classify iifname @lan_ifs ip saddr @src4_p%d %s', T, p.id, v));
 		add(sprintf('add rule %s classify ip daddr @dst4_p%d %s', T, p.id, v));
 		add(sprintf('add rule %s classify ip daddr @dom4_p%d %s', T, p.id, v));
-		add(sprintf('add rule %s classify ip daddr @lst4_p%d %s', T, p.id, v));
+		// the address lists: l4_p<id> marks a match (lv4_p<id>); the mark is read back here. "Directly" marks with
+		// the "directly" value, which is taken off again: it leaves unmarked, as before
+		add(sprintf('add rule %s classify jump l4_p%d', T, p.id));
+		if (p.direct)
+			add(sprintf('add rule %s classify meta mark & %s == %s meta mark set meta mark & %s return comment "%s: directly"', T, hex(K.pol), hex(K.direct), hex(~K.pol & 0xffffffff), p.name));
+		else
+			add(sprintf('add rule %s classify meta mark & %s == %s return', T, hex(K.pol), hex(pol_mark(p.id))));
 		for (let pr in [ 'tcp', 'udp' ])
 			if (length(p.ports?.[pr]))
 				add(sprintf('add rule %s classify meta l4proto %s th dport { %s } %s', T, pr, join(', ', p.ports[pr]), v));
@@ -262,7 +290,7 @@ export function render(cfg, active, opts) {
 			add(sprintf('add rule %s v6block iifname @ifs_p%d meta nfproto ipv6 return', T, p.id));
 			add(sprintf('add rule %s v6block iifname @lan_ifs ip6 saddr @src6_p%d return', T, p.id));
 			add(sprintf('add rule %s v6block iifname @lan_ifs ip6 daddr @dst6_p%d return', T, p.id));
-			add(sprintf('add rule %s v6block iifname @lan_ifs ip6 daddr @lst6_p%d return', T, p.id));
+			add(sprintf('add rule %s v6block iifname @lan_ifs meta nfproto ipv6 jump l6_p%d', T, p.id));
 			for (let pr in [ 'tcp', 'udp' ])
 				if (length(p.ports?.[pr]))
 					add(sprintf('add rule %s v6block iifname @lan_ifs meta nfproto ipv6 meta l4proto %s th dport { %s } return', T, pr, join(', ', p.ports[pr])));
@@ -273,7 +301,7 @@ export function render(cfg, active, opts) {
 		add(sprintf('add rule %s v6block iifname @lan_ifs ip6 saddr @src6_p%d counter reject', T, p.id));
 		add(sprintf('add rule %s v6block iifname @lan_ifs ip6 daddr @dst6_p%d counter reject', T, p.id));
 		add(sprintf('add rule %s v6block iifname @lan_ifs ip6 daddr @dom6_p%d counter reject', T, p.id));
-		add(sprintf('add rule %s v6block iifname @lan_ifs ip6 daddr @lst6_p%d counter reject', T, p.id));
+		add(sprintf('add rule %s v6block iifname @lan_ifs meta nfproto ipv6 jump l6_p%d', T, p.id));
 		for (let pr in [ 'tcp', 'udp' ])
 			if (length(p.ports?.[pr]))
 				add(sprintf('add rule %s v6block iifname @lan_ifs meta nfproto ipv6 meta l4proto %s th dport { %s } counter reject', T, pr, join(', ', p.ports[pr])));

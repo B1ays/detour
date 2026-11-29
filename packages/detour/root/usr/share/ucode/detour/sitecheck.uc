@@ -51,6 +51,25 @@ function resolve(host) {
 
 function in_set(set, ip) { return run(sprintf('nft get element %s %s { %s }', T, set, ip)).code == 0; }
 
+// an IPv4 address in a policy's address lists: a hash set per prefix length (lst4_p<id>_<len>, lists-update), the
+// address masked to each length
+function in_lists4(pid, ip) {
+	const o = split(ip, '.');
+	if (length(o) != 4) return false;
+	const t = run(sprintf('nft -t list table %s', T)).out;
+	for (let l in split(t, '\n')) {
+		const m = match(l, regexp(sprintf('^[ \t]*set lst4_p%d_([0-9]+) ', pid)));
+		if (!m) continue;
+		const L = int(m[1]), net = [];
+		for (let i = 0; i < 4; i++) {
+			const k = L - 8 * i, keep = k < 0 ? 0 : (k > 8 ? 8 : k), step = 1 << (8 - keep);
+			push(net, int(o[i]) - int(o[i]) % step);
+		}
+		if (in_set(sprintf('lst4_p%d_%d', pid, L), join('.', net))) return true;
+	}
+	return false;
+}
+
 // the name and its parents: a.b.example.org -> [ a.b.example.org, b.example.org, example.org, org ]
 function suffixes(host) {
 	const p = split(host, '.'), out = [];
@@ -116,7 +135,7 @@ export function explain(cfg, state, q, mac) {
 			for (let ip in ips) if (in_set(sprintf('dom4_p%d', p.id), ip)) inset = true;
 			if (length(l) || inset) add({ ...P, why: 'domain_list', lists: l });
 		}
-		for (let ip in ips) if (in_set(sprintf('lst4_p%d', p.id), ip)) { add({ ...P, why: 'address_list', lists: lists_of(p.name, 'cidr', null, ip), ip }); break; }
+		for (let ip in ips) if (in_lists4(p.id, ip)) { add({ ...P, why: 'address_list', lists: lists_of(p.name, 'cidr', null, ip), ip }); break; }
 		for (let pr in [ 'tcp', 'udp' ])
 			for (let r in p.ports?.[pr] ?? []) {
 				const a = split(r, '-'), lo = int(a[0]), hi = int(a[1] ?? a[0]);

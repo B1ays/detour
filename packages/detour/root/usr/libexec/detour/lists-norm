@@ -1,0 +1,28 @@
+#!/usr/bin/ucode
+// lists-norm <4|6>: the networks of an address list (one a line, as norm_cidr wrote them) -> "<prefix length>
+// <network address>", the host bits cleared: the list's hash sets (lst4_p<id>_<len>) hold exact addresses, and the
+// rule looks the address up masked to the set's length. Lines of the other family are left out. In ucode, not awk:
+// busybox awk took over a minute for 12 000 IPv6 networks.
+'use strict';
+import * as fs from 'fs';
+
+const fam = int(ARGV[0]) == 6 ? 6 : 4;
+const W = fam == 6 ? 16 : 4, MAX = W * 8;
+const out = [];
+for (let line in split(fs.stdin.read('all') ?? '', '\n')) {
+	line = trim(line);
+	if (!length(line) || (index(line, ':') >= 0) != (fam == 6)) continue;
+	const s = index(line, '/');
+	// one IPv4 address (most lines of the big lists): as it is - norm_cidr checked its form
+	if (s < 0 && fam == 4) { push(out, '32 ' + line); continue; }
+	const L = s < 0 ? MAX : int(substr(line, s + 1));
+	const a = iptoarr(s < 0 ? line : substr(line, 0, s));
+	if (a == null || length(a) != W || L < 1 || L > MAX) continue;
+	for (let i = int(L / 8); i < W; i++) {
+		const k = L - 8 * i;
+		a[i] = k <= 0 ? 0 : (a[i] & (0xff << (8 - k)) & 0xff);
+	}
+	push(out, L + ' ' + arrtoip(a));
+	if (length(out) >= 2000) { print(join('\n', out), '\n'); splice(out, 0); }
+}
+if (length(out)) print(join('\n', out), '\n');

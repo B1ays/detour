@@ -29,7 +29,7 @@ s=$(nft list set $T bypass6); for n in 'fc00::/7' 'fe80::/10' 'ff00::/8'; do ech
 nft list chain $T dotblock | grep -q 'ct state established,related return' && ok "dotblock: established flows first" || bad "dotblock"
 
 echo "== IPv6 networks in an address list"
-printf '2001:db8:33::/48\n203.0.113.33\n::ffff:1.2.3.4\nfd00::/8\n2001:DB8:34::1   # a host\n' > /tmp/t33.txt
+printf '2001:db8:33::/48\n203.0.113.33\n::ffff:1.2.3.4\nfd00::/8\n2001:DB8:34::1   # a host\n198.51.100.77/24\n2001:db8:35:ab::9/48\n1:2:3:4:5:6:7:8/120\n' > /tmp/t33.txt
 uci -q batch <<'U'
 set detour.l33=list
 set detour.l33.policy=vpn
@@ -38,12 +38,16 @@ set detour.l33.min_lines=1
 commit detour
 U
 ubus call detour reload >/dev/null; detour lists-update l33 >/dev/null 2>&1
-s6=$(nft list set $T lst6_p$PV); s4=$(nft list set $T lst4_p$PV)
-echo "$s6" | grep -q '2001:db8:33::/48' && echo "$s6" | grep -q '2001:db8:34::1' && ok "IPv6 networks in lst6_p$PV" || bad "lst6: $s6"
+. /tmp/lab-lib.sh
+s6=$(for s in $(lsets 6 $PV); do nft list set $T $s; done); s4=$(for s in $(lsets 4 $PV); do nft list set $T $s; done)
+nft list set $T lst6_p${PV}_48 2>/dev/null | grep -q '2001:db8:33::' && nft list set $T lst6_p${PV}_128 2>/dev/null | grep -q '2001:db8:34::1' && ok "IPv6 networks in lst6_p${PV}_48 and _128" || bad "lst6: $s6"
 echo "$s6" | grep -qE 'fd00|ffff' && bad "a private or mapped address in lst6" || ok "private and IPv4-mapped lines left out"
-echo "$s4" | grep -q '203.0.113.33' && ok "the IPv4 line in lst4_p$PV" || bad "lst4: $s4"
+echo "$s4" | grep -q '203.0.113.33' && ok "the IPv4 line in lst4_p${PV}_32" || bad "lst4: $s4"
+# a network written with host bits is kept as the network (a hash set holds exact addresses)
+nft list set $T lst4_p${PV}_24 2>/dev/null | grep -q '198.51.100.0' && [ "$(inlist $PV 198.51.100.200)" = yes ] && ok "198.51.100.77/24 -> 198.51.100.0/24" || bad "lst4_p${PV}_24: $(nft list set $T lst4_p${PV}_24 2>&1)"
+nft list set $T lst6_p${PV}_48 2>/dev/null | grep -q '2001:db8:35::' && nft list set $T lst6_p${PV}_120 2>/dev/null | grep -q '1:2:3:4:5:6:7:0' && ok "IPv6 networks with host bits too (::, full form)" || bad "lst6: $s6"
 [ "$(jsonfilter -i /tmp/detour/lists/l33.status -e @.kind)" = cidr ] && ok "a mostly-IPv6 list is detected as addresses" || bad "kind: $(cat /tmp/detour/lists/l33.status)"
-nft list chain $T v6block | grep -qE "ip6 daddr @lst6_p$PV counter( packets [0-9]+ bytes [0-9]+)? reject" && ok "IPv6 of the list is refused (not sent past the tunnel)" || bad "no lst6 reject"
+nft list chain $T v6block | grep -q "jump l6_p$PV" && nft list chain $T l6_p$PV | grep -q "ip6 daddr & ffff:ffff:ffff:: == @lst6_p${PV}_48 goto lv6_p$PV" && nft list chain $T lv6_p$PV | grep -q reject && ok "IPv6 of the list is refused (not sent past the tunnel)" || bad "no lst6 reject: $(nft list chain $T l6_p$PV)"
 
 echo "== a policy refusing all IPv6"
 uci set detour.vpn.ipv6_block=1; uci commit detour; ubus call detour reload >/dev/null

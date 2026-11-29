@@ -2,7 +2,8 @@
 // Measured on the lab (OpenWrt, dnsmasq-full, nftables), 100 000 entries each:
 //   a domain: ~200 B in every dnsmasq instance (its nftset/address rules) + ~90 B of files in /tmp (the data and
 //     the conf-dir file of every instance) -> counted as 300 B per instance;
-//   a CIDR: ~200 B in the kernel's interval set + its data file -> counted as 250 B.
+//   a CIDR: ~90 B in the kernel's hash sets (one per prefix length; an interval set took ~300 B) + its data file
+//     -> counted as 150 B.
 // Rounded up on purpose: erring high only refuses a list a little earlier.
 // Two rules, both checked by lists-update for what a run adds (never for a list that stays as big as it was):
 //   - after loading, a reserve stays free (main.lists_mem_reserve, MB; default 12 % of the RAM, 32 to 96 MB - a
@@ -20,7 +21,7 @@ import { RUN } from 'detour.core';
 const LISTS = RUN + '/lists';
 const MB = 1048576;
 const TMP_FLOOR = 24 * MB;
-export const COST = { domain: 300, cidr: 250 };
+export const COST = { domain: 300, cidr: 150 };
 
 function meminfo() {
 	const m = {};

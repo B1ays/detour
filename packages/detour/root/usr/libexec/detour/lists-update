@@ -14,7 +14,8 @@
 # Data lives in RAM (/tmp/detour/lists); a snapshot goes to flash only up to MAXSNAP lines, so a
 # huge de-aggregated list cannot fill the flash. A failed or suspicious download keeps the
 # previous data (RAM, then snapshot) - the routing never empties because a source is down.
-# CIDR lists -> nft set lst4_p<id> of the policy (one atomic transaction per set);
+# CIDR lists -> hash sets lst4_p<id>_<prefix length> of the policy and its chain l4_p<id> (one transaction per
+# policy and family);
 # domain lists -> dnsmasq nftset files in every instance's conf-dir (+ AAAA suppression for policies).
 #   lists-update [--restore] [name...]   --restore: no downloads, load from RAM/snapshots (boot)
 #   lists-update --catalog               only refresh the names of the v2fly categories (LuCI catalogue)
@@ -244,30 +245,65 @@ config_foreach handle_list list
 # a full download run (the nightly one, "update all"): the names of the v2fly categories too
 [ "$RESTORE" = 0 ] && [ "$MISSING" = 0 ] && [ "$ONLY" = "  " ] && v2fly_names
 
-# --- CIDR: one transaction per set (flush + add); IPv4 lines to lst4_p<id>, IPv6 lines to lst6_p<id> ----------
+# --- CIDR: per policy and family one transaction - a hash set per prefix length (lst4_p<id>_<len>) and the chain
+# l4_p<id> (l6_p<id>) that looks the address up in each, masked to that length, and goes to lv4_p<id> (the policy's
+# verdict, written by the rules). Hash sets, not one interval set: changing any element of a set makes nft read the
+# elements of every interval set first - with big lists dnsmasq waited seconds for each address it adds.
 nft -t list table $T >/dev/null 2>&1 || { logger -t detour "lists: table $T missing"; exit 1; }
-sets="$(nft -t list table $T | sed -n 's/^[[:space:]]*set \(lst[46]_p[0-9]*\) {.*/\1/p')"
+tbl="$(nft -a -t list table $T)"
+# the policies' list chains: "4:5 6:5 ..." (family:policy id); their handles (a chain made anew: another sum)
+lchains="$(echo "$tbl" | sed -n 's/^[[:space:]]*chain l\([46]\)_p\([0-9]*\) {.*/\1:\2/p')"
+lsets="$(echo "$tbl" | sed -n 's/^[[:space:]]*set \(lst[46]_p[0-9]*_[0-9]*\) {.*/\1/p')"
 # grew: a set got other addresses than it had (a list added to a policy, a new download): the direct flows of the
 # home networks are dropped at the end - a connection keeps the way it got when it opened, and one to an address
 # the lists now cover would go directly while it lasts (hours for a messenger). Not at boot (--restore).
 grew=0
-# a set made anew (its policy removed and added again) gets another handle: its sum does not match the old one
-handles="$(nft -a -t list table $T | sed -n 's/^[[:space:]]*set \(lst[46]_p[0-9]*\) { # handle \([0-9]*\).*/\1=\2/p')"
-for set in $sets; do
-	tgt=${set#lst?_}
-	case "$set" in lst6_*) sel='index($0, ":") > 0' ;; *) sel='index($0, ":") == 0' ;; esac
-	f="$RUN/.$set.nft"
-	echo "flush set $T $set" > "$f"
-	awk -v t="$tgt" '$2 == t && $3 == "cidr" { print $1 }' "$RUN/.targets" | while read -r s; do
-		awk "$sel" "$RUN/$s.data" | \
-			awk -v set="$set" -v T="$T" 'NR % 1000 == 1 { if (NR > 1) print " }"; printf "add element %s %s { %s", T, set, $0; next } { printf ", %s", $0 } END { if (NR) print " }" }'
-	done >> "$f"
-	nft -f "$f" || logger -t detour "lists: loading $set failed"
+# the mask of a prefix length: IPv4 dotted, IPv6 in 8 groups
+mask() {
+	awk -v fam="$1" -v L="$2" 'BEGIN { w = (fam == 4) ? 8 : 16; n = (fam == 4) ? 4 : 8; out = ""
+		for (i = 1; i <= n; i++) { k = L - w * (i - 1); k = k < 0 ? 0 : (k > w ? w : k)
+			v = 2 ^ w - 2 ^ (w - k); out = out (i > 1 ? (fam == 4 ? "." : ":") : "") (fam == 4 ? v : sprintf("%x", v)) }
+		print out }'
+}
+for fp in $lchains; do
+	fam=${fp%%:*}; pid=${fp#*:}; tgt=p$pid; ch=l${fam}_p$pid
+	f="$RUN/.lst${fam}_p$pid.nft"; nets="$RUN/.lst${fam}_p$pid.nets"
+	# "<prefix length> <network>" of the lists of this policy and family: single IPv4 addresses (most lines, with or
+	# without /32) as they are, networks through lists-norm (host bits cleared)
+	data() { awk -v t="$tgt" '$2 == t && $3 == "cidr" { print $1 }' "$RUN/.targets" | while read -r s; do cat "$RUN/$s.data"; done; }
+	if [ "$fam" = 4 ]; then
+		{ data | grep -v -F : | sed -n 's#^\([0-9.]*\)\(/32\)\{0,1\}$#32 \1#p'
+		  data | grep -v -F : | grep -F / | grep -v '/32$' | /usr/libexec/detour/lists-norm 4; }
+	else
+		data | grep -F : | /usr/libexec/detour/lists-norm 6
+	fi | sort -u > "$nets"
+	lens=$(cut -d' ' -f1 "$nets" | sort -nu)
+	{
+		echo "flush chain $T $ch"
+		for L in $lens; do
+			echo "add set $T lst${fam}_p${pid}_$L { type ipv${fam}_addr; }"
+			echo "flush set $T lst${fam}_p${pid}_$L"
+		done
+		awk -v T="$T" -v pre="lst${fam}_p${pid}_" '
+			$1 != cur || n >= 1000 { if (n) print " }"; cur = $1; n = 0; printf "add element %s %s%s { %s", T, pre, $1, $2; n++; next }
+			{ printf ", %s", $2; n++ }
+			END { if (n) print " }" }' "$nets"
+		for L in $lens; do
+			if { [ "$fam" = 4 ] && [ "$L" = 32 ]; } || { [ "$fam" = 6 ] && [ "$L" = 128 ]; }; then m=""; else m=" & $(mask "$fam" "$L")"; fi
+			echo "add rule $T $ch ip$([ "$fam" = 6 ] && echo 6) daddr$m @lst${fam}_p${pid}_$L goto lv${fam}_p$pid"
+		done
+		# lengths no list of it has any more
+		for s in $lsets; do
+			case "$s" in lst${fam}_p${pid}_*) ;; *) continue ;; esac
+			echo " $lens " | tr '\n' ' ' | grep -q " ${s##*_} " || echo "delete set $T $s"
+		done
+	} > "$f"
+	nft -f "$f" || logger -t detour "lists: loading $ch failed"
 	# only its checksum is kept (a copy of a big list would take as much memory again)
-	sum="$(echo "$handles" | sed -n "s/^$set=//p") $(md5sum < "$f" | cut -c1-32)"
-	[ "$RESTORE" = 0 ] && [ "$sum" != "$(cat "$RUN/.$set.sum" 2>/dev/null)" ] && grep -q '^add element' "$f" && grew=1
-	echo "$sum" > "$RUN/.$set.sum"
-	rm -f "$f"
+	sum="$(echo "$tbl" | sed -n "s/^[[:space:]]*chain $ch { # handle \([0-9]*\).*/\1/p") $(md5sum < "$nets" | cut -c1-32)"
+	[ "$RESTORE" = 0 ] && [ "$sum" != "$(cat "$RUN/.lst${fam}_p$pid.sum" 2>/dev/null)" ] && [ -s "$nets" ] && grew=1
+	echo "$sum" > "$RUN/.lst${fam}_p$pid.sum"
+	rm -f "$f" "$nets"
 done
 
 # --- domains: dnsmasq files (restart only when something changed) -------------------------

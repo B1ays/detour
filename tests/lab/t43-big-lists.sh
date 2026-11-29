@@ -1,7 +1,8 @@
 #!/bin/sh
-# Big lists (ruslik-router: ~140 000 ranges in interval sets) must not slow a policy switch. Changing an element of a
-# map or a set makes nft read the elements of every interval set first (seconds with big lists); a switch rewrites
-# the policy's chain instead, which does not. Measured: the time of a pin (it switches at once, in the call).
+# Big lists (ruslik-router: ~140 000 ranges) must slow neither the router's DNS nor a policy switch. Changing an
+# element of any set or map makes nft read the elements of every interval set first (seconds with big lists): the
+# address lists are hash sets per prefix length, and a switch rewrites the policy's chain. Measured: adding an
+# address to a domain set (dnsmasq does it for every answer) and the time of a pin (it switches in the call).
 . /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $(date +%T) $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
@@ -33,9 +34,16 @@ set detour.t43l.min_lines=1
 commit detour
 U
 ubus call detour reload >/dev/null; sleep 1; lu_wait
-n=$(nft list set inet detour lst4_p43 | tr ',' '\n' | grep -c '[0-9]\.[0-9]')
-[ "$n" -ge 59000 ] && ok "lst4_p43: $n ranges" || bad "lst4_p43 has $n ranges"
+n=$(lcount 4 43)
+[ "$n" -ge 59000 ] && ok "lst4_p43_*: $n addresses" || bad "lst4_p43_* hold $n addresses"
 waitfor warp active 20 && ok "the policy goes through warp" || bad "active: '$(active)'"
+
+echo "== an address added to a domain set (what dnsmasq does for every answer of a domain list)"
+t0=$(ms); nft add element inet detour dom4_p43 '{ 192.0.2.43 }'; t1=$(ms)
+d=$(( (t1 - t0) * 10 ))
+[ $d -lt 500 ] && ok "added in $d ms" || bad "adding to dom4_p43 took $d ms (dnsmasq would wait as long for every address)"
+nft delete element inet detour dom4_p43 '{ 192.0.2.43 }' 2>/dev/null
+[ "$(inlist 43 198.18.5.6)" = yes ] && [ "$(inlist 43 198.18.5.7)" = no ] && ok "lookups: 198.18.5.6 in the list, 198.18.5.7 not" || bad "inlist: $(inlist 43 198.18.5.6) $(inlist 43 198.18.5.7)"
 
 echo "== a switch with big lists"
 t0=$(ms); R=$(ubus call detour pin '{"policy":"t43","exit":"alt"}'); t1=$(ms)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# A-14: big lists. Sources are served by the PC (tests/stub/lists). CIDR list -> lst4_p1 and traffic
+# A-14: big lists. Sources are served by the PC (tests/stub/lists). CIDR list -> lst4_p1_<len> and traffic
 # via the policy's exit; mixed-format domain list -> dnsmasq -> dom4_p1; a list of a "Directly" policy; a failing or
 # too short source keeps the previous data; boot restore from the flash snapshot; 30k CIDR timing.
 CL=192.168.1.145
@@ -43,9 +43,9 @@ for d in ifconfig.io icanhazip.com example.com wikipedia.org a.example.net b.exa
 	grep -qx "$d" $D || bad "domain $d missing"
 done
 grep -qxE 'localhost|bad_dom' $D && bad "junk domains kept" || ok "domains from hosts/adblock/dnsmasq/plain/wildcard, junk dropped ($(wc -l < $D))"
-waitfor yes "inset lst4_p1 198.51.100.7" 30 && [ "$(inset lst4_p1 8.8.8.8)" = yes ] && ok "lst4_p1 filled" || bad "lst4_p1"
-waitfor yes "inset lst4_p$DID 203.0.113.9" 30 && ok "lst4_p$DID (the direct policy) filled" || bad "lst4_p$DID"
-nft list chain inet detour classify | grep -q "lst4_p$DID return" && ok "its addresses leave classify unmarked" || bad "classify: $(nft list chain inet detour classify | grep p$DID)"
+waitfor yes "inlist 1 198.51.100.7" 30 && [ "$(inlist 1 8.8.8.8)" = yes ] && ok "lst4_p1 filled" || bad "lst4_p1"
+waitfor yes "inlist $DID 203.0.113.9" 30 && ok "lst4_p$DID (the direct policy) filled" || bad "lst4_p$DID"
+nft list chain inet detour classify | grep -A1 "jump l4_p$DID" | grep -q "return comment .*directly" && ok "its addresses leave classify unmarked" || bad "classify: $(nft list chain inet detour classify | grep -A1 "l4_p$DID")"
 waitfor 0 "ls /tmp/dnsmasq.*.d/detour-list-tl_dom.conf >/dev/null 2>&1; echo \$?" 30 && ok "dnsmasq file for the domain list" || bad "no dnsmasq file"
 waitfor ok "cl 'nslookup example.org 192.168.1.1' | grep -q '^Address: [0-9]' && echo ok" 30 || true
 echo "== traffic"
@@ -62,16 +62,16 @@ echo "$Q" | grep -q 'Address: 100::$' && [ "$(echo "$Q" | grep 'Address: [0-9a-f
 echo "== a failing source keeps the previous data"
 uci set detour.tl_cidr.url=$B/missing.txt; uci commit detour
 detour lists-update tl_cidr
-[ "$(st tl_cidr ok)" = false ] && [ "$(inset lst4_p1 8.8.8.8)" = yes ] && ok "404: status error, set unchanged ($(st tl_cidr message))" || bad "after 404: ok=$(st tl_cidr ok) 8.8.8.8=$(inset lst4_p1 8.8.8.8)"
+[ "$(st tl_cidr ok)" = false ] && [ "$(inlist 1 8.8.8.8)" = yes ] && ok "404: status error, set unchanged ($(st tl_cidr message))" || bad "after 404: ok=$(st tl_cidr ok) 8.8.8.8=$(inlist 1 8.8.8.8)"
 uci set detour.tl_cidr.url=$B/short.txt; uci commit detour
 detour lists-update tl_cidr
-[ "$(st tl_cidr ok)" = false ] && [ "$(inset lst4_p1 8.8.8.8)" = yes ] && [ "$(inset lst4_p1 8.8.4.4)" = no ] && ok "2 lines < min 10: rejected, previous data kept" || bad "short: $(st tl_cidr message)"
+[ "$(st tl_cidr ok)" = false ] && [ "$(inlist 1 8.8.8.8)" = yes ] && [ "$(inlist 1 8.8.4.4)" = no ] && ok "2 lines < min 10: rejected, previous data kept" || bad "short: $(st tl_cidr message)"
 uci set detour.tl_cidr.url=$B/cidr.txt; uci commit detour; detour lists-update tl_cidr
 echo "== boot: restored from the flash snapshot without downloads"
 [ -s /etc/detour/lists/tl_cidr.snap ] && ok "snapshot on flash" || bad "no snapshot"
 /etc/init.d/detour stop; rm -rf /tmp/detour/lists; nft delete table inet detour
 /usr/sbin/detour fw-start
-[ "$(inset lst4_p1 8.8.8.8)" = yes ] && [ "$(inset lst4_p$DID 203.0.113.9)" = yes ] && ok "sets back from snapshots" || bad "restore"
+[ "$(inlist 1 8.8.8.8)" = yes ] && [ "$(inlist $DID 203.0.113.9)" = yes ] && ok "sets back from snapshots" || bad "restore"
 grep -q 'restored from snapshot' /tmp/detour/lists/tl_cidr.status && ok "status: restored from snapshot" || bad "status: $(cat /tmp/detour/lists/tl_cidr.status)"
 /etc/init.d/detour start; sleep 4
 echo "== v2fly/geosite text (runetfreedom, as stock): domain:/full: kept, keyword/regexp/include skipped"
@@ -96,7 +96,7 @@ echo "== removing lists cleans up"
 # minute); the sets and dnsmasq files are rebuilt from every list either way
 cleanup; reload_config; sleep 3; detour lists-update tl_cidr tl_dom tl_dir tl_short tl_big tl_geo tl_v2 tl_long
 [ ! -e /etc/detour/lists/tl_cidr.snap ] && ! ls /tmp/dnsmasq.*.d/detour-list-*.conf >/dev/null 2>&1 && ok "snapshots and dnsmasq files removed" || bad "leftovers"
-[ "$(inset lst4_p1 8.8.8.8)" = no ] && ok "lst4_p1 emptied" || bad "lst4_p1 still filled"
+[ "$(inlist 1 8.8.8.8)" = no ] && ok "lst4_p1 emptied" || bad "lst4_p1 still filled"
 echo "== long names: dnsmasq lines stay under 1024 bytes (dnsmasq 2.92 refuses longer ones, 2.93 reads them), dnsmasq keeps running"
 uci -q batch <<U
 set detour.tl_long=list

@@ -35,5 +35,16 @@ xseen_watch() {   # xseen_watch <destination>
 xseen() { _c=$(nft list chain inet labx pre 2>/dev/null | grep "comment \"in $1\"" | sed -n 's/.*packets \([0-9]*\).*/\1/p'); echo ${_c:-0}; }
 xclear() { nft delete table inet labx 2>/dev/null; true; }
 
+# --- the address lists of a policy: a hash set per prefix length, lst4_p<id>_<len> (lists-update)
+lsets() { nft -t list table inet detour | sed -n "s/^[[:space:]]*set \(lst$1_p$2_[0-9]*\) {.*/\1/p"; }   # lsets <4|6> <policy id>
+inlist() {   # inlist <policy id> <IPv4 address> -> yes | no: in one of its sets, masked to that set's length
+	for _s in $(lsets 4 $1); do
+		_n=$(echo $2 | awk -F. -v L=${_s##*_} '{ o = ""; for (i = 1; i <= 4; i++) { k = L - 8 * (i - 1); k = k < 0 ? 0 : (k > 8 ? 8 : k); m = 2 ^ (8 - k); o = o (i > 1 ? "." : "") ($i - $i % m) } print o }')
+		nft get element inet detour $_s "{ $_n }" >/dev/null 2>&1 && { echo yes; return; }
+	done
+	echo no
+}
+lcount() { _c=0; for _s in $(lsets $1 $2); do _c=$((_c + $(nft list set inet detour $_s | tr ',' '\n' | grep -c '[0-9a-f][.:][0-9a-f]'))); done; echo $_c; }   # lcount <4|6> <id>
+
 # --- a test that cannot run here: SKIP, never PASS
 skip() { echo "  skip $*"; echo "RESULT: SKIP"; exit 0; }
