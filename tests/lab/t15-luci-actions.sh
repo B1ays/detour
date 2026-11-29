@@ -77,8 +77,12 @@ echo "$r" | grep -q 'Access denied' && ok "read-only session cannot save a backu
 
 echo "== the logs (Settings): level and the archive, as the page gets them"
 r=$(rpc log_level); echo "$r" | grep -q '"level"' && ok "log_level: $(echo "$r" | jsonfilter -e '@.result[1].level')" || bad "log_level: $r"
-r=$(rpc logs_archive); P=$(echo "$r" | jsonfilter -e '@.result[1].path')
-[ "$P" = /tmp/detour-logs.tar.gz ] && ok "logs_archive: $(echo "$r" | jsonfilter -e '@.result[1].name')" || bad "logs_archive: $r"
+# started by one call, followed by logs_state (collecting can take longer than one call may wait)
+r=$(rpc logs_archive)
+[ "$(echo "$r" | jsonfilter -e '@.result[1].running')" = true ] && ok "logs_archive: started" || bad "logs_archive: $r"
+i=0; while [ $i -lt 120 ]; do r=$(rpc logs_state); [ "$(echo "$r" | jsonfilter -e '@.result[1].running')" = false ] && break; sleep 1; i=$((i+1)); done
+P=$(echo "$r" | jsonfilter -e '@.result[1].path')
+[ "$P" = /tmp/detour-logs.tar.gz ] && ok "logs_state: $(echo "$r" | jsonfilter -e '@.result[1].name') in $(echo "$r" | jsonfilter -e '@.result[1].took') s" || bad "logs_state: $r"
 n=$(curl -s http://127.0.0.1/cgi-bin/cgi-download -d "sessionid=$SID&path=$P&filename=x.tar.gz" | tar -tzf - 2>/dev/null | wc -l)
 [ "$n" -gt 10 ] && ok "downloaded through cgi-download: $n entries" || bad "download: $n entries"
 r=$(curl -s http://127.0.0.1/ubus -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$RO\",\"detour\",\"logs_archive\",{}]}")

@@ -78,7 +78,10 @@ ubus call detour status >/dev/null; ubus call detour rates >/dev/null; sleep 1
 grep -q '\[ubus\] \(status\|rates\) ' $V && bad "status polls are written (noise)" || ok "status polls left out"
 
 echo "== the archive"
-r=$(ubus -t 180 call detour logs_archive)
+t0=$(date +%s); r=$(ubus call detour logs_archive); t1=$(date +%s)
+[ "$(echo "$r" | jsonfilter -e '@.running')" = true ] && [ $((t1 - t0)) -le 2 ] && ok "logs_archive answers at once: started" || bad "logs_archive: $r ($((t1 - t0)) s)"
+r2=$(ubus call detour logs_archive); [ "$(echo "$r2" | jsonfilter -e '@.started')" = "$(echo "$r" | jsonfilter -e '@.started')" ] && ok "a second call while it runs starts nothing new" || bad "second call: $r2"
+i=0; while [ $i -lt 180 ]; do r=$(ubus call detour logs_state); [ "$(echo "$r" | jsonfilter -e '@.running')" = false ] && break; sleep 1; i=$((i+1)); done
 P=$(echo "$r" | jsonfilter -e '@.path'); N=$(echo "$r" | jsonfilter -e '@.name')
 [ "$P" = /tmp/detour-logs.tar.gz ] && ls -l $P | grep -q '^-rw-------' && ok "$N, $(echo "$r" | jsonfilter -e '@.size') bytes, mode 600" || bad "archive: $r"
 mkdir -p $X && tar -xzf $P -C $X && ok "tar.gz reads back" || bad "tar"
@@ -89,6 +92,8 @@ for f in README.txt syslog.txt dmesg.txt status.json exits.json components.json 
 done
 [ -z "$miss" ] && ok "all the parts are there" || bad "missing:$miss"
 grep -q 'wgx1' $A/config/network.txt && grep -q "private_key '\*\*\*'" $A/config/network.txt && ok "network config, keys masked" || bad "network.txt"
+! grep -q 'elements = ' $A/net/nft-detour.txt $A/net/nft-all.txt && grep -q 'set dom4_p' $A/net/nft-detour.txt && ok "nftables: the sets without their elements" || bad "nft: $(grep -c 'elements = ' $A/net/nft-detour.txt) sets with elements"
+grep -q '^### the lists' $A/net/lists.txt && ok "lists.txt: $(grep -c '"name"' $A/net/lists.txt) lists" || bad "no lists.txt"
 grep -q 'flows by mark' $A/net/conntrack.txt && ! grep -q 'dst=' $A/net/conntrack.txt && ok "conntrack: counts, no flows" || bad "conntrack.txt"
 ls $A/config | grep -q '^engine-' && ! ls $A/config | grep -qE 'engine-t(add|mp|blk)' && ok "only the engines that exist" || bad "engines: $(ls $A/config | tr '\n' ' ')"
 

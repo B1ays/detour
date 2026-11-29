@@ -96,7 +96,8 @@
 					"catalog_refresh",
 					"pkg_run",
 					"log_level",
-					"logs_archive"
+					"logs_archive",
+					"logs_state"
 				]
 			},
 			"uci": [

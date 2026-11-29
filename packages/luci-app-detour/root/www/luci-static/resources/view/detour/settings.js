@@ -20,6 +20,15 @@ const callStatus = rpc.declare({ object: 'detour', method: 'status' });
 const callDnsProviders = rpc.declare({ object: 'detour', method: 'dns_providers' });
 const callLogLevel = rpc.declare({ object: 'detour', method: 'log_level', params: [ 'level' ] });
 const callLogsArchive = rpc.declare({ object: 'detour', method: 'logs_archive' });
+const callLogsState = rpc.declare({ object: 'detour', method: 'logs_state' });
+
+// collecting the logs runs on the router for as long as it takes (it can be longer than one call may wait): the call
+// starts it, then its state is asked until the archive is there
+function logsWait(r, t0) {
+	if (!r || !r.running) return r;
+	if (Date.now() - t0 > 600000) throw new Error(_('The router is still collecting the logs, try again in a few minutes.'));
+	return new Promise(function(res) { setTimeout(res, 1500); }).then(function() { return callLogsState(); }).then(function(x) { return logsWait(x, t0); });
+}
 const callNotifyTest = rpc.declare({ object: 'detour', method: 'notify_test' });
 
 // a list option shown as checkboxes, one per line: the theme's multi-select cuts long names to a few letters
@@ -71,7 +80,7 @@ return view.extend({
 			ev.preventDefault();
 			bGet.disabled = true;
 			box.replaceChildren(E('em', {}, _('Collecting the logs…')));
-			return callLogsArchive().then(function(r) {
+			return callLogsArchive().then(function(r) { return logsWait(r, Date.now()); }).then(function(r) {
 				if (!r || r.error || !r.path) throw new Error((r && r.error) || _('No answer from the router'));
 				return fs.read_direct(r.path, 'blob').then(function(blob) {
 					const a = E('a', { 'href': URL.createObjectURL(blob), 'download': r.name || 'detour-logs.tar.gz', 'style': 'display:none' });

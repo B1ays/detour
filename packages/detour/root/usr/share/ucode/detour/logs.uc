@@ -52,9 +52,12 @@ export function archive() {
 	}
 	if (fs.access(core.RUN + '/ruleset.nft')) put('config/ruleset-applied.nft', fs.readfile(core.RUN + '/ruleset.nft'));
 
-	// the network now
-	put('net/nft-detour.txt', cmd('nft list table inet detour'));
-	put('net/nft-all.txt', cmd('nft list ruleset'));
+	// the network now. -t: the sets without their elements - the big lists are megabytes (seconds to list, tens of
+	// seconds to mask), and the addresses of the domain sets are the sites people visited. Their sizes: lists.txt
+	put('net/nft-detour.txt', cmd('nft -t list table inet detour'));
+	put('net/nft-all.txt', cmd('nft -t list ruleset'));
+	put('net/lists.txt', '### the lists: what each loaded (count), when, how it went\n' +
+		cmd("for f in /tmp/detour/lists/*.status; do [ -e \"$f\" ] && { cat \"$f\"; echo; }; done"));
 	put('net/ip.txt', join('\n', map([ 'ip -4 rule', 'ip -6 rule', 'ip -4 route show table all', 'ip -6 route show table all', 'ip addr', 'ip -s link',
 		'cat /etc/iproute2/rt_tables', 'wg show all' ], (c) => '### ' + c + '\n' + cmd(c))));
 	put('net/interfaces.json', cmd('ubus call network.interface dump'));
@@ -83,7 +86,8 @@ export function archive() {
 
 	put('README.txt', sprintf(
 		'Detour %s - logs of %s, %04d-%02d-%02d %02d:%02d\n%s\nlog level: %s\n\n' +
-		'Keys, passwords, tokens, UUIDs and share links are masked (***). Flows are counted, not listed.\n\nFiles:\n%s\n',
+		'Keys, passwords, tokens, UUIDs and share links are masked (***). Flows are counted, not listed; nftables sets are\n' +
+		'shown without their elements (net/lists.txt: what the lists loaded).\n\nFiles:\n%s\n',
 		core.VERSION, host, l.year, l.mon, l.mday, l.hour, l.min, rel, st, join('\n', map(sort(files), (f) => '  ' + f))));
 
 	fs.unlink(OUT);

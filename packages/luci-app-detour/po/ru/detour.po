@@ -665,6 +665,9 @@ msgstr "Точки Cloudflare"
 msgid "Collecting the logs…"
 msgstr "Собираю логи…"
 
+msgid "The router is still collecting the logs, try again in a few minutes."
+msgstr "Роутер ещё собирает логи, попробуйте через несколько минут."
+
 #: root/www/luci-static/resources/detour/sitecheckui.js:160
 msgid "Compare through"
 msgstr "Сравнить через"

@@ -509,6 +509,27 @@ function cli_job(req, argv, reload_after) {
 	});
 }
 
+// "Download the logs": collecting them can take longer than LuCI waits for one call (a verbose log of 2 MB, big
+// lists), so the call only starts it; LuCI follows logs_state until the archive is there. Not a cli_job: it blocks
+// no other action, and no other action blocks it.
+let logs_job = null;
+function logs_start() {
+	if (logs_job?.running) return logs_job;
+	const out = core.RUN + '/logs-job.out';
+	logs_job = { running: true, started: time() };
+	uloop.process('/bin/sh', [ '-c', '/usr/sbin/detour logs-archive > ' + out + ' 2>&1' ], {}, function(code) {
+		const text = fs.readfile(out) ?? '';
+		fs.unlink(out);
+		let res;
+		try { res = json(text); } catch (e) { res = null; }
+		if (type(res) != 'object') res = { error: trim(text) || ('exit code ' + code) };
+		if (code != 0 && !res.error) res.error = 'exit code ' + code;
+		ev(sprintf('LuCI: logs-archive -> %s', res.error ? 'error' : 'ok'));
+		logs_job = { running: false, started: logs_job?.started, took: time() - (logs_job?.started ?? time()), ...res };
+	});
+	return logs_job;
+}
+
 // lab only: main.warp_api / warp_peer / warp_port point the registration at a stub
 function warp_args(name) {
 	const m = cursor().get_all('detour', 'main') ?? {};
@@ -998,7 +1019,7 @@ rate_timer = uloop.timer(RATE_STEP * 1000, function() {
 const S = { ubus_rpc_session: '' };
 // every call into the verbose log (status and the other read-only polls of the pages too: a page left open
 // would fill the log with them, so those are left out)
-const QUIET = { status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
+const QUIET = { logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
 // (a function of its own per method: a closure made in the loop would see the loop's last name)
 function logged_call(name, call) {
 	return function(req) {
@@ -1143,7 +1164,8 @@ conn.publish('detour', logged({
 	lists_update:    { call: (req) => cli_job(req, [ 'lists-update', ...(length(req.args.name ?? '') ? [ req.args.name ] : []) ]), args: { name: '', ...S } },
 	// the log: its level (verbose ends by itself after 24 h) and an archive of everything for a diagnosis
 	log_level:       { call: (req) => length(req.args.level ?? '') ? set_log_level(req.args.level) : log_state(), args: { level: '', ...S } },
-	logs_archive:    { call: (req) => cli_job(req, [ 'logs-archive' ]), args: { ...S } },
+	logs_archive:    { call: () => logs_start(), args: { ...S } },
+	logs_state:      { call: () => logs_job ?? { running: false }, args: { ...S } },
 }));
 
 // netifd: put the exit route back on ifup (netifd does not restore routes in our tables)

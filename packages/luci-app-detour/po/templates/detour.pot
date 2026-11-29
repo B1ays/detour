@@ -647,6 +647,9 @@ msgstr ""
 msgid "Collecting the logs…"
 msgstr ""
 
+msgid "The router is still collecting the logs, try again in a few minutes."
+msgstr ""
+
 #: root/www/luci-static/resources/detour/sitecheckui.js:160
 msgid "Compare through"
 msgstr ""
