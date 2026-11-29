@@ -65,7 +65,7 @@ sleep 2
 
 echo "== Block"
 nft list chain inet detour blockrej | grep -q 'reject with tcp reset' && ok "blockrej chain" || bad "no blockrej"
-nft list map inet detour pol2exit | grep -q '0x00000900 : jump blockrej' && ok "the block policy -> blockrej" || bad "pol2exit: $(nft list map inet detour pol2exit)"
+nft list map inet detour pol2exit | grep -q '0x00000900 : jump pol9' && nft list chain inet detour pol9 | grep -q 'jump blockrej' && ok "the block policy -> blockrej" || bad "pol2exit: $(nft list map inet detour pol2exit) / $(nft list chain inet detour pol9 2>&1)"
 t0=$(date +%s); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9.9.9/"); t1=$(date +%s)
 [ "$r" = 000 ] && [ $((t1 - t0)) -le 3 ] && ok "a blocked address is refused at once ($((t1 - t0)) s)" || bad "9.9.9.9: http=$r in $((t1 - t0)) s"
 t0=$(date +%s); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9.8.8/"); t1=$(date +%s)
@@ -90,7 +90,7 @@ r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.4.4/"); [ "$r" !
 ctn() { conntrack -L -m 0xa00/0xffff00 2>/dev/null | grep -c .; }
 [ "$(ctn)" -gt 0 ] && ok "its direct flows are pinned (ct mark: the policy, no exit)" || bad "no pinned direct flow"
 r=$(cl "curl -s -m 6 -o /dev/null -w '%{http_code}' https://8.8.8.8/"); [ "$r" = 000 ] && ok "zclosed stays blocked" || bad "zclosed leaked: $r"
-nft list map inet detour pol2exit | grep -q '0x00000a00 : jump podirect' && ok "pol2exit: zopen -> podirect (direct, flows pinned)" || bad "map: $(nft list map inet detour pol2exit)"
+nft list chain inet detour pol10 | grep -q 'jump podirect' && ok "zopen -> podirect (direct, flows pinned)" || bad "chain: $(nft list chain inet detour pol10 2>&1)"
 lsince $M | grep -q 'policy zopen: no working exit - goes directly' && ok "event logged" || bad "no event"
 ifup wgx2
 waitfor false "pst zopen direct" 60 && ok "alt back: zopen through its exit again" || bad "zopen still direct"
@@ -126,5 +126,5 @@ R=$(sc https://1.1.1.1/); [ "$(echo "$R" | jsonfilter -e '@.verdict')" = need_vp
 nft delete table inet t26
 
 cleanup
-[ -z "$(nft list map inet detour pol2exit | grep -E '0x00000(9|a|b)00')" ] && ok "cleanup: the test policies are gone" || bad "left in pol2exit"
+[ -z "$(nft list map inet detour pol2exit | grep -E '0x00000(9|a|b)00')" ] && ! nft list chain inet detour pol9 >/dev/null 2>&1 && ok "cleanup: the test policies and their chains are gone" || bad "left in pol2exit"
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

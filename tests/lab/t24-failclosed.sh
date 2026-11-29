@@ -26,7 +26,7 @@ commit detour
 U
 ubus call detour reload >/dev/null
 detour check 2>&1 | grep -q 'policy tnx: no valid exit' && ok "reported" || bad "not reported: $(detour check 2>&1 | head -3)"
-nft list map inet detour pol2exit | grep -Eq '0x0*1800 : drop' && ok "pol2exit: the policy's mark -> drop" || bad "no drop element: $(nft list map inet detour pol2exit | grep -i 1800)"
+nft list map inet detour pol2exit | grep -Eq '0x0*1800 : jump pol24' && nft list chain inet detour pol24 | grep -qw drop && ok "pol2exit: the policy's mark -> its chain -> drop" || bad "no drop: $(nft list map inet detour pol2exit | grep -i 1800) / $(nft list chain inet detour pol24 2>&1 | grep -v -e '{' -e '}')"
 nft list set inet detour dst4_p24 | grep -q "$D" && ok "its addresses stay in its set" || bad "dst4_p24 is empty"
 [ "$(ubus call detour status | jsonfilter -e '@.policies[@.name="tnx"].name')" = tnx ] && [ "$(ubus call detour status | jsonfilter -e '@.policies[@.name="tnx"].active')" = "" ] && ok "status: the policy is there, no active exit" || bad "status: $(ubus call detour status | jsonfilter -e '@.policies[@.name="tnx"]')"
 conntrack -D -s $CL -d $D >/dev/null 2>&1

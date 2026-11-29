@@ -15,6 +15,12 @@ function elems(list, quote) {
 }
 
 
+// a policy that reaches pol2exit: its element jumps to its own chain "pol<id>", and that chain says where the
+// traffic goes (an exit, podirect, blockrej, drop). Switching rewrites the chain - a rule change, which nft does in
+// milliseconds; changing a map element makes nft read every set of the table first (with big lists: seconds per
+// switch, and the daemon stands still meanwhile)
+function pol_chained(p) { return p.enabled && !p.direct; }
+
 // names of sets/chains/maps this config needs
 function wanted(cfg) {
 	const sets = { lan_ifs: 1, bypass4: 1, bypass6: 1, exit_devs: 1 };
@@ -26,6 +32,7 @@ function wanted(cfg) {
 		chains[sprintf('exit%d', e.id)] = 1;
 		chains[sprintf('ks%d', e.id)] = 1;
 	}
+	for (let p in cfg.policies) if (pol_chained(p)) chains[sprintf('pol%d', p.id)] = 1;
 	return { sets, chains };
 }
 
@@ -85,6 +92,7 @@ export function render(cfg, active, opts) {
 		add(sprintf('\tchain exit%d { }', e.id));
 		add(sprintf('\tchain ks%d { }', e.id));
 	}
+	for (let p in cfg.policies) if (pol_chained(p)) add(sprintf('\tchain pol%d { }', p.id));
 	add('\tchain classify { }');
 	add('\tchain blockrej { }');
 	add('\tchain podirect { }');
@@ -99,6 +107,7 @@ export function render(cfg, active, opts) {
 	// 2. flush rules and static data (dom* sets are left alone)
 	const chains = [ 'classify', 'prerouting', 'output', 'killswitch', 'v6block', 'dnsredir', 'dotblock', 'blockrej', 'podirect' ];
 	for (let e in cfg.exits) { push(chains, sprintf('exit%d', e.id)); push(chains, sprintf('ks%d', e.id)); }
+	for (let p in cfg.policies) if (pol_chained(p)) push(chains, sprintf('pol%d', p.id));
 	for (let ch in chains) add(sprintf('flush chain %s %s', T, ch));
 	add(sprintf('flush map %s pol2exit', T));
 	for (let s in [ 'lan_ifs', 'exit_devs' ]) add(sprintf('flush set %s %s', T, s));
@@ -134,15 +143,16 @@ export function render(cfg, active, opts) {
 	for (let e in cfg.exits)
 		add(sprintf('add rule %s exit%d meta mark set meta mark & %s | %s', T, e.id, hex(~K.exit & 0xffffffff), hex(exit_mark(e.id))));
 
-	// 6. policy -> exit (atomic switch = replace one element)
+	// 6. policy -> its chain -> exit (a switch rewrites the policy's chain, the map stays)
 	for (let p in cfg.policies) {
-		if (!p.enabled || p.direct) continue;   // "Directly": no mark, never reaches pol2exit
+		if (!pol_chained(p)) continue;   // "Directly": no mark, never reaches pol2exit
 		const eid = active?.[p.id];
+		add(sprintf('add element %s pol2exit { %s : jump pol%d }', T, hex(pol_mark(p.id)), p.id));
 		// "Block": refused at once, so apps do not wait for a timeout
-		if (p.block) add(sprintf('add element %s pol2exit { %s : jump blockrej }', T, hex(pol_mark(p.id))));
+		if (p.block) add(sprintf('add rule %s pol%d jump blockrej', T, p.id));
 		// no exit at all (its last one was removed): what the policy covers is blocked, never sent directly
-		else if (!length(p.exits)) add(sprintf('add element %s pol2exit { %s : drop }', T, hex(pol_mark(p.id))));
-		else if (eid) add(sprintf('add element %s pol2exit { %s : jump exit%d }', T, hex(pol_mark(p.id)), eid));
+		else if (!length(p.exits)) add(sprintf('add rule %s pol%d drop', T, p.id));
+		else if (eid) add(sprintf('add rule %s pol%d jump exit%d', T, p.id, eid));
 	}
 
 	// the "Block" target: TCP gets a reset, the rest "administratively prohibited"
@@ -288,35 +298,19 @@ export function apply(text) {
 	return run('nft -f ' + f);
 };
 
-// switch one policy to another exit: one atomic element replace
-export function set_policy_exit(pid, eid) {
-	const pol_mark = core_pol_mark;
+// switch one policy to another exit: its chain rewritten in one transaction (flush + the new rule)
+function set_policy_target(pid, target) {
 	const f = RUN + '/switch.nft';
-	fs.writefile(f, sprintf('delete element %s pol2exit { %s }\nadd element %s pol2exit { %s : jump exit%d }\n',
-		T, hex(pol_mark(pid)), T, hex(pol_mark(pid)), eid));
-	let r = run('nft -f ' + f);
-	if (r.code != 0) {   // element did not exist yet
-		fs.writefile(f, sprintf('add element %s pol2exit { %s : jump exit%d }\n', T, hex(pol_mark(pid)), eid));
-		r = run('nft -f ' + f);
-	}
-	return r;
-};
+	fs.writefile(f, sprintf('flush chain %s pol%d\nadd rule %s pol%d %s\n', T, pid, T, pid, target));
+	return run('nft -f ' + f);
+}
+
+export function set_policy_exit(pid, eid) { return set_policy_target(pid, sprintf('jump exit%d', eid)); };
 
 // a policy whose exits are all down and which may then go directly (on_down 'direct'): its packets keep their
 // policy mark (so they are known as its traffic) but take no exit - the main table, the provider's line.
 // podirect pins the flow (ct mark = policy, exit 0); conntrack -D -m <policy mark>/0xffff00 drops these flows
-export function set_policy_direct(pid) {
-	const pol_mark = core_pol_mark;
-	const f = RUN + '/switch.nft';
-	fs.writefile(f, sprintf('delete element %s pol2exit { %s }\nadd element %s pol2exit { %s : jump podirect }\n',
-		T, hex(pol_mark(pid)), T, hex(pol_mark(pid))));
-	let r = run('nft -f ' + f);
-	if (r.code != 0) {
-		fs.writefile(f, sprintf('add element %s pol2exit { %s : jump podirect }\n', T, hex(pol_mark(pid))));
-		r = run('nft -f ' + f);
-	}
-	return r;
-};
+export function set_policy_direct(pid) { return set_policy_target(pid, 'jump podirect'); };
 
 // how many packets the "Block" target refused
 export function counter_blocked() {
