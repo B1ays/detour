@@ -1,6 +1,7 @@
 """Lab stub of a subscription provider.
 POST /set/links  body: share links, one per line   POST /set/json  body: a sing-box config
 GET  /sub/<token>/b64   -> base64 of the links        GET /sub/<token>/json -> the sing-box config
+GET  /sub/<token>/ua    -> the links only to a Happ client, a web page to the others (panels that pick by the app)
 GET  /log               -> requests (path, user-agent, x-hwid)
 GET  /generate_204      -> 204, not logged: the servers' check URL in the lab (no dependence on the internet)
 POST /set/userinfo  body: a subscription-userinfo value (empty = none); the answers then carry it and
@@ -50,7 +51,8 @@ class H(BaseHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
-        LOG.append({'path': self.path, 'ua': self.headers.get('User-Agent'), 'hwid': self.headers.get('x-hwid')})
+        LOG.append({'path': self.path, 'ua': self.headers.get('User-Agent'), 'hwid': self.headers.get('x-hwid'),
+                    'model': self.headers.get('x-device-model')})
         if self.path.startswith('/redir/'):
             # a redirect to the rest of the path on this stub: Detour follows it itself, checking every hop
             self.send_response(302)
@@ -58,7 +60,12 @@ class H(BaseHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
-        if self.path.endswith('/b64'):
+        if self.path.endswith('/ua'):
+            if (self.headers.get('User-Agent') or '').startswith('Happ'):
+                self._send(200, base64.b64encode(DATA['links']))
+            else:
+                self._send(200, b'<html><body>Open this link in the app</body></html>', 'text/html')
+        elif self.path.endswith('/b64'):
             self._send(200, base64.b64encode(DATA['links']))
         elif self.path.endswith('/json'):
             self._send(200, DATA['json'], 'application/json')

@@ -98,10 +98,10 @@ ACCEPTED=0   # bytes the lists of this run have added (not yet seen in MemAvaila
 : > "$RUN/.targets"
 [ "$RESTORE" = 1 ] || rm -f "$RUN/.shas"   # the commits are asked once per run
 
-status() {  # status <list> <ok 0|1> <count> <kind> <target> <message> [the date of the source's commit]
-	vlog lists "$1: $([ "$2" = 1 ] && echo ok || echo failed), $3 lines, $4 -> $5: $6${7:+ (source of $7)}"
-	printf '{"name":"%s","ok":%s,"count":%d,"kind":"%s","target":"%s","ts":%d,"message":"%s","upstream":"%s"}\n' \
-		"$1" "$([ "$2" = 1 ] && echo true || echo false)" "${3:-0}" "$4" "$5" "$(date +%s)" "$(printf '%s' "$6" | tr -d '"\\\n')" "$(printf '%s' "$7" | tr -cd '0-9TZ:-')" > "$RUN/$1.status"
+status() {  # status <list> <ok 0|1> <count> <kind> <target> <message> [the date of the source's commit] [the host it came from, not the one given]
+	vlog lists "$1: $([ "$2" = 1 ] && echo ok || echo failed), $3 lines, $4 -> $5: $6${7:+ (source of $7)}${8:+ via $8}"
+	printf '{"name":"%s","ok":%s,"count":%d,"kind":"%s","target":"%s","ts":%d,"message":"%s","upstream":"%s","via":"%s"}\n' \
+		"$1" "$([ "$2" = 1 ] && echo true || echo false)" "${3:-0}" "$4" "$5" "$(date +%s)" "$(printf '%s' "$6" | tr -d '"\\\n')" "$(printf '%s' "$7" | tr -cd '0-9TZ:-')" "$(printf '%s' "$8" | tr -cd 'a-z0-9.-')" > "$RUN/$1.status"
 }
 
 # IPv4 and IPv6 networks, one per line; local, private and multicast ones are left out (never classified anyway)
@@ -140,18 +140,66 @@ detect_kind() {
 	[ "$_all" -gt 0 ] && [ $((_ip * 2)) -ge "$_all" ] && echo cidr || echo domain
 }
 
-# up to 3 attempts 5 s apart: the daemon starts us right after a reload that may restart dnsmasq,
-# and a name that does not resolve meanwhile is not a "transient" error for curl --retry
-# RAWMAX: the biggest download this list may take (bytes); curl stops past it (exit 63: no retry)
-fetch() {
-	local a=0 rc
-	while :; do
-		curl -fsSL -m 180 --retry 2 ${RAWMAX:+--max-filesize $RAWMAX} "$1" > "$2" 2>/dev/null; rc=$?
-		vlog lists "download $1 -> curl $rc, $(wc -c < "$2" 2>/dev/null || echo 0) bytes${RAWMAX:+ (at most $RAWMAX)}"
-		[ $rc = 0 ] && return 0
-		[ $rc = 63 ] && return 63
-		a=$((a + 1)); [ $a -ge 3 ] && return 1; sleep 5
+# The same file of a GitHub repository on the other hosts that serve it: a provider that cuts one of them
+# (raw.githubusercontent.com, jsDelivr) does not cut the list. One URL a line, the given one first; others unchanged.
+gh_alts() {
+	local u="$1" rest o r ref p x
+	case "$u" in
+	https://cdn.jsdelivr.net/gh/*/*@*/*|https://fastly.jsdelivr.net/gh/*/*@*/*|https://gcore.jsdelivr.net/gh/*/*@*/*)
+		rest=${u#https://*/gh/}; o=${rest%%/*}; rest=${rest#*/}; r=${rest%%@*}; rest=${rest#*@}; ref=${rest%%/*}; p=${rest#*/} ;;
+	https://raw.githubusercontent.com/*/*/*/*)
+		rest=${u#https://raw.githubusercontent.com/}; o=${rest%%/*}; rest=${rest#*/}; r=${rest%%/*}; rest=${rest#*/}; ref=${rest%%/*}; p=${rest#*/} ;;
+	https://github.com/*/*/raw/*/*)
+		rest=${u#https://github.com/}; o=${rest%%/*}; rest=${rest#*/}; r=${rest%%/*}; rest=${rest#*/raw/}; ref=${rest%%/*}; p=${rest#*/} ;;
+	*) echo "$u"; return ;;
+	esac
+	echo "$u"
+	for x in "https://cdn.jsdelivr.net/gh/$o/$r@$ref/$p" "https://fastly.jsdelivr.net/gh/$o/$r@$ref/$p" \
+		"https://raw.githubusercontent.com/$o/$r/$ref/$p" "gh-api:$o/$r/contents/$p?ref=$ref"; do
+		[ "$x" = "$u" ] || echo "$x"
 	done
+}
+host_of() { case "$1" in gh-api:*) echo api.github.com ;; *) local h=${1#*://}; echo "${h%%/*}" ;; esac; }
+
+# One try of one URL. Only https stays https (no redirect to plain http); a transfer that stalls (under 512 B/s for
+# 20 s) is given up instead of waiting out the whole limit. RAWMAX: the biggest download this list may take
+# (bytes); curl stops past it (exit 63).
+fetch_try() {
+	local u="$1" pr=
+	case "$u" in https:*|gh-api:*) pr='--proto =https --proto-redir =https' ;; esac
+	case "$u" in
+	gh-api:*) curl -fsSL $pr --connect-timeout 15 -m 300 --speed-limit 512 --speed-time 20 ${RAWMAX:+--max-filesize $RAWMAX} \
+		-H 'Accept: application/vnd.github.raw' "https://api.github.com/repos/${u#gh-api:}" > "$2" 2>/dev/null ;;
+	*) curl -fsSL $pr --connect-timeout 15 -m 300 --speed-limit 512 --speed-time 20 ${RAWMAX:+--max-filesize $RAWMAX} "$u" > "$2" 2>/dev/null ;;
+	esac
+}
+
+# The given URL (up to 3 attempts 5 s apart: the daemon starts us right after a reload that may restart dnsmasq,
+# and a name that does not resolve meanwhile is not a "transient" error for curl --retry), then the other hosts of
+# a GitHub file. A host that could not be reached is skipped for the rest of the run (DEAD): ten lists from a cut
+# host do not each wait for it. FETCH_VIA: the host it came from when that is not the given one.
+DEAD=' '
+fetch() {
+	local u rc=1 a h first=1
+	FETCH_VIA=
+	for u in $(gh_alts "$1"); do
+		h=$(host_of "$u")
+		case "$DEAD" in *" $h "*) first=0; continue ;; esac
+		a=0
+		while :; do
+			fetch_try "$u" "$2"; rc=$?
+			vlog lists "download $u -> curl $rc, $(wc -c < "$2" 2>/dev/null || echo 0) bytes${RAWMAX:+ (at most $RAWMAX)}"
+			[ $rc = 0 ] && { [ "$u" = "$1" ] || FETCH_VIA=$h; return 0; }
+			[ $rc = 63 ] && return 63
+			# only the given URL, while the router's DNS may be restarting
+			[ $first = 1 ] && [ $rc = 6 ] && [ $a -lt 2 ] && { a=$((a + 1)); sleep 5; continue; }
+			break
+		done
+		first=0
+		# not reached at all (no connection, a timeout, a cut TLS handshake, a stall): the host is cut
+		case $rc in 6|7|28|35|52|56|16) DEAD="$DEAD$h " ;; esac
+	done
+	return 1
 }
 mb() { echo $(( $1 / 1048576 )); }   # the limit, rounded down
 
@@ -167,6 +215,7 @@ fetch_v2fly() {
 		case "$seen" in *" $nm "*) continue ;; esac
 		seen="$seen$nm "; n=$((n + 1)); [ $n -gt 200 ] && break
 		fetch "$base/$nm" "$RUN/.v2.part" || { rc=$?; rm -f "$RUN/.v2.part"; return $rc; }
+		V2_VIA=${V2_VIA:-$FETCH_VIA}
 		for i in $(tr 'A-Z' 'a-z' < "$RUN/.v2.part" | sed -n 's/^[[:space:]]*include:\([a-z0-9!._-]*\).*/\1/p'); do queue="$queue $i"; done
 		cat "$RUN/.v2.part" >> "$out"; echo >> "$out"
 	done
@@ -174,13 +223,15 @@ fetch_v2fly() {
 }
 
 handle_list() {
-	local s=$1 en pol kind minl file urls tgt pid raw n fail=0 msg skip up= rc add
+	local s=$1 en pol kind minl file urls tgt pid raw n fail=0 msg skip up= rc add via= shrink old srcsum k
 	config_get_bool en "$s" enabled 1
 	config_get pol "$s" policy
 	config_get kind "$s" kind auto
 	config_get minl "$s" min_lines 10
 	config_get file "$s" file
 	config_get urls "$s" url
+	config_get shrink "$s" shrink "$(uci -q get detour.main.lists_shrink || echo 4)"
+	case "$shrink" in ''|*[!0-9]*) shrink=4 ;; esac
 	case "$minl" in ''|*[!0-9]*) minl=10 ;; esac
 	if [ "$en" != 1 ]; then rm -f "$RUN/$s.data"; status "$s" 1 0 "$kind" "-" "disabled"; return; fi
 	pid=$(uci -q get detour."$pol".id)
@@ -202,9 +253,9 @@ handle_list() {
 	RAWMAX=$(/usr/sbin/detour lists-mem rawmax "$ACCEPTED" 2>/dev/null); case "$RAWMAX" in ''|*[!0-9]*) RAWMAX= ;; esac
 	for u in $urls; do
 		case "$u" in
-		v2fly:*) fetch_v2fly "${u#v2fly:}" "$raw"; rc=$?; up=${up:-$V2_DATE} ;;
+		v2fly:*) V2_VIA=; fetch_v2fly "${u#v2fly:}" "$raw"; rc=$?; up=${up:-$V2_DATE}; via=${via:-$V2_VIA} ;;
 		*) fetch "$(pin "$u")" "$raw.part"; rc=$?; [ $rc = 0 ] && cat "$raw.part" >> "$raw"; rm -f "$raw.part"
-		   up=${up:-$(upstream_date "$u")} ;;
+		   up=${up:-$(upstream_date "$u")}; via=${via:-$FETCH_VIA} ;;
 		esac
 		[ $rc = 63 ] && { fail=1; msg="download too big for the memory: over $(mb "$RAWMAX") MB$(/usr/sbin/detour lists-mem why-raw 2>/dev/null)"; }
 		[ $rc != 0 ] && [ $rc != 63 ] && { fail=1; msg="download failed: $u"; }
@@ -219,6 +270,16 @@ handle_list() {
 	rm -f "$raw"
 	n=$(wc -l < "$RUN/$s.new")
 	[ "$fail" = 0 ] && [ "$n" -lt "$minl" ] && { fail=1; msg="only $n entries (minimum $minl)"; }
+	# A source that suddenly gives a fraction of what it gave (a broken upstream build: 77 networks instead of 420)
+	# is not taken: the previous data stays. The same shrunken answer a third time in a row is taken (the source
+	# really got smaller); a list whose sources were changed is taken at once. shrink 0: never refused.
+	srcsum=$(printf '%s|%s|%s' "$urls" "$file" "$kind" | md5sum | cut -c1-12)
+	old=0
+	if [ -s "$RUN/$s.data" ]; then old=$(wc -l < "$RUN/$s.data"); elif [ -s "$SNAP/$s.snap" ]; then old=$(wc -l < "$SNAP/$s.snap"); fi
+	if [ "$fail" = 0 ] && [ "$shrink" -gt 0 ] && [ "$old" -ge 100 ] && [ $((n * shrink)) -lt "$old" ] && [ "$(cat "$SNAP/$s.src" 2>/dev/null)" = "$srcsum" ]; then
+		k=$(( $(cat "$SNAP/$s.shrunk" 2>/dev/null || echo 0) + 1 ))
+		if [ "$k" -lt 3 ]; then echo "$k" > "$SNAP/$s.shrunk"; fail=1; msg="shrank from $old to $n entries ($k of 3)"; fi
+	fi
 	# does it fit in memory (what it adds, with what this run already let in)?
 	if [ "$fail" = 0 ]; then
 		if add=$(/usr/sbin/detour lists-mem check "$s" "$kind" "$n" "$tgt" "$ACCEPTED" 2>/dev/null); then
@@ -229,13 +290,16 @@ handle_list() {
 	if [ "$fail" = 1 ]; then
 		rm -f "$RUN/$s.new"
 		[ -s "$RUN/$s.data" ] || { [ -s "$SNAP/$s.snap" ] && cp "$SNAP/$s.snap" "$RUN/$s.data" && cp "$SNAP/$s.kind" "$RUN/$s.kind" 2>/dev/null; }
-		status "$s" 0 "$( [ -s "$RUN/$s.data" ] && wc -l < "$RUN/$s.data" || echo 0)" "$kind" "$tgt" "$msg; previous data kept" "$up"
+		status "$s" 0 "$( [ -s "$RUN/$s.data" ] && wc -l < "$RUN/$s.data" || echo 0)" "$kind" "$tgt" "$msg; previous data kept" "$up" "$via"
 		logger -t detour "list $s: $msg; previous data kept"
 	else
 		mv "$RUN/$s.new" "$RUN/$s.data"; echo "$kind" > "$RUN/$s.kind"
+		# what these data came from (the shrink check compares it); flash written only when it changes
+		[ "$(cat "$SNAP/$s.src" 2>/dev/null)" = "$srcsum" ] || echo "$srcsum" > "$SNAP/$s.src"
+		rm -f "$SNAP/$s.shrunk"
 		if [ "$n" -le "$MAXSNAP" ]; then cp "$RUN/$s.data" "$SNAP/$s.snap.tmp" && mv "$SNAP/$s.snap.tmp" "$SNAP/$s.snap"; echo "$kind" > "$SNAP/$s.kind"
 		else rm -f "$SNAP/$s.snap"; msg="(too big for a flash snapshot)"; fi
-		status "$s" 1 "$n" "$kind" "$tgt" "updated $msg" "$up"
+		status "$s" 1 "$n" "$kind" "$tgt" "updated $msg" "$up" "$via"
 	fi
 	[ -s "$RUN/$s.data" ] && echo "$s $tgt $(cat "$RUN/$s.kind" 2>/dev/null || echo "$kind")" >> "$RUN/.targets"
 }
@@ -378,6 +442,12 @@ fi
 for f in "$SNAP"/*.snap; do
 	[ -e "$f" ] || continue
 	s=${f##*/}; s=${s%.snap}
-	[ "$(uci -q get detour."$s")" = list ] || rm -f "$f" "$SNAP/$s.kind" "$RUN/$s.data" "$RUN/$s.kind" "$RUN/$s.status"
+	[ "$(uci -q get detour."$s")" = list ] || rm -f "$f" "$SNAP/$s.kind" "$SNAP/$s.src" "$SNAP/$s.shrunk" "$RUN/$s.data" "$RUN/$s.kind" "$RUN/$s.status"
+done
+# and what the shrink check keeps of a list too big for a snapshot
+for f in "$SNAP"/*.src; do
+	[ -e "$f" ] || continue
+	s=${f##*/}; s=${s%.src}
+	[ "$(uci -q get detour."$s")" = list ] || rm -f "$f" "$SNAP/$s.shrunk"
 done
 exit 0

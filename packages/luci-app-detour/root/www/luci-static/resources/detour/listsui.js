@@ -60,6 +60,7 @@ function failText(m) {
 	let t = m;
 	if ((x = m.match(/^download failed: (.+)$/))) t = _('download failed: %s').format(msg.sourceText(x[1]));
 	else if ((x = m.match(/^only (\d+) entries \(minimum (\d+)\)$/))) t = _('only %d entries (minimum %d)').format(+x[1], +x[2]);
+	else if ((x = m.match(/^shrank from (\d+) to (\d+) entries \((\d) of 3\)$/))) t = _('the source gave %d entries instead of %d, as if it were broken; taken if it stays so %d more times').format(+x[2], +x[1], 3 - +x[3]);
 	else if ((x = m.match(/^file missing: (.+)$/))) t = _('file missing: %s').format(x[1]);
 	else if ((x = m.match(/^unknown policy '(.+)'$/))) t = _('unknown policy %s').format(x[1]);
 	else if ((x = m.match(/^not enough memory: needs ~([0-9.]+) MB, ([0-9.]+) MB left for lists(.*)$/))) t = _('not enough memory on the router: it needs ~%s MB more, %s MB are left for lists').format(x[1], x[2]) + memWhy(x[3]);
@@ -115,7 +116,8 @@ return baseclass.extend({
 			const kind = { 'cidr': _('addresses'), 'domain': _('domains') }[s.kind] || '';
 			body.push(E('div', {}, [ N_(s.count || 0, '%d entry', '%d entries').format(s.count || 0), kind ? ' · ' + kind : '',
 				s.ts ? ' · ' + _('updated %s').format(new Date(s.ts * 1000).toLocaleString()) : '',
-				s.upstream ? ' · ' + _('the source changed %s').format(new Date(s.upstream).toLocaleDateString()) : '' ]));
+				s.upstream ? ' · ' + _('the source changed %s').format(new Date(s.upstream).toLocaleDateString()) : '',
+				s.via ? ' · ' + _('downloaded from %s (the usual host did not answer)').format(s.via) : '' ]));
 			if (!s.ok && s.message) body.push(note(failText(s.message), 'warning'));
 		}
 		else if (enabled) body.push(E('em', {}, _('not loaded yet')));

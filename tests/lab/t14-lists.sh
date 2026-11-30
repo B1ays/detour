@@ -15,7 +15,7 @@ st() { pgrep -f libexec/detour/lists-update >/dev/null && return; jsonfilter -i 
 i=0; while pgrep -f /usr/libexec/detour/lists-update >/dev/null && [ $i -lt 300 ]; do sleep 2; i=$((i+2)); done
 inset() { nft get element inet detour $1 "{ $2 }" >/dev/null 2>&1 && echo yes || echo no; }
 txb() { cat /sys/class/net/$1/statistics/tx_bytes 2>/dev/null || echo 0; }
-cleanup() { for s in tl_cidr tl_dom tl_dir tl_short tl_big tl_geo tl_v2 tl_long tdirect; do uci -q delete detour.$s; done; uci commit detour; rm -f /etc/detour/lists/big.txt; }
+cleanup() { for s in tl_cidr tl_dom tl_dir tl_short tl_big tl_geo tl_v2 tl_long tdirect tl_shr tl_gh; do uci -q delete detour.$s; done; uci commit detour; rm -f /etc/detour/lists/big.txt /tmp/t14shr*.txt; }
 cleanup
 # a "Directly" policy (action direct) with a free id: its list goes to lst4_p<id>
 DID=1; while uci show detour | grep -q "\.id='$DID'$"; do DID=$((DID + 1)); done
@@ -67,6 +67,31 @@ uci set detour.tl_cidr.url=$B/short.txt; uci commit detour
 detour lists-update tl_cidr
 [ "$(st tl_cidr ok)" = false ] && [ "$(inlist 1 8.8.8.8)" = yes ] && [ "$(inlist 1 8.8.4.4)" = no ] && ok "2 lines < min 10: rejected, previous data kept" || bad "short: $(st tl_cidr message)"
 uci set detour.tl_cidr.url=$B/cidr.txt; uci commit detour; detour lists-update tl_cidr
+
+echo "== a source that suddenly gives a fraction of what it gave: kept twice, taken the third time"
+shr() { awk -v n=$1 'BEGIN { for (i = 1; i <= n; i++) printf "198.18.%d.%d\n", int(i / 250), i % 250 + 1 }' > $2; }
+shr 200 /tmp/t14shr.txt
+uci set detour.tl_shr=list; uci set detour.tl_shr.policy=vpn; uci set detour.tl_shr.kind=cidr; uci set detour.tl_shr.file=/tmp/t14shr.txt; uci commit detour
+detour lists-update tl_shr; [ "$(st tl_shr count)" = 200 ] || bad "precondition: $(st tl_shr message)"
+shr 20 /tmp/t14shr.txt
+detour lists-update tl_shr
+[ "$(st tl_shr ok)" = false ] && [ "$(st tl_shr count)" = 200 ] && st tl_shr message | grep -q 'shrank from 200 to 20 entries (1 of 3)' && ok "200 -> 20: refused, previous kept ($(st tl_shr message))" || bad "first shrink: $(st tl_shr ok) $(st tl_shr count) $(st tl_shr message)"
+detour lists-update tl_shr; st tl_shr message | grep -q '(2 of 3)' && ok "again: refused (2 of 3)" || bad "second: $(st tl_shr message)"
+detour lists-update tl_shr; [ "$(st tl_shr ok)" = true ] && [ "$(st tl_shr count)" = 20 ] && ok "the third time: taken (the source really got smaller)" || bad "third: $(st tl_shr ok) $(st tl_shr count) $(st tl_shr message)"
+shr 300 /tmp/t14shr.txt; detour lists-update tl_shr
+shr 10 /tmp/t14shr2.txt; uci set detour.tl_shr.file=/tmp/t14shr2.txt; uci commit detour; detour lists-update tl_shr
+[ "$(st tl_shr ok)" = true ] && [ "$(st tl_shr count)" = 10 ] && ok "its source changed: taken at once" || bad "changed source: $(st tl_shr ok) $(st tl_shr count) $(st tl_shr message)"
+uci -q delete detour.tl_shr; uci commit detour
+
+echo "== a GitHub file whose host is cut: the same file from another host"
+for d in /tmp/dnsmasq.*.d; do echo 'address=/raw.githubusercontent.com/0.0.0.0' > $d/t14-cut.conf; done; /usr/libexec/detour/dnsmasq-restart; sleep 2
+uci set detour.tl_gh=list; uci set detour.tl_gh.policy=vpn; uci add_list detour.tl_gh.url=https://raw.githubusercontent.com/v2fly/domain-list-community/master/data/telegram; uci commit detour
+t=$(date +%s); detour lists-update tl_gh; d=$(( $(date +%s) - t ))
+[ "$(st tl_gh ok)" = true ] && [ "$(st tl_gh via)" = cdn.jsdelivr.net ] && ok "raw.githubusercontent.com cut: taken from $(st tl_gh via) in $d s, $(st tl_gh count) entries" || bad "fallback: ok=$(st tl_gh ok) via=$(st tl_gh via) $(st tl_gh message)"
+rm -f /tmp/dnsmasq.*.d/t14-cut.conf; /usr/libexec/detour/dnsmasq-restart
+detour lists-update tl_gh; [ "$(st tl_gh ok)" = true ] && [ -z "$(st tl_gh via)" ] && ok "host back: from it again" || bad "after: via=$(st tl_gh via) $(st tl_gh message)"
+uci -q delete detour.tl_gh; uci commit detour
+
 echo "== boot: restored from the flash snapshot without downloads"
 [ -s /etc/detour/lists/tl_cidr.snap ] && ok "snapshot on flash" || bad "no snapshot"
 /etc/init.d/detour stop; rm -rf /tmp/detour/lists; nft delete table inet detour

@@ -48,7 +48,8 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 **Lists**
 - Ready-made [v2fly](https://github.com/v2fly/domain-list-community) and [runetfreedom](https://github.com/runetfreedom/russia-blocked-geosite) categories, any URL or file.
 - Each list belongs to a policy and is on that policy's page; a searchable category catalogue with entry counts and memory cost.
-- Nightly updates; on failure the previous data is kept.
+- Nightly updates; on failure the previous data is kept. So it is when a source suddenly gives a fraction of what it gave (`shrink`, 4 times fewer by default: a broken upstream build); the same answer a third time in a row is taken, and a list whose sources were changed is taken at once.
+- A file on GitHub whose host is cut (raw.githubusercontent.com, jsDelivr) comes from the other hosts that serve it (jsDelivr, its Fastly mirror, raw.githubusercontent.com, the GitHub API); a host that did not answer is skipped for the rest of the run, and the list says where it came from. Downloads stay on HTTPS and a stalled one is given up after 20 s.
 - Memory limits: all lists together take at most 35 % of RAM, and at least 15 % of RAM (64 MB minimum) stays free after loading. A list that does not fit is not loaded, and LuCI shows why.
 
 **Tools**
@@ -251,9 +252,15 @@ config list 'yt'
 	list url 'v2fly:youtube'      # a v2fly category, a URL, or several (address lists: IPv4 and IPv6)
 	option label 'YouTube'
 	option min_lines '10'         # fewer entries = the update failed
+	option shrink '4'             # this many times fewer entries than before = refused twice (0 = never; main.lists_shrink for all)
 
 config subscription 'prov'
 	option url 'https://…'        # a secret: never logged
+	option user_agent 'Happ/2.6.0' # optional; none: v2rayNG, v2rayN, Happ, Hiddify, sing-box tried in turn, the one that got servers first next time
+	option hwid 'auto'            # optional x-hwid (panels that count devices); auto: from the router's MAC and model, with its model and OpenWrt version
+	list country 'DE'             # only servers of these countries (a flag in the name, or a code at its start)
+	list exclude_country 'RU'     # not these
+	list exclude 'test'           # not servers whose name has this word (any case)
 	option interval '12'          # hours; default: as the provider advises, else 24
 	option via 'pl'               # optional
 	option engine 'xray'          # singbox (default) | xray: what runs the servers

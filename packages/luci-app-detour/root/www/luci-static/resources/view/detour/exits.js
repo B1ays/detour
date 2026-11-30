@@ -450,7 +450,10 @@ return view.extend({
 		if (usage) head.push(usage);
 		if (st.code == 'no_engine')
 			head.push(pkg.offer(/xray/.test(st.message || '') ? 'xray' : 'singbox', _('The engine chosen for this subscription is not installed - the previous servers are kept.')));
+		else if (st.code == 'all_filtered') head.push(note(_('The filters left none of the servers - the previous servers are kept. Check the countries and words in the subscription\'s settings.'), 'warning'));
 		else if (st.ok === false) head.push(note(_('The last update failed - the previous servers are kept.'), 'warning'));
+		if (st.filtered > 0 && st.code != 'all_filtered') head.push(E('div', { 'class': 'detour-muted' }, _('Left out by the filters: %d').format(st.filtered)));
+		if (st.ua) head.push(E('div', { 'class': 'detour-muted' }, _('The provider gave the servers to «%s»').format(st.ua)));
 		if (x.via) head.push(E('div', {}, _('Connects to its servers through «%s».').format(x.via_label || x.via)));
 		const il = idleLine(x);
 		if (il) head.push(il);
@@ -562,8 +565,11 @@ return view.extend({
 			interval: E('select', { 'class': 'cbi-input-select' }, [ 6, 12, 24, 168 ].map(function(h) {
 				return E('option', { 'value': String(h), 'selected': (+(s && s.interval || 24) == h) ? '' : null }, this.intervalText(h));
 			}, this)),
-			ua: E('input', { 'class': 'cbi-input-text', 'value': (s && s.user_agent) || '', 'placeholder': 'v2rayNG/1.10.0' }),
-			hwid: E('input', { 'class': 'cbi-input-text', 'value': (s && s.hwid) || '' }),
+			ua: E('input', { 'class': 'cbi-input-text', 'value': (s && s.user_agent) || '', 'placeholder': _('automatically') }),
+			hwid: E('input', { 'class': 'cbi-input-text', 'value': (s && s.hwid) || '', 'placeholder': 'auto' }),
+			country: E('input', { 'class': 'cbi-input-text', 'value': L.toArray(s && s.country).join(', '), 'placeholder': 'DE, NL' }),
+			xcountry: E('input', { 'class': 'cbi-input-text', 'value': L.toArray(s && s.exclude_country).join(', '), 'placeholder': 'RU' }),
+			exclude: E('input', { 'class': 'cbi-input-text', 'value': L.toArray(s && s.exclude).join(', '), 'placeholder': _('e.g. Russia, test') }),
 			engine: E('select', { 'class': 'cbi-input-select' }, [ [ 'singbox', 'sing-box' ], [ 'xray', 'Xray' ] ].map(function(e) {
 				return E('option', { 'value': e[0], 'selected': (((s && s.engine) || 'singbox') == e[0]) ? '' : null }, e[1]);
 			}))
@@ -575,13 +581,18 @@ return view.extend({
 			row(_('Update every'), f.interval),
 			row(_('Connect to the servers'), f.via, _('Through another exit when the provider blocks these servers.')),
 			row(_('Engine'), f.engine, _('What runs the servers. sing-box by default; Xray also runs XHTTP and servers sing-box cannot connect to. Servers the engine cannot run are skipped.')),
-			row(_('Present as app (User-Agent)'), f.ua, _('Some providers give servers only to certain apps (Happ, v2rayNG…). Empty: v2rayNG.')),
-			row(_('Device id (x-hwid)'), f.hwid, _('Only if your provider counts devices.'))
+			row(_('Only these countries'), f.country, _('Two-letter codes, separated by commas. The country is taken from the flag in a server\'s name (or a code at its start); a server without one is left out. Empty: all.')),
+			row(_('Not these countries'), f.xcountry, _('Two-letter codes, separated by commas.')),
+			row(_('Not servers named with'), f.exclude, _('Words separated by commas; case does not matter. The fastest server is picked among those left.')),
+			row(_('Present as app (User-Agent)'), f.ua, _('Some providers give servers only to certain apps (Happ, v2rayNG…). Empty: v2rayNG, v2rayN, Happ, Hiddify, sing-box are tried in turn until one gets servers.')),
+			row(_('Device id (x-hwid)'), f.hwid, _('Only if your provider counts devices. «auto»: made from the router\'s address and model, the same every time; the router\'s model and OpenWrt version go along with it.'))
 		];
 		return f;
 	},
 
 	saveSubFields: function(name, f) {
+		const codes = /^\s*([A-Za-z]{2}\s*([,;]\s*|$))*$/;
+		if (!codes.test(f.country.value) || !codes.test(f.xcountry.value)) throw new Error(_('Countries: two-letter codes separated by commas, like DE, NL'));
 		const set = function(k, v) { if (v) uci.set('detour', name, k, v); else uci.unset('detour', name, k); };
 		set('label', f.label.value.trim());
 		set('url', f.url.value.trim());
@@ -589,6 +600,13 @@ return view.extend({
 		set('via', f.via.value);
 		set('user_agent', f.ua.value.trim());
 		set('hwid', f.hwid.value.trim());
+		const list = function(k, v, up) {
+			const l = v.split(/[,;]+/).map(function(x) { x = x.trim(); return up ? x.toUpperCase() : x; }).filter(function(x) { return x; });
+			if (l.length) uci.set('detour', name, k, l); else uci.unset('detour', name, k);
+		};
+		list('country', f.country.value, true);
+		list('exclude_country', f.xcountry.value, true);
+		list('exclude', f.exclude.value, false);
 		set('engine', f.engine.value == 'singbox' ? '' : f.engine.value);
 	},
 

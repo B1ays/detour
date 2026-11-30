@@ -13,9 +13,9 @@ b64() { ucode -e 'print(b64enc(ARGV[0]))' "$1"; }
 PW=$(cat /etc/enodia-lab/ss.pw)
 lab tests/lab/restart-sb.sh >/dev/null   # with DNS in the netns (urltest probes resolve names)
 cleanup() {
-	for s in prov prov_sub prov_sub_eng prov2 prov2_sub prov2_sub_eng ps; do uci -q delete detour.$s; done
-	uci -q delete network.prov_sub; uci -q delete network.prov2_sub; uci -q del_list firewall.vpn.network=prov_sub; uci -q del_list firewall.vpn.network=prov2_sub
-	uci commit; rm -f /etc/detour/engines/prov*.json; rm -rf /tmp/detour/subs
+	for s in prov prov_sub prov_sub_eng prov2 prov2_sub prov2_sub_eng ps pu pu_sub pu_sub_eng; do uci -q delete detour.$s; done
+	for n in prov_sub prov2_sub pu_sub; do uci -q delete network.$n; uci -q del_list firewall.vpn.network=$n; done
+	uci commit; rm -f /etc/detour/engines/prov*.json /etc/detour/engines/pu_sub*; rm -rf /tmp/detour/subs
 }
 cleanup
 DEAD="ss://$(b64 "2022-blake3-aes-128-gcm:$PW")@10.199.1.2:9999#dead"
@@ -94,6 +94,32 @@ detour sub-update prov >/dev/null
 reload_config
 waitfor wgx2 "jsonfilter -i /tmp/detour/engines/prov_sub_eng.json -e '@.outbounds[1].bind_interface' 2>/dev/null" 30
 [ "$(jsonfilter -i /tmp/detour/engines/prov_sub_eng.json -e '@.outbounds[1].bind_interface')" = wgx2 ] && ok "servers dialled through wgx2" || bad "bind_interface"
+
+echo "== the clients tried in turn until one gets servers; the one that did is asked first next time"
+uci set detour.pu=subscription; uci set detour.pu.url=$S/sub/T4/ua; uci set detour.pu.allow_private=1; uci set detour.pu.hwid=auto; uci commit detour
+nlog() { wget -qO- $S/log | jsonfilter -e "@[*].$1"; }
+N0=$(nlog path | wc -l)
+R=$(detour sub-update pu)
+echo "$R" | grep -q '"servers": 2' && ok "servers got (a web page to the others)" || bad "pu: $R"
+U=$(nlog ua | tail -n +$((N0 + 1)) | tr '\n' ' ')
+case "$U" in "v2rayNG/1.10.0 "*"Happ/2.6.0 ") ok "tried: $U" ;; *) bad "clients tried: $U" ;; esac
+[ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.ua)" = Happ/2.6.0 ] && ok "status: given to Happ" || bad "status ua: $(cat /tmp/detour/subs/pu.status)"
+H=$(nlog hwid | tail -n 1); M=$(nlog model | tail -n 1)
+echo "$H" | grep -qE '^[0-9a-f]{32}$' && [ -n "$M" ] && ok "hwid auto ($H) with the model ($M)" || bad "hwid '$H' model '$M'"
+N0=$(nlog path | wc -l); detour sub-update pu >/dev/null
+[ "$(nlog ua | tail -n +$((N0 + 1)) | head -n 1)" = Happ/2.6.0 ] && [ "$(nlog hwid | tail -n 1)" = "$H" ] && ok "next time: Happ first, the same hwid" || bad "second: $(nlog ua | tail -n +$((N0 + 1)) | tr '\n' ' ')"
+
+echo "== filters: countries (a flag or a code at the start of the name) and words"
+mk() { echo "ss://$(b64 "2022-blake3-aes-128-gcm:$PW")@10.199.1.2:8443#$1"; }
+{ mk "🇩🇪 DE-1"; mk "🇳🇱 Amsterdam"; mk "RU Moscow test"; mk "no country"; } > /tmp/l.txt; curl -s --data-binary @/tmp/l.txt $S/set/links >/dev/null
+names() { jsonfilter -i /etc/detour/engines/pu_sub.names.json -e '@[*]' 2>/dev/null | tr '\n' '|'; }
+uci add_list detour.pu.country=DE; uci add_list detour.pu.country=NL; uci commit detour; detour sub-update pu >/dev/null
+[ "$(names)" = "🇩🇪 DE-1|🇳🇱 Amsterdam|" ] && [ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.filtered)" = 2 ] && ok "only DE, NL: 2 left, 2 left out" || bad "countries: $(names) / $(cat /tmp/detour/subs/pu.status)"
+uci -q delete detour.pu.country; uci add_list detour.pu.exclude_country=RU; uci add_list detour.pu.exclude=AMSTERDAM; uci commit detour; detour sub-update pu >/dev/null
+[ "$(names)" = "🇩🇪 DE-1|no country|" ] && ok "not RU (a code at the start), not «amsterdam» (any case)" || bad "excluded: $(names)"
+uci -q delete detour.pu.exclude_country; uci -q delete detour.pu.exclude; uci add_list detour.pu.country=JP; uci commit detour
+R=$(detour sub-update pu)
+[ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.code)" = all_filtered ] && [ "$(names)" = "🇩🇪 DE-1|no country|" ] && ok "none left: refused, the previous servers kept" || bad "all filtered: $R / $(names)"
 
 cleanup; reload_config
 xclear; echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

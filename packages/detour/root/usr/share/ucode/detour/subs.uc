@@ -1,8 +1,13 @@
 // Subscriptions (stock: subs-lib.sh / subs-update.sh): a provider URL that returns the current server list.
 //   config subscription 'prov'
 //     option url 'https://…'          # a credential: never logged, passed to curl through a file
-//     option user_agent 'v2rayNG/1.10.0'   # many panels pick the format by the client
-//     option hwid '…'                  # optional x-hwid (panels that count devices)
+//     option user_agent 'v2rayNG/1.10.0'   # many panels pick the format by the client; none: the clients below are
+//                                      # tried in turn until one gets servers (the one that did is tried first next time)
+//     option hwid '…'                  # optional x-hwid (panels that count devices); 'auto': made from the router's MAC
+//                                      # and model, the same every time. With it the device headers go along too
+//     list country 'DE'                # only servers of these countries (a flag in the name, or a code at its start)
+//     list exclude_country 'RU'        # not these
+//     list exclude 'Russia'            # not servers whose name has one of these words (case does not matter)
 //     option via 'warp1'               # optional: the servers are reached through another exit
 //     option max '30'
 //     option engine 'xray'             # singbox (default) | xray: what runs the servers
@@ -23,12 +28,63 @@ const PROXY_TYPES = [ 'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'h
 // code: a stable key LuCI translates (the message stays English for the CLI and the log)
 // what the provider said about the subscription itself (headers subscription-userinfo, profile-update-interval)
 // survives a failed update: it is carried over from the previous status
-function status(name, ok, count, msg, code, skipped, info) {
+// ua: the client that got the servers (kept too: it is tried first next time); filtered: servers the filters left out
+function status(name, ok, count, msg, code, skipped, info, extra) {
 	fs.mkdir(RUN); fs.mkdir(SDIR);
 	const f = sprintf('%s/%s.status', SDIR, name);
-	if (info == null) try { info = json(fs.readfile(f) ?? 'null')?.info; } catch (e) { }
-	fs.writefile(f, sprintf('%J\n', { name, ok, count, skipped: skipped ?? 0, code, ts: time(), message: msg, info }));
+	let prev = null;
+	try { prev = json(fs.readfile(f) ?? 'null'); } catch (e) { }
+	if (info == null) info = prev?.info;
+	fs.writefile(f, sprintf('%J\n', { name, ok, count, skipped: skipped ?? 0, code, ts: time(), message: msg, info,
+		ua: extra?.ua ?? prev?.ua, filtered: extra?.filtered ?? 0 }));
 }
+
+// Clients the panels know (Remnawave, Marzban, 3x-ui and others choose the format, and sometimes whether to answer at
+// all, by the User-Agent). sing-box gets a JSON config, the others share links - both are read.
+const UAS = [ 'v2rayNG/1.10.0', 'v2rayN/7.13.8', 'Happ/2.6.0', 'Hiddify/2.5.7', 'sing-box/1.12.0', 'Streisand/2.0' ];
+
+// what the router says about itself with a device id (Remnawave's HWID headers)
+function device() {
+	const model = trim(fs.readfile('/tmp/sysinfo/model') ?? '') || 'OpenWrt';
+	const rel = match(fs.readfile('/etc/openwrt_release') ?? '', /DISTRIB_RELEASE='([^']*)'/)?.[1] ?? '';
+	let mac = '';
+	for (let d in [ 'br-lan', 'eth0', 'lan' ]) { mac = trim(fs.readfile('/sys/class/net/' + d + '/address') ?? ''); if (length(mac)) break; }
+	return { model, rel, mac };
+}
+function hwid_of(s, dev) {
+	if (s.hwid != 'auto') return s.hwid;
+	const h = trim(run(sprintf('printf %%s %s | md5sum', shq(dev.mac + '-' + dev.model))).out ?? '');
+	return substr(h, 0, 32);
+}
+
+// the country of a server from its name: a flag (two regional indicator letters, 4 bytes each in UTF-8) or a
+// two-letter code at its start ("DE-1", "[NL] Amsterdam")
+export function country_of(name) {
+	const n = '' + (name ?? '');
+	for (let i = 0; i + 7 < length(n); i++) {
+		if (ord(n, i) != 0xF0 || ord(n, i + 1) != 0x9F || ord(n, i + 2) != 0x87) continue;
+		if (ord(n, i + 4) != 0xF0 || ord(n, i + 5) != 0x9F || ord(n, i + 6) != 0x87) continue;
+		const a = ord(n, i + 3), b = ord(n, i + 7);
+		if (a >= 0xA6 && a <= 0xBF && b >= 0xA6 && b <= 0xBF) return chr(65 + a - 0xA6, 65 + b - 0xA6);
+	}
+	const m = match(n, /^[ \t]*\[?([A-Z]{2})([^A-Za-z]|$)/);
+	return m ? m[1] : null;
+};
+
+// the subscription's filters: { country: [..], exclude_country: [..], exclude: [..] } (codes upper case, words lower)
+function filters_of(s) {
+	const l = (v) => filter(map((type(v) == 'array') ? v : (v ? split(v, /[ ,]+/) : []), (x) => trim(x)), length);
+	return { country: map(l(s.country), uc), exclude_country: map(l(s.exclude_country), uc), exclude: map(l(s.exclude), lc) };
+}
+// a server passes: its country (when only some are wanted, one that has none does not pass) and the words
+export function passes(f, name) {
+	const c = country_of(name);
+	if (length(f.country) && index(f.country, c) < 0) return false;
+	if (c && index(f.exclude_country, c) >= 0) return false;
+	const n = lc(name ?? '');
+	for (let w in f.exclude) if (index(n, w) >= 0) return false;
+	return true;
+};
 
 // subscription-userinfo: upload=1; download=2; total=3; expire=1700000000 (bytes, unix time; 0 or absent = none)
 export function parse_headers(text) {
@@ -132,6 +188,47 @@ function lock(name) {
 	return null;
 }
 
+// One request of the subscription as a client (ua). Redirects are followed here, not by curl: every hop is checked (a
+// public URL must not redirect into the router's networks) and pinned to the address that was checked.
+// -> { code, body, info } | { error } (a private address) | { unreachable: true } (no connection at all)
+function download(name, s, url, ua, hwid, dev) {
+	fs.mkdir(RUN); fs.mkdir(SDIR);
+	const k = sprintf('%s/%s.curl', SDIR, name);
+	const body_f = sprintf('%s/%s.body', SDIR, name);
+	const head_f = sprintf('%s/%s.head', SDIR, name);
+	const q = (v) => replace('' + v, /["\\\r\n]/g, '');
+	let cur = url, r = null;
+	for (let hop = 0; ; hop++) {
+		const t = url_target(cur);
+		if (s.allow_private != '1' && t.private) return { error: 'the URL points into a private network' };
+		fs.writefile(k, ''); fs.chmod(k, 0600);
+		let cfg = sprintf('url = "%s"\nuser-agent = "%s"\n', replace(cur, '"', '%22'), q(ua));
+		if (hwid) {
+			cfg += sprintf('header = "x-hwid: %s"\n', q(hwid));
+			cfg += sprintf('header = "x-device-os: OpenWrt"\nheader = "x-ver-os: %s"\nheader = "x-device-model: %s"\n', q(dev.rel), q(dev.model));
+		}
+		if (t.addr) cfg += sprintf('resolve = "%s:%d:%s"\n', t.host, t.port, t.addr);
+		fs.writefile(k, cfg);
+		r = run(sprintf("curl -fsS --compressed --connect-timeout 15 -m 40 -K %s -D %s -o %s -w '%%{http_code} %%{redirect_url}'", k, head_f, body_f));
+		fs.unlink(k);
+		const w = match(trim(r.out ?? ''), /^([0-9]{3}) ?(.*)$/);
+		if (r.code == 0 && w && match(w[1], /^30[12378]$/) && match(w[2], /^https?:\/\/\S+$/)) {
+			if (hop >= 5) { r = { code: 1 }; break; }
+			cur = w[2];
+			continue;
+		}
+		break;
+	}
+	const body = fs.readfile(body_f);
+	const heads = split(fs.readfile(head_f) ?? '', /\r?\n\r?\n/);
+	let info = null;
+	for (let h in heads) if (length(trim(h))) info = parse_headers(h);
+	fs.unlink(body_f); fs.unlink(head_f);
+	// curl: 6 no name, 7 no connection, 28 timeout, 35 TLS cut
+	if (index([ 6, 7, 28, 35 ], r.code) >= 0) return { unreachable: true, code: r.code };
+	return { code: r.code, body, info };
+}
+
 function update_locked(name) {
 	const c = cursor();
 	const s = c.get_all('detour', name);
@@ -150,49 +247,47 @@ function update_locked(name) {
 		return { error: msg };
 	}
 
-	fs.mkdir(RUN); fs.mkdir(SDIR);
-	const k = sprintf('%s/%s.curl', SDIR, name);
-	const body_f = sprintf('%s/%s.body', SDIR, name);
-	const head_f = sprintf('%s/%s.head', SDIR, name);
-	// redirects are followed here, not by curl: every hop is checked (a public URL must not redirect into the
-	// router's networks) and pinned to the address that was checked
-	let cur = url, r = null;
-	for (let hop = 0; ; hop++) {
-		const t = url_target(cur);
-		if (s.allow_private != '1' && t.private) {
-			status(name, false, 0, 'the URL points into a private network', 'private');
-			return { error: 'the URL points into a private network' };
-		}
-		fs.writefile(k, ''); fs.chmod(k, 0600);
-		let cfg = sprintf('url = "%s"\nuser-agent = "%s"\n', replace(cur, '"', '%22'), replace(s.user_agent ?? 'v2rayNG/1.10.0', '"', ''));
-		if (s.hwid) cfg += sprintf('header = "x-hwid: %s"\n', replace(s.hwid, '"', ''));
-		if (t.addr) cfg += sprintf('resolve = "%s:%d:%s"\n', t.host, t.port, t.addr);
-		fs.writefile(k, cfg);
-		r = run(sprintf("curl -fsS --compressed -m 40 -K %s -D %s -o %s -w '%%{http_code} %%{redirect_url}'", k, head_f, body_f));
-		fs.unlink(k);
-		const w = match(trim(r.out ?? ''), /^([0-9]{3}) ?(.*)$/);
-		if (r.code == 0 && w && match(w[1], /^30[12378]$/) && match(w[2], /^https?:\/\/\S+$/)) {
-			if (hop >= 5) { r = { code: 1 }; break; }
-			cur = w[2];
-			continue;
-		}
-		break;
+	// the clients to present as: the one chosen, else the one that worked last time first, then the others
+	let prev = null;
+	try { prev = json(fs.readfile(sprintf('%s/%s.status', SDIR, name)) ?? 'null'); } catch (e) { }
+	const uas = s.user_agent ? [ s.user_agent ] : uniq([ ...(prev?.ua && index(UAS, prev.ua) >= 0 ? [ prev.ua ] : []), ...UAS ]);
+	const dev = device();
+	const hwid = s.hwid ? hwid_of(s, dev) : null;
+	let got = null, d = null;
+	for (let ua in uas) {
+		d = download(name, s, url, ua, hwid, dev);
+		if (d.error) { status(name, false, 0, d.error, 'private'); return { error: d.error }; }
+		// not reached at all: another client would not reach it either
+		if (d.unreachable) break;
+		if (d.code != 0 || !d.body) continue;
+		const p = parse_body(d.body, etype);
+		if (length(p.outbounds)) { got = { p, ua, info: d.info }; break; }
+		got ??= { p, ua: null, info: d.info, empty: true };
 	}
-	const body = fs.readfile(body_f);
-	// the headers of the last hop (redirects are followed above, one request each)
-	const heads = split(fs.readfile(head_f) ?? '', /\r?\n\r?\n/);
-	let info = null;
-	for (let h in heads) if (length(trim(h))) info = parse_headers(h);
-	fs.unlink(body_f); fs.unlink(head_f);
-	if (r.code != 0 || !body) {
+	if (!got) {
 		status(name, false, 0, 'download failed, previous servers kept', 'download_failed');
 		log(sprintf('subscription %s: download failed, previous servers kept', name));
 		return { error: 'download failed' };
 	}
-	const p = parse_body(body, etype);
+	if (got.empty) { status(name, false, 0, 'no usable servers in the answer, previous servers kept', 'no_servers'); return { error: 'no usable servers' }; }
+	const p = got.p, info = got.info;
+	// the filters (countries, words): the servers left out are not written at all - the fastest is picked among the rest
+	const fl = filters_of(s);
+	let filtered = 0;
+	if (length(fl.country) || length(fl.exclude_country) || length(fl.exclude)) {
+		const o2 = [], n2 = [];
+		for (let i = 0; i < length(p.outbounds); i++) {
+			if (passes(fl, p.names[i])) { push(o2, p.outbounds[i]); push(n2, p.names[i]); }
+			else filtered++;
+		}
+		if (!length(o2)) {
+			status(name, false, 0, sprintf('the filters left none of %d servers, previous servers kept', length(p.outbounds)), 'all_filtered', 0, null, { ua: got.ua, filtered });
+			return { error: 'the filters left no server' };
+		}
+		p.outbounds = o2; p.names = n2;
+	}
 	const max = int(s.max ?? 30) || 30;
 	const outs = slice(p.outbounds, 0, max);
-	if (!length(outs)) { status(name, false, 0, 'no usable servers in the answer, previous servers kept', 'no_servers'); return { error: 'no usable servers' }; }
 	// the exit is "<name>_sub" (exits and subscriptions share the UCI namespace), its tun "<name>tun"
 	const xn = name + '_sub';
 	// the file and the engine type change together: the file is in the engine's own form
@@ -219,7 +314,8 @@ function update_locked(name) {
 		}
 		if (changed) c.commit('detour');
 	}
-	status(name, true, length(outs), sprintf('%d servers%s', length(outs), length(p.skipped) ? sprintf(', %d skipped', length(p.skipped)) : ''), 'updated', length(p.skipped), info ?? {});
+	status(name, true, length(outs), sprintf('%d servers%s%s', length(outs), length(p.skipped) ? sprintf(', %d skipped', length(p.skipped)) : '',
+		filtered ? sprintf(', %d left out by the filters', filtered) : ''), 'updated', length(p.skipped), info ?? {}, { ua: s.user_agent ? null : got.ua, filtered });
 	log(sprintf('subscription %s: %d servers', name, length(outs)));
 	// procd restarts the engine when its generated config changed (procd "file" param)
 	run('/etc/init.d/detour reload');
