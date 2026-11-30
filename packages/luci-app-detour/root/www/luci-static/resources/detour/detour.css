@@ -314,6 +314,7 @@ textarea.detour-code {
 .detour-chart-svg { display: block; width: 100%; overflow: visible; }
 .detour-chart-grid { stroke: currentColor; stroke-opacity: .14; stroke-dasharray: 3 4; }
 .detour-chart-base { stroke: currentColor; stroke-opacity: .3; stroke-dasharray: 1 3; }
+.detour-chart-fail { fill: var(--error-color-high, #c62828); fill-opacity: .2; }
 .detour-chart-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .detour-chart-line.detour-c-mute { stroke-opacity: .75; stroke-width: 1.75; }
 .detour-chart-cursor { stroke: currentColor; stroke-opacity: .35; }

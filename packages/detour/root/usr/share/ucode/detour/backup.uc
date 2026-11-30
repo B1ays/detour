@@ -262,11 +262,12 @@ function migrate(c) {
 	// what post-upgrade does for an older config
 	if (int(c.get('detour', 'main', 'schema') ?? 0) < SCHEMA) c.set('detour', 'main', 'schema', '' + SCHEMA);
 	const ev = c.get('detour', 'notify', 'event');
-	if (ev && c.get('detour', 'notify', 'ev_rev') != '2') {
+	const rev = int(c.get('detour', 'notify', 'ev_rev') ?? 1);
+	if (ev && rev < 3) {
 		const l = (type(ev) == 'array') ? ev : [ ev ];
-		for (let e in [ 'boot', 'wan', 'list_fail', 'sub_fail', 'sub_expire' ]) if (index(l, e) < 0) push(l, e);
+		for (let e in [ ...(rev < 2 ? [ 'boot', 'wan', 'list_fail', 'sub_fail', 'sub_expire' ] : []), 'update' ]) if (index(l, e) < 0) push(l, e);
 		c.set('detour', 'notify', 'event', l);
-		c.set('detour', 'notify', 'ev_rev', '2');
+		c.set('detour', 'notify', 'ev_rev', '3');
 	}
 	// the panel tunnel through a VPS left for owrt-extras (post-upgrade removes it): an older backup brings none back
 	if (c.get('detour', 'sshtun')) c.delete('detour', 'sshtun');

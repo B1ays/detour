@@ -149,7 +149,8 @@ table inet t25 {
 }
 N
 R=$(ubus -t 30 call detour exit_diag '{"name":"tblk"}'); [ "$(echo "$R" | jsonfilter -e '@.verdict')" = blocked ] && ok "silent directly, answers through $(echo "$R" | jsonfilter -e '@.other'): 'blocked'" || bad "tblk: $R"
-[ "$(v warp)" = udp ] && ok "WireGuard: 'udp' (cannot tell)" || bad "warp: $(v warp)"
+# a kernel tunnel tells by its handshake: warp works, so it is fresh
+[ "$(v warp)" = hs_fresh ] && ok "WireGuard: 'hs_fresh' (by the handshake)" || bad "warp: $(v warp)"
 nft delete table inet t25
 
 echo "== connect through another exit, no circles"

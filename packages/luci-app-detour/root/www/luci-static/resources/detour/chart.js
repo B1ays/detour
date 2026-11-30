@@ -72,7 +72,9 @@ return baseclass.extend({
 	//   series   [ { cls: 'acc'|'mute', vals: [ number|null ] } ] - drawn in this order; null = a gap
 	//   fmt      a value for the scale,  minTop the lowest top of the scale,  binary: values are bytes
 	//   labels   [ text ] under the points (optional),  tip(i) -> [ nodes ] for the tooltip
+	//   sparse   the labels are already thinned out ('' = none at that point): all the others are shown
 	//   empty    text when there is nothing to draw
+	//   marks    [ index ] of points where something failed: a red band over the whole height (optional)
 	// }
 	draw: function(c, o) {
 		const n = o.n, slots = Math.max(o.slots || n, 2);
@@ -98,6 +100,10 @@ return baseclass.extend({
 			}).join('') + '</defs>';
 		[ 0, 0.25, 0.5, 0.75 ].forEach(function(f) { const y = (T + ph * f).toFixed(1); s += '<line class="detour-chart-grid" x1="0" x2="' + W + '" y1="' + y + '" y2="' + y + '"/>'; });
 		s += '<line class="detour-chart-base" x1="0" x2="' + W + '" y1="' + base + '" y2="' + base + '"/>';
+		(o.marks || []).forEach(function(i) {
+			const w = Math.max(2, step * 0.8);
+			s += '<rect class="detour-chart-fail" x="' + (X(i) - w / 2).toFixed(1) + '" y="' + T + '" width="' + w.toFixed(1) + '" height="' + ph.toFixed(1) + '"/>';
+		});
 		o.series.forEach(function(sr) {
 			const runs = []; let cur = null;
 			sr.vals.forEach(function(v, i) { if (v == null) { cur = null; return; } if (!cur) runs.push(cur = []); cur.push([ X(i), Y(v) ]); });
@@ -121,9 +127,9 @@ return baseclass.extend({
 		}));
 		c.graph.appendChild(scale);
 		if (o.labels) {
-			const every = Math.max(1, Math.ceil(n * 44 / W));
+			const every = o.sparse ? 1 : Math.max(1, Math.ceil(n * 44 / W));
 			c.graph.appendChild(E('div', { 'class': 'detour-chart-xlabels' }, o.labels.map(function(t, i) {
-				if ((n - 1 - i) % every) return '';
+				if (!t || (n - 1 - i) % every) return '';
 				return E('span', { 'style': 'left:' + (X(i) / W * 100).toFixed(2) + '%' }, t);
 			}).filter(function(x) { return x; })));
 		}

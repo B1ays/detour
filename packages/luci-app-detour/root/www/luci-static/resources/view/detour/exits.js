@@ -234,7 +234,10 @@ return view.extend({
 			dns: _('The server\'s name is not found in DNS.'),
 			nodev: _('The engine did not start: its tunnel device is missing. See the router\'s log.'),
 			notun: _('The engine cannot make its tunnel: the kernel module kmod-tun is missing (apk add kmod-tun).'),
-			udp: _('The server works over UDP: the router cannot tell from here whether the provider blocks it.')
+			udp: _('The server works over UDP: the router cannot tell from here whether the provider blocks it.'),
+			hs_stale: d.handshake != null ? _('The server has not answered the handshake for %d min: it is unreachable (down, or blocked by the provider), or the keys are wrong.').format(Math.max(1, Math.round(d.handshake / 60)))
+				: _('The server has never answered the handshake: it is unreachable (down, or blocked by the provider), or the keys are wrong.'),
+			hs_fresh: _('The tunnel is up (the handshake is fresh), but nothing gets through it: the server does not let the traffic out to the internet, or what goes through the tunnel is filtered.')
 		};
 		const items = [ E('div', {}, V[d.verdict] || '') ];
 		if (d.verdict == 'blocked' && x.engine && d.other && !x.via)

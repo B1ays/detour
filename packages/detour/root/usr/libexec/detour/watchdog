@@ -9,6 +9,15 @@ now=$(date +%s)
 # give a fresh start a chance
 up=$(cut -d. -f1 /proc/uptime)
 [ "$up" -lt 180 ] && exit 0
+# at most 3 restarts an hour: a daemon that hangs again right after each start is not helped by more of them
+# (each one rebuilds the rules and resets the connections) - the log says so, a human has to look
+f=/tmp/detour/watchdog.restarts
+recent=$(awk -v n="$now" 'n - $1 < 3600' "$f" 2>/dev/null | wc -l)
+if [ "$recent" -ge 3 ]; then
+	logger -t detour "watchdog: heartbeat is $((now - hb)) s old, but the daemon was restarted $recent times this hour - not again"
+	exit 0
+fi
+{ awk -v n="$now" 'n - $1 < 3600' "$f" 2>/dev/null; echo "$now"; } > "$f.new" && mv "$f.new" "$f"
 logger -t detour "watchdog: heartbeat is $((now - hb)) s old, restarting the daemon"
 . /usr/share/detour/log.sh
 vlog watchdog "heartbeat $((now - hb)) s old, daemon restarted; uptime ${up} s, load $(cut -d" " -f1-3 /proc/loadavg)"

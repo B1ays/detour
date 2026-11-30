@@ -1,6 +1,10 @@
 # Shared helpers of the lab tests: fetched to /tmp/lab-lib.sh by /usr/bin/lab (run.sh) before every test.
 #   . /tmp/lab-lib.sh
 
+# --- the lab tests expect a policy back on its first exit as soon as it works: no wait before going back (main.rise,
+# 60 s by default) unless a test sets one itself (t44)
+if [ -z "$(uci -q get detour.main.rise)" ]; then uci set detour.main.rise=0; uci commit detour; ubus call detour reload >/dev/null 2>&1; fi
+
 # --- the system log after a point: a marker line, not counts or the whole ring (logread drops old lines, and a
 # fixed text from an earlier run would match again)
 LM_N=0

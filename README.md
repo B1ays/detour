@@ -85,7 +85,7 @@ flowchart LR
 4. **Domains.** dnsmasq puts the answers for a policy's domains into nft sets (`nftset`). Devices' DNS queries are redirected to the router, and DoT/DoQ to other servers is blocked.
 5. **IPv6.** Only IPv4 goes through tunnels. For VPN policy domains the router returns no IPv6 addresses, and IPv6 to a policy's addresses and devices is rejected, so traffic cannot leak directly over IPv6.
 
-**Exit failover.** The `detourd` daemon checks exits with a real request (`https://1.1.1.1/cdn-cgi/trace`). An exit that is down, has just started, or sends without getting answers is checked every `probe_period` seconds (2 by default). A working idle exit is checked every `probe_idle` seconds (30 by default), and one carrying traffic and getting answers once a minute. After `fails` consecutive failures (2 by default) the exit is considered down, policies move to the next exit, and connections through the old exit are reset.
+**Exit failover.** The `detourd` daemon checks exits with a real request (`https://1.1.1.1/cdn-cgi/trace`). An exit that is down, has just started, or sends without getting answers is checked every `probe_period` seconds (2 by default). A working idle exit is checked every `probe_idle` seconds (30 by default), and one carrying traffic and getting answers once a minute. After `fails` consecutive failures (2 by default) the exit is considered down, policies move to the next exit, and connections through the old exit are reset. An exit higher in the list that works again gets the traffic back only after it has answered every check for `rise` seconds (60 by default; one failure meanwhile starts the wait anew), so an exit that keeps failing and coming back does not drag the traffic and reset the connections each time. With every exit down, the first one that works is taken at once. A policy with `failback 'stay'` stays on the exit in use while it works. The policy page charts each exit's checks over the last 10 minutes and the last day (delay, failures), and for a WireGuard or AmneziaWG exit shows its last handshake; the "exit down" message says whether the server answers the handshake.
 
 **Changes reach open connections.** A connection keeps the way it got when it opened, so when the rules change, the connections they concern are reset and reconnect by the new rules within seconds — no reboot is needed. This happens to direct connections to addresses, devices, sources, networks and ports that come under a policy, and to a policy's connections when something leaves it or the policy is removed or switched off. A site added to a policy is looked up at once, so its addresses are in the policy before the devices ask again, and its direct connections are reset. When a list update brings in other addresses (a new list, the nightly download), the direct connections of the home networks are reset. A device that keeps an address in its own DNS cache, or a browser with secure DNS (DoH), only reaches the policy for a site once it asks the router again.
 
@@ -93,7 +93,7 @@ flowchart LR
 - Routing rules come up early at boot (the `detour-fw` service, before dnsmasq), without the daemon.
 - Rules are reloaded in place, without deleting the table: there is no window for a leak.
 - Domain and list sets are saved and restored across reboots.
-- procd restarts a crashed daemon; a cron watchdog restarts a hung one.
+- procd restarts a crashed daemon; a cron watchdog restarts a hung one, at most 3 times an hour (a daemon that hangs again after each start needs a look, not more restarts; the system log says so).
 - An invalid configuration item is dropped and shown in LuCI while the rest keeps working. If the ruleset fails to load as a whole, the last working one stays.
 
 ## Requirements
@@ -182,6 +182,7 @@ config main 'main'
 	option probe_period '2'       # check of an exit that is down, seconds
 	option probe_idle '30'        # check of a working idle exit, seconds
 	option fails '2'              # this many failures in a row = exit down
+	option rise '60'              # back to an exit higher in the list after this many seconds of good checks (0 = at once)
 	option probe_timeout '8'      # wait for a check's answer, seconds (2..30)
 	option alert_hold '10'        # "exit not responding" is sent if it lasts this long, seconds
 	option lists_mem_max '300'    # memory cap for all lists, MB (default half of what the reserve leaves)
@@ -231,6 +232,7 @@ config policy 'vpn'
 	list network 'guest'          # all devices of a network of the router
 	list port 'udp/443'           # 443 = TCP and UDP; tcp/6000-6100 = a range
 	option on_down 'direct'       # when every exit is down: directly (default: block)
+	option failback 'stay'        # an exit above works again: stay on the current one (default: go back, see rise)
 	option ipv6_block '1'         # refuse all IPv6 of the network from this policy on (IPv6 is not tunnelled)
 
 config policy 'block'             # "Block"
@@ -266,7 +268,7 @@ config notify 'notify'
 	option tg_chat '123456'
 	# ntfy: option ntfy_topic 'detour-…' (a secret: anyone who knows it reads it on ntfy.sh);
 	#       option ntfy_url 'https://ntfy.example.org' (default https://ntfy.sh); option ntfy_token 'tk_…'
-	list event 'exit_down'        # exit_down exit_up switch all_down boot wan list_fail sub_fail sub_expire
+	list event 'exit_down'        # exit_down exit_up switch all_down boot wan list_fail sub_fail sub_expire update
 ```
 
 A direct policy placed first works as "always direct"; placed below a VPN policy it is only an exception for what that policy did not take. A policy left without a single valid exit stays in force and blocks its traffic.

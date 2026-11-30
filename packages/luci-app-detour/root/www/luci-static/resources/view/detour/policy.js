@@ -7,6 +7,7 @@
 'require detour.msg as msg';
 'require detour.policyutil as pu';
 'require detour.listsui as lists';
+'require detour.probeui as probeui';
 
 // One policy on its own page (admin/services/detour/policies/<name>, the menu's "policies/*" node - it stands
 // before "policies" in the menu JSON: the dispatcher copies a node's action from every entry of the same path,
@@ -218,6 +219,8 @@ return view.extend({
 				// its state now: unknown until applied; an exit of a policy that is off is not started (idle)
 				const health = !s ? { t: _('not applied yet'), c: '' }
 					: s.idle ? { t: _('not started'), c: '' }
+					// a countdown only where the policy will really go back: above the exit in use, not with "stay"
+					: (s.healthy && s.trust_left > 0 && lv && lv.active && i < cur.indexOf(lv.active) && lv.failback != 'stay') ? { t: _('works again · trusted in %d s').format(s.trust_left), c: 'ok' }
 					: s.healthy ? { t: s.ms ? _('works · %d ms').format(s.ms) : _('works'), c: 'ok' }
 					: { t: s.last_ok ? _('not answering since %s').format(new Date(s.last_ok * 1000).toLocaleTimeString()) : _('not answering'), c: 'bad' };
 				return E('div', { 'class': 'detour-exit-row' + (pinned ? ' pinned' : '') }, [
@@ -260,10 +263,17 @@ return view.extend({
 				self.changed();
 			} }, [ E('option', { 'value': 'block', 'selected': p.on_down != 'direct' ? '' : null }, _('block it (nothing leaks)')),
 				E('option', { 'value': 'direct', 'selected': p.on_down == 'direct' ? '' : null }, _('let it go directly through the provider')) ]);
+			const back = E('select', { 'class': 'cbi-input-select', 'id': 'pol-back', 'change': function() {
+				if (back.value == 'stay') uci.set('detour', name, 'failback', 'stay'); else uci.unset('detour', name, 'failback');
+				self.changed();
+			} }, [ E('option', { 'value': 'first', 'selected': p.failback != 'stay' ? '' : null }, _('go back to it')),
+				E('option', { 'value': 'stay', 'selected': p.failback == 'stay' ? '' : null }, _('stay on the current one')) ]);
 			const v6 = E('input', { 'type': 'checkbox', 'id': 'pol-v6', 'checked': p.ipv6_block == '1' ? '' : null, 'change': function() {
 				if (v6.checked) uci.set('detour', name, 'ipv6_block', '1'); else uci.unset('detour', name, 'ipv6_block'); self.changed(); } });
 			body.push(
 				field(_('Exits'), this.exitRows(), _('In order: the traffic goes through the first working exit; when it fails, through the next one, and back when it works again. A pinned exit is used while it works; when it fails, the others take over in this order.')),
+				field(_('When an exit above works again'), back, _('Go back: once it has answered every check for the time set in Settings (1 minute by default), so an exit that keeps failing and coming back does not drag the traffic back and forth. Going back resets the connections through the current exit. Stay: the policy moves only when the current exit fails or another one is pinned.'), 'pol-back'),
+				field(_('Checks of the exits'), probeui.render(pu.arr(this.opt('exit'))), _('The delay of the checks that got through; red: checks that failed.')),
 				field(_('If no exit works'), onDown, _('Blocked is safer: nothing goes past the tunnel. Directly keeps things working without the VPN, but the provider sees this traffic.'), 'pol-down'),
 				field(_('IPv6'), E('label', {}, [ v6, ' ', _('refuse all IPv6 of the network') ]),
 					_('IPv6 does not go through the tunnel. Sites of the policy lose their IPv6 addresses anyway; addresses and lists do not know the IPv6 addresses of a service, so a device could reach it directly over IPv6. With this on, devices use IPv4 for everything (the policies below this one too).')));

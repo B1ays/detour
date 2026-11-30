@@ -32,7 +32,7 @@ import { _ } from 'detour.i18n';
 
 const t0 = time();
 let cfg, active, pins;
-let health = {};          // exit name -> { ok, fails, seen, last_ok, down_at, told }
+let health = {};          // exit name -> { ok, fails, seen, last_ok, down_at, told, good_since, failed }
 let probing = {};         // exit name -> a probe is running (they never overlap)
 let dns_mode = null;      // 'tunnel' | 'fallback'
 let events = [];
@@ -117,11 +117,34 @@ function healthy(e) {
 	return h != null && h.ok && h.fails < cfg.main.fails;
 }
 
+// trusted: it has answered every check for main.rise seconds since its last failure (one that never failed since
+// the start is trusted at once). Only the way back up the list waits for it: healthy() is "works now".
+function trust_left(e) {
+	if (!e.probe || cfg.main.rise <= 0) return 0;
+	const h = health[e.name];
+	if (h?.good_since == null) return cfg.main.rise;
+	return max(0, cfg.main.rise - (time() - h.good_since));
+}
+function trusted(e) { return trust_left(e) == 0; }
+
 function choose(p) {
 	const pinned = pins[p.name];
+	// a pin is the owner's choice: taken at once
 	if (pinned && index(p.exits, pinned) >= 0 && healthy(cfg.by_name[pinned])) return cfg.by_name[pinned].id;
-	for (let n in p.exits) if (healthy(cfg.by_name[n])) return cfg.by_name[n].id;
-	return null;   // nothing alive: keep the current exit (its table is unreachable -> fail-closed)
+	const cid = active['' + p.id], cur = cid ? core.exit_by_id(cfg, cid) : null;
+	const cur_ok = cur && !opened[p.name] && index(p.exits, cur.name) >= 0 && healthy(cur);
+	if (cur_ok && p.failback == 'stay') return cur.id;
+	// in order: the current exit stays until one above it is trusted; with the current one down, the first trusted
+	// one, else the first that works at all (better than nothing)
+	let first = null;
+	for (let n in p.exits) {
+		const e = cfg.by_name[n];
+		if (!healthy(e)) continue;
+		if (cur_ok && e.name == cur.name) return e.id;
+		if (trusted(e)) return e.id;
+		first ??= e;
+	}
+	return first?.id;   // null: nothing alive: keep the current exit (its table is unreachable -> fail-closed)
 }
 
 function ready() {
@@ -198,6 +221,31 @@ function evaluate() {
 	update_dns();
 }
 
+// ---- what the checks of each exit found over time (LuCI: the chart on the policy page): the last 10 minutes as
+// they came (time, ms or -1 = failed), and a day by minutes (time, sum of ms of the good ones, good, failed).
+// Parallel arrays of numbers: no object per sample. In memory only: gone with a restart.
+let hist = {};
+const HRAW = 600, HMIN = 1440;
+function hist_add(name, ms) {
+	const now = time(), h = (hist[name] ??= { t: [], ms: [], mt: [], msum: [], mok: [], mbad: [] });
+	push(h.t, now); push(h.ms, ms);
+	while (length(h.t) && (now - h.t[0] > HRAW || length(h.t) > 400)) { shift(h.t); shift(h.ms); }
+	const m = now - now % 60, i = length(h.mt) - 1;
+	if (i < 0 || h.mt[i] != m) { push(h.mt, m); push(h.msum, 0); push(h.mok, 0); push(h.mbad, 0); }
+	const j = length(h.mt) - 1;
+	if (ms >= 0) { h.msum[j] += ms; h.mok[j]++; } else h.mbad[j]++;
+	while (length(h.mt) > HMIN) { shift(h.mt); shift(h.msum); shift(h.mok); shift(h.mbad); }
+}
+function exit_history(name) {
+	const h = hist[name];
+	if (!h) return { name, now: time(), raw: [], minutes: [] };
+	const raw = [], minutes = [];
+	for (let i = 0; i < length(h.t); i++) push(raw, [ h.t[i], h.ms[i] ]);
+	for (let i = 0; i < length(h.mt); i++)
+		push(minutes, [ h.mt[i], h.mok[i] ? int(h.msum[i] / h.mok[i] + 0.5) : null, h.mok[i], h.mbad[i] ]);
+	return { name, now: time(), rise: cfg.main.rise, raw, minutes };
+}
+
 // what a probe found (or a check from LuCI that got through: the exit works, it is not left "not responding" until
 // the next probe)
 function probe_result(e, good, ms) {
@@ -205,8 +253,13 @@ function probe_result(e, good, ms) {
 	const was = h.ok && h.fails < cfg.main.fails;
 	h.seen = true;
 	// the time a good probe took: LuCI shows it beside the exit (the policy page)
-	if (good) { h.ok = true; h.fails = 0; h.last_ok = time(); h.ms = ms; }
-	else { h.fails++; if (h.fails >= cfg.main.fails) h.ok = false; }
+	if (good) {
+		h.ok = true; h.fails = 0; h.last_ok = time(); h.ms = ms;
+		// answering since: 0 = never failed (trusted at once, see trusted())
+		h.good_since ??= h.failed ? time() : 0;
+	}
+	else { h.fails++; h.failed = true; h.good_since = null; if (h.fails >= cfg.main.fails) h.ok = false; }
+	hist_add(e.name, good ? ms : -1);
 	const now = h.ok && h.fails < cfg.main.fails;
 	if (was != now) {
 		ev(sprintf('exit %s %s', e.name, now ? 'up' : 'down'));
@@ -306,6 +359,7 @@ function load_all(reason) {
 	}
 	// what is known about exits that are gone must not pass to new ones
 	for (let n in keys(health)) if (!cfg.by_name[n]) delete health[n];
+	for (let n in keys(hist)) if (!cfg.by_name[n]) delete hist[n];
 	pins = fw.pins();
 	for (let p in keys(pins))
 		if (!length(filter(cfg.policies, (x) => x.name == p))) delete pins[p];
@@ -438,6 +492,7 @@ function status() {
 		const h = health[e.name] ?? {};
 		push(ex, { name: e.name, id: e.id, device: e.device, enabled: e.enabled, idle: e.idle, warm: e.warm, up: net.dev_up(e.device),
 			healthy: healthy(e), probe: e.probe, fails: h.fails ?? 0, last_ok: h.last_ok, ms: h.ms, drops: nft.counter_drops(e.id),
+			trust_left: healthy(e) ? trust_left(e) : null,
 			colo: warp_colo(e.name)[0], colo_country: warp_colo(e.name)[1],
 			rx: int(fs.readfile(sprintf('/sys/class/net/%s/statistics/rx_bytes', e.device)) ?? 0),
 			tx: int(fs.readfile(sprintf('/sys/class/net/%s/statistics/tx_bytes', e.device)) ?? 0) });
@@ -446,7 +501,7 @@ function status() {
 	for (let p in cfg.policies)
 		push(pol, { name: p.name, id: p.id, enabled: p.enabled, exits: p.exits,
 			active: active['' + p.id] ? exit_name(active['' + p.id]) : null, pinned: pins[p.name],
-			block: p.block, action: p.block ? 'block' : (p.direct ? 'direct' : 'vpn'), on_down: p.on_down, direct: !!opened[p.name] });
+			block: p.block, action: p.block ? 'block' : (p.direct ? 'direct' : 'vpn'), on_down: p.on_down, failback: p.failback, direct: !!opened[p.name] });
 	return { version: core.VERSION, uptime: time() - t0, exits: ex, policies: pol, blocked: nft.counter_blocked(), dns: dns_mode ?? cfg.main.dns,
 		dnsproxy: !!core.dnsproxy_bin(), socks: socks.info(cfg),
 		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, events, extip, log: log_state() };
@@ -796,6 +851,21 @@ function sub_speed(req) {
 	});
 }
 
+// the newest handshake of a WireGuard / AmneziaWG device: { age: seconds | null (never) }, null when the tool does
+// not know the device. WireGuard renews it every 2 min while traffic flows (the probes make some): older than
+// HS_FRESH means the server stopped answering it.
+const HS_FRESH = 180;
+function wg_handshake(dev, kind) {
+	const p = fs.popen(sprintf('%s show %s latest-handshakes 2>/dev/null', kind == 'amneziawg' ? 'awg' : 'wg', core.shq(dev)));
+	if (!p) return null;
+	const o = p.read('all') ?? '';
+	p.close();
+	if (!length(trim(o))) return null;
+	let last = 0;
+	for (let l in split(o, '\n')) { const m = match(l, /\t([0-9]+)/); if (m && int(m[1]) > last) last = int(m[1]); }
+	return { age: last ? max(0, time() - last) : null };
+}
+
 // Why an exit does not work, as far as the router can tell: does its server's address answer directly (or
 // through the exit it rides) and through another working exit. Silent directly, answering elsewhere = the
 // provider blocks the address.
@@ -809,6 +879,12 @@ function diag_exit(name, cb) {
 	const info = exitui.info();
 	const x = filter(info, (i) => i.name == name)[0];
 	if (!x?.server || !x?.port) return cb({ verdict: 'unknown' });
+	// a kernel tunnel says whether the server answers its handshake: stale (or none) - the server is unreachable
+	// or the keys are wrong; fresh - the tunnel is up and what goes through it does not get anywhere
+	if (index([ 'wireguard', 'amneziawg' ], x.kind) >= 0 && cfg.by_name[name]) {
+		const hs = wg_handshake(cfg.by_name[name].device, x.kind);
+		if (hs) return cb({ verdict: hs.age != null && hs.age < HS_FRESH ? 'hs_fresh' : 'hs_stale', handshake: hs.age, server: x.server, port: x.port });
+	}
 	if (index([ 'wireguard', 'amneziawg' ], x.kind) >= 0 || match(x.proto ?? '', /^(Hysteria|TUIC|WireGuard)/))
 		return cb({ verdict: 'udp', server: x.server, port: x.port });
 	// a proxy exit without its device: the engine did not start - nothing about the server can be told from here
@@ -942,6 +1018,8 @@ function verdict_text(v) {
 		silent: _('the server does not answer'),
 		reachable: _('the server answers, the protocol itself does not work (keys, settings or the provider filtering the content)'),
 		dns: _("the server's name is not found in DNS"),
+		hs_stale: _('the server does not answer the handshake (it is unreachable, or the keys are wrong)'),
+		hs_fresh: _('the tunnel is up (fresh handshake), but nothing gets through it: the server does not let the traffic out, or it is filtered'),
 		nodev: _('the engine did not start: its tunnel device is missing'),
 		notun: _('the engine cannot make its tunnel: the kernel module kmod-tun is missing'),
 	}[v];
@@ -1045,7 +1123,7 @@ rate_timer = uloop.timer(RATE_STEP * 1000, function() {
 const S = { ubus_rpc_session: '' };
 // every call into the verbose log (status and the other read-only polls of the pages too: a page left open
 // would fill the log with them, so those are left out)
-const QUIET = { dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
+const QUIET = { exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
 // (a function of its own per method: a closure made in the loop would see the loop's last name)
 function logged_call(name, call) {
 	return function(req) {
@@ -1194,6 +1272,12 @@ conn.publish('detour', logged({
 	logs_state:      { call: () => logs_job ?? { running: false }, args: { ...S } },
 	dns_check:       { call: () => dns_check_start(), args: { ...S } },
 	dns_state:       { call: () => dns_state(), args: { ...S } },
+	// the checks of an exit over time (the chart on the policy page) and, for a kernel tunnel, its last handshake
+	exit_history:    { call: (req) => { const r = exit_history(req.args.name ?? ''); const e = cfg.by_name[req.args.name ?? ''];
+		const k = e ? exitui.info() : [];
+		const x = filter(k, (i) => i.name == e?.name)[0];
+		if (x && index([ 'wireguard', 'amneziawg' ], x.kind) >= 0) r.handshake = wg_handshake(e.device, x.kind);
+		return r; }, args: { name: '', ...S } },
 }));
 
 // netifd: put the exit route back on ifup (netifd does not restore routes in our tables)
@@ -1223,7 +1307,8 @@ function probe_due(e) {
 	st.rx = rx; st.tx = tx;
 	const h = health[e.name];
 	let due;
-	if (!h?.seen || h.fails > 0 || !healthy(e)) due = true;
+	// one that has to earn trust again (main.rise) is checked often too: a failure meanwhile restarts the wait
+	if (!h?.seen || h.fails > 0 || !healthy(e) || !trusted(e)) due = true;
 	else if (grew_rx) due = now - st.at >= 60;
 	else if (grew_tx) due = true;
 	else due = now - st.at >= cfg.main.probe_idle;
@@ -1265,9 +1350,37 @@ tick = uloop.timer(500, function() {
 	tick.set(cfg.main.probe_period * 1000);
 });
 
+// once a day: a newer Detour in the feed is told once per version (the version told stays on flash, a reboot
+// does not tell it again). Only when the message is wanted: apk update fetches the indexes.
+const UPD_TOLD = core.PERSIST + '/update-told';
+let upd_at = time() - 86400 + 600, upd_busy = false;   // the first check 10 min after the start
+function update_check() {
+	if (upd_busy || time() - upd_at < 86400) return;
+	const nc = notify.config();
+	if (!nc.enabled || index(nc.events, 'update') < 0) return;
+	if (pkgs.job()?.running) return;   // an install from LuCI holds apk
+	upd_at = time(); upd_busy = true;
+	const f = core.RUN + '/update-check';
+	uloop.process('/bin/sh', [ '-c', 'apk update -q >/dev/null 2>&1; apk list -u detour > ' + f + ' 2>/dev/null' ], {}, function() {
+		upd_busy = false;
+		try {
+			const t = fs.readfile(f) ?? '';
+			fs.unlink(f);
+			// "detour-0.5.2-r1 noarch {detour} (MIT) [upgradable from: detour-0.5.1-r26]"
+			const m = match(t, /(^|\n)detour-([0-9][^ \n]*) [^\n]*upgradable from: detour-([0-9][^\] \n]*)/);
+			if (!m || m[2] == trim(fs.readfile(UPD_TOLD) ?? '')) return;
+			ev('a new version of detour: ' + m[2]);
+			if (notify.event('update', null, sprintf(_('Detour %s is out (this router has %s). It is installed from LuCI: Detour → Components.'), m[2], m[3])))
+				fs.writefile(UPD_TOLD, m[2] + '\n');
+		}
+		catch (x) { core.log('update check: ' + x); }
+	});
+}
+
 let iptick;
 iptick = uloop.timer(20000, function() {
 	try { ip_watch(); } catch (x) { core.log('ip watch: ' + x); }
+	try { update_check(); } catch (x) { core.log('update check: ' + x); }
 	try { log_sync(); } catch (x) { core.log('log: ' + x); }
 	iptick.set(30000);
 });

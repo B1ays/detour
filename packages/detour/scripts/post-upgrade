@@ -17,10 +17,17 @@ if grep -q '^dtssh:' /etc/passwd; then
 	for p in $(ps w | awk '$2 == "dtssh" { print $1 }'); do kill $p 2>/dev/null; done
 	sed -i '/^dtssh:/d' /etc/passwd /etc/shadow /etc/group 2>/dev/null
 fi
-# notifications chosen before the five new kinds existed: those are switched on once (they can be unticked)
-if [ -n "$(uci -q get detour.notify.event)" ] && [ "$(uci -q get detour.notify.ev_rev)" != 2 ]; then
-	for e in boot wan list_fail sub_fail sub_expire; do uci -q del_list detour.notify.event=$e; uci add_list detour.notify.event=$e; done
-	uci set detour.notify.ev_rev=2; uci commit detour
+# notifications chosen before new kinds existed: those are switched on once (they can be unticked).
+# rev 2: boot wan list_fail sub_fail sub_expire; rev 3: update
+if [ -n "$(uci -q get detour.notify.event)" ]; then
+	rev=$(uci -q get detour.notify.ev_rev); case "$rev" in [0-9]*) ;; *) rev=1 ;; esac
+	add=''
+	[ "$rev" -lt 2 ] && add='boot wan list_fail sub_fail sub_expire'
+	[ "$rev" -lt 3 ] && add="$add update"
+	if [ -n "$add" ]; then
+		for e in $add; do uci -q del_list detour.notify.event=$e; uci add_list detour.notify.event=$e; done
+		uci set detour.notify.ev_rev=3; uci commit detour
+	fi
 fi
 # cron: watchdog (hung daemon) and the nightly update of big lists - one managed block
 mkdir -p /etc/crontabs

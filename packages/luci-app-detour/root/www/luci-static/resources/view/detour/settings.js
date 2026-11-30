@@ -302,6 +302,11 @@ return view.extend({
 		o.datatype = 'range(1,10)';
 		o.placeholder = '2';
 
+		o = s.option(form.Value, 'rise', _('Return to an exit after it works for (s)'),
+			_('An exit above the one in use that works again gets the traffic back only after it has answered every check for this long: one that keeps failing and coming back does not drag the traffic (and reset the connections) back and forth. 0: at the first good check.'));
+		o.datatype = 'range(0,3600)';
+		o.placeholder = '60';
+
 		// Router DNS (the DNS page of the design): the mode, the encrypted servers as cards (all asked at once, the first
 		// answer wins; one that does not answer is skipped), the interception of the devices' DNS, and on its own tab
 		// how the servers' own names are found and how long the addresses of policy sites stay
@@ -447,7 +452,8 @@ return view.extend({
 		o.value('list_fail', _('a list failed to update'));
 		o.value('sub_fail', _('a subscription failed to update'));
 		o.value('sub_expire', _('a subscription ends in 3 days or 90% of its traffic is used'));
-		o.default = 'exit_down exit_up all_down switch boot wan list_fail sub_fail sub_expire';
+		o.value('update', _('a new version of Detour is out (checked once a day)'));
+		o.default = 'exit_down exit_up all_down switch boot wan list_fail sub_fail sub_expire update';
 		o = s.option(form.ListValue, 'lang', _('Language'), _('Of the messages. Automatically: the language of LuCI.'));
 		o.value('', _('automatically'));
 		o.value('en', 'English');

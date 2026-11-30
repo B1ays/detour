@@ -328,6 +328,10 @@ export function load(conf) {
 		// a working exit with no traffic is probed this often (its counters say the rest, see detourd probe_due)
 		probe_idle: int(m.probe_idle ?? 30) || 30,
 		fails: int(m.fails ?? 2) || 2,
+		// an exit that came back is trusted again (a policy returns to it from a lower one) only after it has
+		// answered every check for this many seconds: one that flaps does not drag the traffic back and forth,
+		// resetting the connections each time. 0 = at the first good check (as before)
+		rise: int(m.rise ?? 60),
 		// an HTTPS probe through a chained proxy takes 2-4 s when all is well (measured on the BE7000): the limit
 		// must be well above that, or a slow handshake counts as a failure
 		probe_timeout: int(m.probe_timeout ?? 8) || 8,
@@ -400,6 +404,8 @@ export function load(conf) {
 	if (main.probe_idle < main.probe_period) main.probe_idle = main.probe_period;
 	if (main.probe_idle > 600) main.probe_idle = 600;
 	if (main.fails < 1) main.fails = 2;
+	if (!(main.rise >= 0)) main.rise = 60;
+	if (main.rise > 3600) main.rise = 3600;
 	if (main.probe_timeout < 2) main.probe_timeout = 2;
 	if (main.probe_timeout > 30) main.probe_timeout = 30;
 	if (!(main.alert_hold >= 0)) main.alert_hold = 10;
@@ -455,6 +461,9 @@ export function load(conf) {
 		if (!block && !direct && !length(ex)) push(errors, sprintf('policy %s: no valid exit', n));
 		// when every exit is down: 'block' (default, fail-closed) or 'direct' (the owner chose to let it through)
 		const on_down = (s.on_down == 'direct' && !block && !direct) ? 'direct' : 'block';
+		// an exit above the one in use works again: 'first' (default) - back to it once it is trusted (main.rise);
+		// 'stay' - the policy stays where it is while that one works (a pin or its failure moves it)
+		const failback = s.failback == 'stay' ? 'stay' : 'first';
 		const a = split_addrs(as_list(s.dst), errors, 'policy ' + n);
 		const doms = [];
 		for (let d in as_list(s.domain)) {
@@ -487,7 +496,7 @@ export function load(conf) {
 		}
 		pids[id] = n;
 		push(policies, {
-			name: n, id, exits: ex, block, direct, on_down,
+			name: n, id, exits: ex, block, direct, on_down, failback,
 			enabled: bool(s.enabled, true),
 			dst4: a.v4, dst6: a.v6, domains: doms, devices: devs, ports,
 			src4: src.v4, src6: src.v6, networks: nets, ifdevs: [],

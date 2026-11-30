@@ -12,6 +12,7 @@
 					"catalog_names",
 					"dns_providers",
 					"dns_state",
+					"exit_history",
 					"rates",
 					"rates_history",
 						"warp_pool"

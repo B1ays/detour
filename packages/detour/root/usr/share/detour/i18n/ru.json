@@ -9,6 +9,7 @@
 	"%d s": "%d с",
 	"(addresses)": "(адреса)",
 	"(at %s)": "(в %s)",
+	"Detour %s is out (this router has %s). It is installed from LuCI: Detour → Components.": "Вышла версия Detour %s (на роутере %s). Установить её можно в LuCI: Detour → Компоненты.",
 	"Did not come up: %s": "Не поднялись: %s",
 	"Exit %s stopped answering": "Выход %s перестал отвечать",
 	"Exit %s works again (it did not answer for %s)": "Выход %s снова работает (не отвечал %s)",
@@ -46,8 +47,10 @@
 	"the server answers neither directly nor through another exit": "сервер не отвечает ни напрямую, ни через другой выход",
 	"the server answers, the protocol itself does not work (keys, settings or the provider filtering the content)": "сервер отвечает, не работает сам протокол (ключи, настройки или фильтр провайдера по содержимому)",
 	"the server does not answer": "сервер не отвечает",
+	"the server does not answer the handshake (it is unreachable, or the keys are wrong)": "сервер не отвечает на рукопожатие (он недоступен или неверные ключи)",
 	"the server's address seems blocked by the provider: no answer directly, an answer through another exit": "адрес сервера, похоже, заблокирован провайдером: напрямую не отвечает, а через другой выход отвечает",
 	"the server's name is not found in DNS": "имя сервера не находится в DNS",
 	"the subscription address points into the local network": "адрес подписки указывает во внутреннюю сеть",
+	"the tunnel is up (fresh handshake), but nothing gets through it: the server does not let the traffic out, or it is filtered": "туннель поднят (свежее рукопожатие), но через него ничего не проходит: сервер не выпускает трафик или он фильтруется",
 	"wrong subscription address": "неверный адрес подписки"
 }
