@@ -18,7 +18,7 @@ const MAXQ = 30;
 export const CHANNELS = [ 'telegram', 'ntfy' ];
 
 // every kind of message; option event of the notify section picks some (LuCI: "Notify about")
-export const ALL_EVENTS = [ 'exit_down', 'exit_up', 'all_down', 'switch', 'boot', 'wan', 'list_fail', 'sub_fail', 'sub_expire', 'update' ];
+export const ALL_EVENTS = [ 'exit_down', 'exit_up', 'all_down', 'switch', 'boot', 'wan', 'list_fail', 'sub_fail', 'sub_expire', 'update', 'dns' ];
 
 let busy = {};            // channel -> a message on its way
 let last_sent = {};       // throttle key -> time

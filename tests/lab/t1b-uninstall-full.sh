@@ -12,10 +12,10 @@ uci set luci_plugins.global.enabled=1; uci set luci_plugins.global.auth_login_en
 uci set luci_plugins.$P.key_root=JBSWY3DPEHPK3PXP; uci commit luci_plugins
 reload_config; sleep 3; ubus call detour reload >/dev/null
 waitfor 0 "grep -c '\"login\"' $F" 20 && ok "2FA guard active" || bad "guard"
-waitfor /tmp/detour/dns.servers "uci -q get dhcp.@dnsmasq[0].serversfile" 20 && ok "dns tunnel active" || bad "dns tunnel"
+waitfor 1 "grep -c '^servers-file=' /tmp/dnsmasq.*.d/detour.conf 2>/dev/null | head -n1 | cut -d: -f2" 20 && ok "dns tunnel active" || bad "dns tunnel"
 apk del -q detour luci-app-detour >/dev/null 2>&1; sleep 3
 grep -q '"login"' $F && ok "rpcd ACL restored" || bad "ACL not restored"
-[ -z "$(uci -q get dhcp.@dnsmasq[0].serversfile)$(uci -q get dhcp.@dnsmasq[0].noresolv)" ] && ok "dnsmasq upstreams restored" || bad "dnsmasq still managed"
+[ -z "$(uci -q get dhcp.@dnsmasq[0].serversfile)$(uci -q get dhcp.@dnsmasq[0].noresolv)$(ls /tmp/dnsmasq.*.d/detour.conf /tmp/dnsmasq.*.d/.detour.servers 2>/dev/null)" ] && ok "dnsmasq upstreams restored" || bad "dnsmasq still managed"
 ! nft list table inet detour >/dev/null 2>&1 && ok "no table" || bad "table left"
 ! ip rule show | grep -q '^110' && ok "no ip rules 110xx" || bad "ip rules left: $(ip rule show | grep '^110' | head -2)"
 ! pgrep -f /usr/sbin/detourd >/dev/null && ok "no daemon" || bad "daemon still running"

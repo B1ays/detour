@@ -129,6 +129,8 @@ def update_po(app, lang, msgs):
 
 # the messages the router sends to people (detourd, watch.uc, notify.uc) -> detour/root/usr/share/detour/i18n/ru.json
 RU_NOTIFY = {
+	"The router's encrypted DNS works again (the provider's DNS was used for %s)": 'Шифрованный DNS роутера снова работает (DNS провайдера использовался %s)',
+	"The encrypted DNS servers do not answer: the router asks the provider's DNS until they do": 'Шифрованные DNS-серверы не отвечают: пока роутер спрашивает DNS провайдера',
 	'the server does not answer the handshake (it is unreachable, or the keys are wrong)': 'сервер не отвечает на рукопожатие (он недоступен или неверные ключи)',
 	'the tunnel is up (fresh handshake), but nothing gets through it: the server does not let the traffic out, or it is filtered': 'туннель поднят (свежее рукопожатие), но через него ничего не проходит: сервер не выпускает трафик или он фильтруется',
 	'Detour %s is out (this router has %s). It is installed from LuCI: Detour → Components.': 'Вышла версия Detour %s (на роутере %s). Установить её можно в LuCI: Detour → Компоненты.',

@@ -34,7 +34,10 @@ const t0 = time();
 let cfg, active, pins;
 let health = {};          // exit name -> { ok, fails, seen, last_ok, down_at, told, good_since, failed }
 let probing = {};         // exit name -> a probe is running (they never overlap)
-let dns_mode = null;      // 'tunnel' | 'fallback'
+let dns_mode = null;      // 'tunnel' | 'fallback' | 'encrypted': what the servers-file says now
+let dns_key = null;       // dns_mode + whether the provider's DNS stands in for the encrypted servers (written)
+let dns_plain = null;     // the encrypted servers (dnsproxy) all silent since: the provider's DNS meanwhile
+let dnsp = { fails: 0, busy: false, at: 0 };   // the checks of dnsproxy (dns_probe)
 let events = [];
 let switches = 0, last_switch = null, auth_state = 'ok';
 let down_noted = {};
@@ -105,7 +108,7 @@ function pl(p) { return watch.q(p.label ?? p.name); }
 // while the provider's internet is gone (and a little after) the exits' own ups and downs are noise
 // -> true when the message was queued
 function tell(ev, key, text) {
-	if (watch.quiet() && index([ 'exit_down', 'exit_up', 'all_down', 'switch' ], ev) >= 0) return false;
+	if (watch.quiet() && index([ 'exit_down', 'exit_up', 'all_down', 'switch', 'dns' ], ev) >= 0) return false;
 	return !!notify.event(ev, key, text);
 }
 
@@ -154,16 +157,61 @@ function ready() {
 }
 
 function update_dns() {
-	if (cfg.main.dns != 'tunnel') { dns_mode = null; return; }
-	let alive = false;
-	for (let p in cfg.policies)
-		if (p.name == cfg.main.dns_policy)
-			for (let n in p.exits) if (healthy(cfg.by_name[n])) alive = true;
-	const mode = alive ? 'tunnel' : 'fallback';
-	if (mode == dns_mode) return;
-	if (dns.write_servers(cfg, mode)) dns.hup();
-	if (dns_mode != null || mode == 'fallback') ev('router DNS: ' + mode);
-	dns_mode = mode;
+	if (cfg.main.dns != 'tunnel' && cfg.main.dns != 'encrypted') { dns_mode = null; dns_key = null; dns_plain = null; return; }
+	let mode = 'encrypted';
+	if (cfg.main.dns == 'tunnel') {
+		let alive = false;
+		for (let p in cfg.policies)
+			if (p.name == cfg.main.dns_policy)
+				for (let n in p.exits) if (healthy(cfg.by_name[n])) alive = true;
+		mode = alive ? 'tunnel' : 'fallback';
+	}
+	const plain = dns_plain != null && mode != 'tunnel';
+	const key = mode + (plain ? '+plain' : '');
+	if (key == dns_key) return;
+	if (dns.write_servers(cfg, mode, plain)) dns.hup();
+	if ((dns_mode != null && mode != dns_mode) || (dns_mode == null && mode == 'fallback')) ev('router DNS: ' + mode);
+	dns_mode = mode; dns_key = key;
+}
+
+// dnsproxy (the encrypted servers) asked every 30 s while the router uses it, on its own port: a random name, so its
+// cache does not answer for it ("no such name" from a server is an answer). Silent 3 times in a row (and
+// main.dns_plain_fallback): the provider's DNS meanwhile - a router without DNS is worse than one asking openly;
+// it goes on being asked and takes over again once it answers.
+function dns_probe() {
+	const uses = cfg.main.dns == 'encrypted' || dns_mode == 'fallback';
+	if (!uses || !core.dnsproxy_bin()) { dnsp.fails = 0; if (dns_plain != null) { dns_plain = null; update_dns(); } return; }
+	if (dnsp.busy || time() - dnsp.at < 25) return;
+	dnsp.busy = true; dnsp.at = time();
+	const f = core.RUN + '/dns-probe';
+	const name = sprintf('detour-%d-%d.example.com', time(), clock(true)[1] % 1000000);
+	uloop.process('/bin/sh', [ '-c', sprintf('nslookup -timeout=4 -retry=1 -port=%d %s 127.0.0.1 > %s 2>&1', cfg.main.dns_fallback_port, name, f) ], {}, function() {
+		dnsp.busy = false;
+		try {
+			const o = fs.readfile(f) ?? '';
+			fs.unlink(f);
+			// a random name: an upstream answers (an empty answer or "no such name"). SERVFAIL or silence: dnsproxy got
+			// nothing from any of them ("Address:" alone is only the server line of nslookup)
+			const ok = !!match(o, /Non-authoritative answer|NXDOMAIN|\nName:/) && !match(o, /SERVFAIL|timed out|refused|no servers could be reached/);
+			if (ok) {
+				dnsp.fails = 0;
+				if (dns_plain != null) {
+					const was = time() - dns_plain;
+					dns_plain = null;
+					ev('router DNS: the encrypted servers answer again');
+					tell('dns', null, sprintf(_('The router\'s encrypted DNS works again (the provider\'s DNS was used for %s)'), watch.dur(was)));
+					update_dns();
+				}
+				return;
+			}
+			if (++dnsp.fails < 3 || dns_plain != null || !cfg.main.dns_plain) return;
+			dns_plain = time();
+			ev('router DNS: the encrypted servers do not answer - the provider\'s DNS meanwhile');
+			tell('dns', 'dns', _('The encrypted DNS servers do not answer: the router asks the provider\'s DNS until they do'));
+			update_dns();
+		}
+		catch (x) { core.log('dns probe: ' + x); }
+	});
 }
 
 function evaluate() {
@@ -453,7 +501,7 @@ function load_all(reason) {
 		else if (!fs.access('/dev/net/tun')) push(apply_errors, sprintf('engine %s: no /dev/net/tun (apk add kmod-tun)', e.name));
 	}
 	for (let e in apply_errors) ev('config: ' + e);
-	dns_mode = null;
+	dns_mode = null; dns_key = null; dnsp.fails = 0;
 	ev(sprintf('%s: %d exits, %d policies', reason, length(cfg.exits), length(cfg.policies)));
 	// lists: rebuild the sets for the current policies, download lists that have no data yet
 	// subscriptions that have no exit yet (new, imported): first download now, not at night
@@ -502,7 +550,7 @@ function status() {
 		push(pol, { name: p.name, id: p.id, enabled: p.enabled, exits: p.exits,
 			active: active['' + p.id] ? exit_name(active['' + p.id]) : null, pinned: pins[p.name],
 			block: p.block, action: p.block ? 'block' : (p.direct ? 'direct' : 'vpn'), on_down: p.on_down, failback: p.failback, direct: !!opened[p.name] });
-	return { version: core.VERSION, uptime: time() - t0, exits: ex, policies: pol, blocked: nft.counter_blocked(), dns: dns_mode ?? cfg.main.dns,
+	return { version: core.VERSION, uptime: time() - t0, exits: ex, policies: pol, blocked: nft.counter_blocked(), dns: dns_mode ?? cfg.main.dns, dns_plain,
 		dnsproxy: !!core.dnsproxy_bin(), socks: socks.info(cfg),
 		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, events, extip, log: log_state() };
 }
@@ -587,7 +635,7 @@ function dns_check_start() {
 }
 function dns_state() {
 	const list = map(cfg.main.dns_upstreams ?? [], (u) => ({ key: u.key, id: u.id, proto: u.proto, ...(dns_last.servers[u.key] ?? {}) }));
-	return { running: !!dns_job, at: dns_last.at, now: time(), servers: list };
+	return { running: !!dns_job, at: dns_last.at, now: time(), servers: list, plain: dns_plain, mode: dns_mode };
 }
 
 // "Download the logs": collecting them can take longer than LuCI waits for one call (a verbose log of 2 MB, big
@@ -1381,6 +1429,7 @@ let iptick;
 iptick = uloop.timer(20000, function() {
 	try { ip_watch(); } catch (x) { core.log('ip watch: ' + x); }
 	try { update_check(); } catch (x) { core.log('update check: ' + x); }
+	try { dns_probe(); } catch (x) { core.log('dns probe: ' + x); }
 	try { log_sync(); } catch (x) { core.log('log: ' + x); }
 	iptick.set(30000);
 });

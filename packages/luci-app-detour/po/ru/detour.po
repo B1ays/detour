@@ -229,15 +229,15 @@ msgstr "(в репозиториях этой прошивки его нет)"
 msgid "(the repositories of this firmware do not have it: what needs it will not work)"
 msgstr "(в репозиториях этой прошивки его нет: то, чему он нужен, работать не будет)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:431
+#: root/www/luci-static/resources/view/detour/settings.js:459
 msgid "0xffff shifted by whole bits: 0x0000ffff ... 0x0ffff000"
 msgstr "0xffff, сдвинутое на целое число битов: 0x0000ffff … 0x0ffff000"
 
-#: root/www/luci-static/resources/view/detour/settings.js:376
+#: root/www/luci-static/resources/view/detour/settings.js:404
 msgid "1 day"
 msgstr "1 день"
 
-#: root/www/luci-static/resources/view/detour/settings.js:376
+#: root/www/luci-static/resources/view/detour/settings.js:404
 msgid "1 hour"
 msgstr "1 час"
 
@@ -257,11 +257,11 @@ msgstr "3 дня"
 msgid "30 days"
 msgstr "30 дней"
 
-#: root/www/luci-static/resources/view/detour/settings.js:376
+#: root/www/luci-static/resources/view/detour/settings.js:404
 msgid "30 minutes"
 msgstr "30 минут"
 
-#: root/www/luci-static/resources/view/detour/exits.js:555 root/www/luci-static/resources/view/detour/settings.js:376
+#: root/www/luci-static/resources/view/detour/exits.js:555 root/www/luci-static/resources/view/detour/settings.js:404
 msgid "6 hours"
 msgstr "6 часов"
 
@@ -276,6 +276,10 @@ msgstr "Адрес Cloudflare WARP. Detour меняет его сам: на лу
 #: root/www/luci-static/resources/view/detour/exits.js:283
 msgid "A QR code needs qrencode."
 msgstr "Для QR-кода нужен qrencode."
+
+#: root/www/luci-static/resources/view/detour/settings.js:385
+msgid "A VPN of the router whose clients should use the router's DNS: tailscale0, zt* (* at the end: every name that starts so). Only DNS - their traffic does not go by the policies."
+msgstr "VPN роутера, клиенты которого должны пользоваться DNS роутера: tailscale0, zt* (* в конце — все имена, которые так начинаются). Только DNS: их трафик по политикам не идёт."
 
 #: root/www/luci-static/resources/detour/backupui.js:229
 msgid "A backup saved on this page, on this router or another one. First you see what it holds; nothing changes until you confirm. Settings of an older Detour are brought up to date."
@@ -313,7 +317,7 @@ msgstr "Ссылка для v2rayN, v2rayNG, Hiddify, NekoBox, Streisand…"
 msgid "A list left policy %s: its open connections were reset"
 msgstr "Список убран из политики %s: её открытые соединения сброшены"
 
-#: root/www/luci-static/resources/view/detour/settings.js:409
+#: root/www/luci-static/resources/view/detour/settings.js:437
 msgid "A login needs a password, a password a login"
 msgstr "Логину нужен пароль, паролю — логин"
 
@@ -325,7 +329,7 @@ msgstr "Пакет, похожий на другой протокол (напр�
 msgid "A policy says where devices, sites, addresses, ports and lists go: through VPN exits, directly (never through a tunnel) or nowhere (blocked). Policies are checked from top to bottom, the first that matches takes the traffic; what matches none goes directly through your provider."
 msgstr "Политика определяет, куда идут устройства, сайты, адреса, порты и списки: через выходы VPN, напрямую (никогда через туннель) или никуда (блокировка). Политики проверяются сверху вниз, трафик забирает первая подходящая; то, что не подошло ни под одну, идёт напрямую через провайдера."
 
-#: root/www/luci-static/resources/view/detour/settings.js:385
+#: root/www/luci-static/resources/view/detour/settings.js:413
 msgid "A proxy on the router for apps and devices that can use one (a browser, Telegram, a torrent client). Its traffic goes by the policies like any device - by addresses, sites, lists and ports; rules by device (MAC, address) do not apply to it, its connections are the router's. Or all of it through one policy, with its exits and kill-switch. Only from the home networks."
 msgstr "Прокси на роутере для приложений и устройств, которые умеют с ним работать (браузер, Telegram, торрент-клиент). Его трафик идёт по политикам, как у любого устройства, — по адресам, сайтам, спискам и портам; правила по устройствам (MAC, адрес) к нему не применяются: его соединения — соединения роутера. Или весь трафик через одну политику, с её выходами и защитой от утечек. Доступен только из домашних сетей."
 
@@ -337,7 +341,7 @@ msgstr "Запрос только через этот сервер; подпис
 msgid "A subscription is an address from your VPN provider that gives the current list of its servers. All of them form one exit: it picks a working server by itself, or you choose one."
 msgstr "Подписка — это адрес от VPN-провайдера, по которому выдаётся актуальный список его серверов. Все они образуют один выход: он сам выбирает рабочий сервер, или вы выбираете конкретный."
 
-#: root/www/luci-static/resources/view/detour/settings.js:511
+#: root/www/luci-static/resources/view/detour/settings.js:540
 msgid "Access token"
 msgstr "Токен доступа"
 
@@ -369,7 +373,7 @@ msgstr "Добавить политику"
 msgid "Address"
 msgstr "Адрес"
 
-#: root/www/luci-static/resources/view/detour/settings.js:413
+#: root/www/luci-static/resources/view/detour/settings.js:441
 msgid "Address for apps"
 msgstr "Адрес для приложений"
 
@@ -397,7 +401,7 @@ msgstr "Адреса своего сервера"
 msgid "Addresses, devices or ports left policy %s: their open connections through it were reset"
 msgstr "Адреса, устройства или порты убраны из политики %s: их открытые соединения через неё сброшены"
 
-#: root/www/luci-static/resources/view/detour/settings.js:316
+#: root/www/luci-static/resources/view/detour/settings.js:318
 msgid "Advanced"
 msgstr "Дополнительно"
 
@@ -405,7 +409,7 @@ msgstr "Дополнительно"
 msgid "All devices of the checked networks get no internet at all."
 msgstr "Устройства отмеченных сетей остаются совсем без интернета."
 
-#: root/www/luci-static/resources/view/detour/settings.js:191
+#: root/www/luci-static/resources/view/detour/settings.js:192
 msgid "All of them are asked at once and the first answer is taken. A server that stops answering is skipped until it answers again."
 msgstr "Роутер спрашивает все серверы сразу и берёт первый ответ. Сервер, который перестал отвечать, пропускается, пока снова не ответит."
 
@@ -413,7 +417,7 @@ msgstr "Роутер спрашивает все серверы сразу и б
 msgid "All the traffic"
 msgstr "Весь трафик"
 
-#: root/www/luci-static/resources/view/detour/settings.js:397
+#: root/www/luci-static/resources/view/detour/settings.js:425
 msgid "All through the policy «%s»"
 msgstr "Весь через политику «%s»"
 
@@ -441,7 +445,7 @@ msgstr "Тоже подходят, но проверяются позже — п
 msgid "Also:"
 msgstr "Ещё:"
 
-#: root/www/luci-static/resources/view/detour/settings.js:355
+#: root/www/luci-static/resources/view/detour/settings.js:357 root/www/luci-static/resources/view/detour/settings.js:368
 msgid "Always"
 msgstr "Всегда"
 
@@ -469,15 +473,15 @@ msgstr "Маскировка AmneziaWG"
 msgid "AmneziaWG masks the tunnel when the provider blocks plain WireGuard. The key and the registration stay."
 msgstr "AmneziaWG маскирует туннель, когда провайдер блокирует обычный WireGuard. Ключ и регистрация сохраняются."
 
-#: root/www/luci-static/resources/view/detour/settings.js:371
+#: root/www/luci-static/resources/view/detour/settings.js:399
 msgid "An IPv4 address, with :port or without"
 msgstr "Адрес IPv4, с :портом или без"
 
-#: root/www/luci-static/resources/view/detour/settings.js:375
+#: root/www/luci-static/resources/view/detour/settings.js:403
 msgid "An address the router learned from a DNS answer for a site of a policy goes through its exits this long after the last answer."
 msgstr "Адрес, который роутер узнал из DNS-ответа для сайта политики, идёт через её выходы столько времени после последнего ответа."
 
-#: root/www/luci-static/resources/view/detour/settings.js:306
+#: root/www/luci-static/resources/view/detour/settings.js:308
 msgid "An exit above the one in use that works again gets the traffic back only after it has answered every check for this long: one that keeps failing and coming back does not drag the traffic (and reset the connections) back and forth. 0: at the first good check."
 msgstr "Выход выше текущего, который снова заработал, получает трафик обратно только после того, как отвечал на все проверки столько времени: выход, который то падает, то поднимается, не гоняет трафик туда-обратно и не сбрасывает соединения. 0 — после первой удачной проверки."
 
@@ -485,9 +489,13 @@ msgstr "Выход выше текущего, который снова зара
 msgid "An exit is a way out to the internet other than your provider: a VPN server, WARP, a proxy. Policies send chosen traffic into exits. If an exit stops, its traffic is blocked or goes to the next exit of the policy - never directly."
 msgstr "Выход — это путь в интернет в обход провайдера: VPN-сервер, WARP, прокси. Политики направляют в выходы выбранный трафик. Если выход перестал работать, его трафик блокируется или уходит в следующий выход политики — но никогда напрямую."
 
-#: root/www/luci-static/resources/view/detour/settings.js:296
+#: root/www/luci-static/resources/view/detour/settings.js:298
 msgid "An exit that works and carries nothing is checked this often; one that carries traffic and gets answers, once a minute. Each check is about 5 KB of traffic."
 msgstr "Так часто проверяется работающий выход, через который ничего не идёт; выход с трафиком и ответами — раз в минуту. Каждая проверка — около 5 КБ трафика."
+
+#: root/www/luci-static/resources/view/detour/settings.js:387
+msgid "An interface name, * only at the end"
+msgstr "Имя интерфейса, * только в конце"
 
 #: root/www/luci-static/resources/detour/backupui.js:38
 msgid "Another action is running, try again in a moment."
@@ -525,7 +533,11 @@ msgstr "Всё, что подходит под одно из этих услов
 msgid "As the server is set up: Reality pretends to be another site, TLS is an ordinary certificate."
 msgstr "Как настроено на сервере: Reality выдаёт себя за другой сайт, TLS — обычный сертификат."
 
-#: root/www/luci-static/resources/view/detour/settings.js:354
+#: root/www/luci-static/resources/view/detour/settings.js:377
+msgid "Ask the provider's DNS meanwhile"
+msgstr "Пока спрашивать DNS провайдера"
+
+#: root/www/luci-static/resources/view/detour/settings.js:356
 msgid "Auto"
 msgstr "Авто"
 
@@ -593,7 +605,7 @@ msgstr "Заблокировано утечек"
 msgid "Blocks"
 msgstr "Блокирует"
 
-#: root/www/luci-static/resources/view/detour/settings.js:477
+#: root/www/luci-static/resources/view/detour/settings.js:506
 msgid "Bot token"
 msgstr "Токен бота"
 
@@ -605,11 +617,15 @@ msgstr "Этот сервер могут обслуживать оба движ�
 msgid "Browser fingerprint"
 msgstr "Отпечаток браузера"
 
+#: root/www/luci-static/resources/view/detour/settings.js:364
+msgid "Browsers and apps with «secure DNS» ask Cloudflare, Google, Quad9, AdGuard and other public servers over HTTPS, past the router - the site policies do not see those queries. Closed: their names do not resolve and their addresses refuse HTTPS, so the browser asks the router (Firefox switches its DNS over HTTPS off by itself). Only the servers' own addresses are closed, no sites."
+msgstr "Браузеры и приложения с «защищённым DNS» спрашивают Cloudflare, Google, Quad9, AdGuard и другие публичные серверы по HTTPS в обход роутера — политики сайтов этих запросов не видят. Если закрыть: их имена не находятся, а адреса отказывают в HTTPS, и браузер спрашивает роутер (Firefox сам выключает свой DNS по HTTPS). Закрываются только собственные адреса этих серверов, сайты не затрагиваются."
+
 #: root/www/luci-static/resources/view/detour/overview.js:304
 msgid "By exit"
 msgstr "По выходам"
 
-#: root/www/luci-static/resources/view/detour/settings.js:394
+#: root/www/luci-static/resources/view/detour/settings.js:422
 msgid "By the policies"
 msgstr "По политикам"
 
@@ -633,7 +649,7 @@ msgstr "Категории, которые поддерживают их авт�
 msgid "Change it"
 msgstr "Изменить"
 
-#: root/www/luci-static/resources/view/detour/settings.js:424
+#: root/www/luci-static/resources/view/detour/settings.js:452
 msgid "Change only when another program uses the same bits: pbr (0x00ff0000) or mwan3 (0x3f00) - a message on the Overview says so. For example 0x0ffff000."
 msgstr "Меняйте, только если те же биты использует другая программа: pbr (0x00ff0000) или mwan3 (0x3f00) — об этом скажет сообщение на «Обзоре». Например, 0x0ffff000."
 
@@ -641,7 +657,7 @@ msgstr "Меняйте, только если те же биты использ�
 msgid "Changes not saved"
 msgstr "Есть несохранённые изменения"
 
-#: root/www/luci-static/resources/view/detour/settings.js:481
+#: root/www/luci-static/resources/view/detour/settings.js:510
 msgid "Chat id"
 msgstr "Id чата"
 
@@ -653,7 +669,7 @@ msgstr "Проверить"
 msgid "Check a site"
 msgstr "Проверка сайта"
 
-#: root/www/luci-static/resources/view/detour/settings.js:295
+#: root/www/luci-static/resources/view/detour/settings.js:297
 msgid "Check a working idle exit every (s)"
 msgstr "Работающий выход без трафика проверять каждые (с)"
 
@@ -665,7 +681,7 @@ msgstr "Проверить снова"
 msgid "Check every, min"
 msgstr "Проверять каждые, мин"
 
-#: root/www/luci-static/resources/view/detour/settings.js:290
+#: root/www/luci-static/resources/view/detour/settings.js:292
 msgid "Check exits every (s)"
 msgstr "Проверять выходы каждые (с)"
 
@@ -676,6 +692,10 @@ msgstr "Проверен"
 #: root/www/luci-static/resources/view/detour/policies.js:124
 msgid "Checked earlier"
 msgstr "Проверяется раньше"
+
+#: root/www/luci-static/resources/view/detour/settings.js:375
+msgid "Checked every 30 s. The provider's DNS keeps the internet working, but the provider sees the queries and may answer blocked sites falsely; without DNS the router and the devices open nothing until a server answers."
+msgstr "Проверяется каждые 30 с. С DNS провайдера интернет работает, но провайдер видит запросы и может подменять ответы для заблокированных сайтов; без DNS роутер и устройства ничего не откроют, пока сервер не ответит."
 
 #: root/www/luci-static/resources/view/detour/policies.js:126
 msgid "Checked later"
@@ -729,7 +749,7 @@ msgstr "Точка Cloudflare: %s"
 msgid "Cloudflare points"
 msgstr "Точки Cloudflare"
 
-#: root/www/luci-static/resources/view/detour/settings.js:245
+#: root/www/luci-static/resources/view/detour/settings.js:247
 msgid "Collecting the logs…"
 msgstr "Собираю логи…"
 
@@ -737,7 +757,7 @@ msgstr "Собираю логи…"
 msgid "Compare through"
 msgstr "Сравнить через"
 
-#: root/www/luci-static/resources/view/detour/settings.js:421
+#: root/www/luci-static/resources/view/detour/settings.js:449
 msgid "Compatibility with other programs"
 msgstr "Совместимость с другими программами"
 
@@ -813,7 +833,7 @@ msgstr "Страны точек. Пусто — любые."
 msgid "Create"
 msgstr "Создать"
 
-#: root/www/luci-static/resources/view/detour/settings.js:474
+#: root/www/luci-static/resources/view/detour/settings.js:503
 msgid "Create a bot with @BotFather, paste its token, write /start to the bot and put your chat id below."
 msgstr "Создайте бота у @BotFather, вставьте его токен, напишите боту /start и укажите ниже id чата."
 
@@ -828,6 +848,10 @@ msgstr "Журнал DNS"
 #: root/www/luci-static/resources/view/detour/devices.js:183
 msgid "DNS log: «%s»"
 msgstr "Журнал DNS: «%s»"
+
+#: root/www/luci-static/resources/view/detour/settings.js:363
+msgid "DNS over HTTPS of public servers"
+msgstr "DNS по HTTPS публичных серверов"
 
 #: root/www/luci-static/resources/detour/msg.js:201
 msgid "DNS through the tunnel: the dnsproxy package is not installed - if the exits fail, the provider's DNS is used unencrypted"
@@ -845,11 +869,11 @@ msgstr "Detour"
 msgid "Detour itself and its web interface"
 msgstr "Сам Detour и его веб-интерфейс"
 
-#: root/www/luci-static/resources/view/detour/settings.js:520
+#: root/www/luci-static/resources/view/detour/settings.js:549
 msgid "Detour log level"
 msgstr "Уровень"
 
-#: root/www/luci-static/resources/view/detour/settings.js:518
+#: root/www/luci-static/resources/view/detour/settings.js:547
 msgid "Detour logs"
 msgstr "Логи Detour"
 
@@ -857,7 +881,7 @@ msgstr "Логи Detour"
 msgid "Detour restarted it at %s."
 msgstr "Detour перезапустил его в %s."
 
-#: root/www/luci-static/resources/view/detour/settings.js:286
+#: root/www/luci-static/resources/view/detour/settings.js:288
 msgid "Detour settings"
 msgstr "Настройки Detour"
 
@@ -929,7 +953,7 @@ msgstr "Скачать %s"
 msgid "Download speed: through the exit %s, directly %s."
 msgstr "Скорость загрузки: через выход %s, напрямую %s."
 
-#: root/www/luci-static/resources/view/detour/settings.js:258
+#: root/www/luci-static/resources/view/detour/settings.js:260
 msgid "Download the logs (.tar.gz)"
 msgstr "Скачать логи (.tar.gz)"
 
@@ -957,23 +981,23 @@ msgstr "Редактировать текстом"
 msgid "Empty: any point that is not excluded."
 msgstr "Пусто — любая неисключённая точка."
 
-#: root/www/luci-static/resources/view/detour/settings.js:386 root/www/luci-static/resources/view/detour/settings.js:443
+#: root/www/luci-static/resources/view/detour/settings.js:414 root/www/luci-static/resources/view/detour/settings.js:471
 msgid "Enabled"
 msgstr "Включено"
 
-#: root/www/luci-static/resources/view/detour/settings.js:325
+#: root/www/luci-static/resources/view/detour/settings.js:327
 msgid "Encrypted"
 msgstr "Шифрованный"
 
-#: root/www/luci-static/resources/view/detour/settings.js:325
+#: root/www/luci-static/resources/view/detour/settings.js:327
 msgid "Encrypted - install the dnsproxy package first"
 msgstr "Шифрованный — сначала установите пакет dnsproxy"
 
-#: root/www/luci-static/resources/view/detour/settings.js:330
+#: root/www/luci-static/resources/view/detour/settings.js:332
 msgid "Encrypted DNS needs dnsproxy."
 msgstr "Для зашифрованного DNS нужен dnsproxy."
 
-#: root/www/luci-static/resources/view/detour/settings.js:327
+#: root/www/luci-static/resources/view/detour/settings.js:329
 msgid "Encrypted DNS needs the dnsproxy package"
 msgstr "Для зашифрованного DNS нужен пакет dnsproxy"
 
@@ -981,7 +1005,7 @@ msgstr "Для зашифрованного DNS нужен пакет dnsproxy"
 msgid "Encrypted DNS of the router (DoH, DoT, DoQ)"
 msgstr "Зашифрованный DNS роутера (DoH, DoT, DoQ)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:344
+#: root/www/luci-static/resources/view/detour/settings.js:346
 msgid "Encrypted servers"
 msgstr "Шифрованные серверы"
 
@@ -1049,7 +1073,7 @@ msgstr "Выход %s: туннель опущен"
 msgid "Exit %s: tunnel up"
 msgstr "Выход %s: туннель поднят"
 
-#: root/www/luci-static/resources/view/detour/settings.js:288
+#: root/www/luci-static/resources/view/detour/settings.js:290
 msgid "Exit checks"
 msgstr "Проверка выходов"
 
@@ -1065,7 +1089,7 @@ msgstr "Выходы"
 msgid "Exits:"
 msgstr "Выходы:"
 
-#: root/www/luci-static/resources/view/detour/settings.js:300
+#: root/www/luci-static/resources/view/detour/settings.js:302
 msgid "Failed checks before switching"
 msgstr "Неудачных проверок до переключения"
 
@@ -1105,7 +1129,7 @@ msgstr "Свободно для пакетов:"
 msgid "From the device"
 msgstr "С устройства"
 
-#: root/www/luci-static/resources/view/detour/settings.js:315
+#: root/www/luci-static/resources/view/detour/settings.js:317
 msgid "General"
 msgstr "Основное"
 
@@ -1153,7 +1177,7 @@ msgstr "Сколько может длиться одна проверка со 
 msgid "How many checked addresses to keep for a quick move (1-20)."
 msgstr "Сколько проверенных адресов держать для быстрого перехода (1–20)."
 
-#: root/www/luci-static/resources/view/detour/settings.js:301
+#: root/www/luci-static/resources/view/detour/settings.js:303
 msgid "How many checks in a row must fail before a policy moves to its next exit. 2 with checks every 2 s: about 4-6 s."
 msgstr "Сколько проверок подряд должно не пройти, чтобы политика перешла на следующий выход. 2 при проверке раз в 2 с — примерно 4–6 с."
 
@@ -1161,7 +1185,7 @@ msgstr "Сколько проверок подряд должно не прой�
 msgid "How many random packets go before the handshake. 0 = no masking by junk."
 msgstr "Сколько случайных пакетов отправить перед рукопожатием. 0 — без маскировки мусором."
 
-#: root/www/luci-static/resources/view/detour/settings.js:291
+#: root/www/luci-static/resources/view/detour/settings.js:293
 msgid "How often an exit is checked with a real request while it fails, has just started, or sends without getting answers. Shorter: a failure is noticed sooner."
 msgstr "Как часто выход проверяется настоящим запросом, пока он не работает, только что запущен или отправляет, не получая ответов. Чаще — сбой замечается быстрее."
 
@@ -1173,7 +1197,7 @@ msgstr "Как часто проверять точку туннеля. Пере
 msgid "How often the pool is rechecked and refreshed with new addresses."
 msgstr "Как часто перепроверять пул и пополнять его новыми адресами."
 
-#: root/www/luci-static/resources/view/detour/settings.js:361
+#: root/www/luci-static/resources/view/detour/settings.js:389
 msgid "How the encrypted servers themselves are found"
 msgstr "Как найти адреса самих шифрованных серверов"
 
@@ -1205,6 +1229,10 @@ msgstr "IPv6"
 msgid "IPv6 does not go through the tunnel. Sites of the policy lose their IPv6 addresses anyway; addresses and lists do not know the IPv6 addresses of a service, so a device could reach it directly over IPv6. With this on, devices use IPv4 for everything (the policies below this one too)."
 msgstr "IPv6 не идёт через туннель. У сайтов политики IPv6-адреса и так скрыты; адреса и списки не знают IPv6-адресов сервиса, и устройство могло бы открыть его напрямую по IPv6. Если включить, устройства используют IPv4 для всего (и для политик ниже этой)."
 
+#: root/www/luci-static/resources/view/detour/settings.js:374
+msgid "If no encrypted server answers"
+msgstr "Если ни один шифрованный сервер не отвечает"
+
 #: root/www/luci-static/resources/view/detour/policy.js:277
 msgid "If no exit works"
 msgstr "Если ни один выход не работает"
@@ -1229,7 +1257,7 @@ msgstr "Используется: %s"
 msgid "Install"
 msgstr "Установить"
 
-#: root/www/luci-static/resources/view/detour/settings.js:388
+#: root/www/luci-static/resources/view/detour/settings.js:416
 msgid "Install sing-box or Xray first"
 msgstr "Сначала установите sing-box или Xray"
 
@@ -1253,7 +1281,11 @@ msgstr "Установка компонентов: %s"
 msgid "Installing the components: %s…"
 msgstr "Устанавливаются компоненты: %s…"
 
-#: root/www/luci-static/resources/view/detour/settings.js:350
+#: root/www/luci-static/resources/view/detour/settings.js:384
+msgid "Intercept DNS on these interfaces too"
+msgstr "Перехватывать DNS ещё и на этих интерфейсах"
+
+#: root/www/luci-static/resources/view/detour/settings.js:352
 msgid "Interception of the devices' DNS"
 msgstr "Перехват DNS устройств"
 
@@ -1317,7 +1349,7 @@ msgstr "Размер мусора от (Jmin)"
 msgid "Junk size to (Jmax)"
 msgstr "Размер мусора до (Jmax)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:374
+#: root/www/luci-static/resources/view/detour/settings.js:402
 msgid "Keep the addresses of policy sites"
 msgstr "Помнить адреса сайтов политик"
 
@@ -1325,7 +1357,7 @@ msgstr "Помнить адреса сайтов политик"
 msgid "Keep the password: without it the file cannot be restored."
 msgstr "Сохраните пароль: без него файл не восстановить."
 
-#: root/www/luci-static/resources/view/detour/settings.js:457
+#: root/www/luci-static/resources/view/detour/settings.js:486
 msgid "Language"
 msgstr "Язык"
 
@@ -1368,11 +1400,11 @@ msgstr "Латинские буквы, цифры и _; используется
 msgid "Latin letters, digits and hyphens: the name is also given to the device in the local DNS (%s). Saving restarts the router's DNS for a few seconds."
 msgstr "Латинские буквы, цифры и дефисы: по этому имени устройство будет видно и в локальном DNS (%s). Сохранение на несколько секунд перезапускает DNS роутера."
 
-#: root/www/luci-static/resources/view/detour/settings.js:402 root/www/luci-static/resources/view/detour/settings.js:410
+#: root/www/luci-static/resources/view/detour/settings.js:430 root/www/luci-static/resources/view/detour/settings.js:438
 msgid "Latin letters, digits and signs, no spaces"
 msgstr "Латинские буквы, цифры и знаки, без пробелов"
 
-#: root/www/luci-static/resources/view/detour/settings.js:499
+#: root/www/luci-static/resources/view/detour/settings.js:528
 msgid "Latin letters, digits, - and _, up to 64"
 msgstr "Латинские буквы, цифры, - и _, не длиннее 64"
 
@@ -1424,7 +1456,7 @@ msgstr "Загрузка…"
 msgid "Local file"
 msgstr "Локальный файл"
 
-#: root/www/luci-static/resources/view/detour/settings.js:400
+#: root/www/luci-static/resources/view/detour/settings.js:428
 msgid "Login"
 msgstr "Логин"
 
@@ -1432,11 +1464,11 @@ msgstr "Логин"
 msgid "Looking up the rules…"
 msgstr "Смотрю правила…"
 
-#: root/www/luci-static/resources/view/detour/settings.js:479
+#: root/www/luci-static/resources/view/detour/settings.js:508
 msgid "Looks like 123456:ABC… from @BotFather"
 msgstr "Должен выглядеть как 123456:ABC… от @BotFather"
 
-#: root/www/luci-static/resources/view/detour/settings.js:514
+#: root/www/luci-static/resources/view/detour/settings.js:543
 msgid "Looks like tk_…"
 msgstr "Должен выглядеть как tk_…"
 
@@ -1448,7 +1480,7 @@ msgstr "Потери"
 msgid "Lower: %s"
 msgstr "Ниже: %s"
 
-#: root/www/luci-static/resources/view/detour/settings.js:540
+#: root/www/luci-static/resources/view/detour/settings.js:569
 msgid "Maintenance"
 msgstr "Обслуживание"
 
@@ -1488,7 +1520,7 @@ msgstr "Память под списки"
 msgid "Memory: the lists take ~%s MB; up to %s MB more can be added (the router has %s MB, %s MB of it stay free for everything else)."
 msgstr "Память: списки занимают ~%s МБ, можно добавить ещё до %s МБ (у роутера %s МБ, из них %s МБ всегда остаются свободными для остального)."
 
-#: root/www/luci-static/resources/view/detour/settings.js:441
+#: root/www/luci-static/resources/view/detour/settings.js:469
 msgid "Messages"
 msgstr "Сообщения"
 
@@ -1504,7 +1536,7 @@ msgstr "Минимум записей"
 msgid "Minimum entries: a number"
 msgstr "Минимум записей — это число"
 
-#: root/www/luci-static/resources/view/detour/settings.js:317
+#: root/www/luci-static/resources/view/detour/settings.js:319
 msgid "Mode"
 msgstr "Режим"
 
@@ -1512,7 +1544,7 @@ msgstr "Режим"
 msgid "Name"
 msgstr "Имя"
 
-#: root/www/luci-static/resources/view/detour/settings.js:387
+#: root/www/luci-static/resources/view/detour/settings.js:415
 msgid "Needs sing-box or Xray: install one on the Components page."
 msgstr "Нужен sing-box или Xray: установите один из них на странице «Компоненты»."
 
@@ -1552,7 +1584,7 @@ msgstr "Новая политика"
 msgid "New subscription"
 msgstr "Новая подписка"
 
-#: root/www/luci-static/resources/view/detour/exits.js:77 root/www/luci-static/resources/view/detour/exits.js:180 root/www/luci-static/resources/view/detour/exits.js:247 root/www/luci-static/resources/view/detour/exits.js:260 root/www/luci-static/resources/view/detour/exits.js:299 root/www/luci-static/resources/view/detour/exits.js:339 root/www/luci-static/resources/view/detour/exits.js:378 root/www/luci-static/resources/view/detour/exits.js:469 root/www/luci-static/resources/view/detour/exits.js:526 root/www/luci-static/resources/view/detour/exits.js:537 root/www/luci-static/resources/view/detour/exits.js:633 root/www/luci-static/resources/view/detour/settings.js:237 root/www/luci-static/resources/view/detour/settings.js:247 root/www/luci-static/resources/detour/addexit.js:69 root/www/luci-static/resources/detour/addexit.js:192 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:87 root/www/luci-static/resources/detour/sitecheckui.js:127 root/www/luci-static/resources/detour/sitecheckui.js:143 root/www/luci-static/resources/detour/warpui.js:90 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:104 root/www/luci-static/resources/detour/warpui.js:234
+#: root/www/luci-static/resources/view/detour/exits.js:77 root/www/luci-static/resources/view/detour/exits.js:180 root/www/luci-static/resources/view/detour/exits.js:247 root/www/luci-static/resources/view/detour/exits.js:260 root/www/luci-static/resources/view/detour/exits.js:299 root/www/luci-static/resources/view/detour/exits.js:339 root/www/luci-static/resources/view/detour/exits.js:378 root/www/luci-static/resources/view/detour/exits.js:469 root/www/luci-static/resources/view/detour/exits.js:526 root/www/luci-static/resources/view/detour/exits.js:537 root/www/luci-static/resources/view/detour/exits.js:633 root/www/luci-static/resources/view/detour/settings.js:239 root/www/luci-static/resources/view/detour/settings.js:249 root/www/luci-static/resources/detour/addexit.js:69 root/www/luci-static/resources/detour/addexit.js:192 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:87 root/www/luci-static/resources/detour/sitecheckui.js:127 root/www/luci-static/resources/detour/sitecheckui.js:143 root/www/luci-static/resources/detour/warpui.js:90 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:104 root/www/luci-static/resources/detour/warpui.js:234
 msgid "No answer from the router"
 msgstr "Роутер не ответил"
 
@@ -1632,15 +1664,19 @@ msgstr "Подписок пока нет."
 msgid "No working exit to compare with."
 msgstr "Нет работающего выхода для сравнения."
 
-#: root/www/luci-static/resources/view/detour/settings.js:241
+#: root/www/luci-static/resources/view/detour/settings.js:193
+msgid "None of them has answered since %s: meanwhile the router asks the provider's DNS, unencrypted. It goes back to them once one answers."
+msgstr "Ни один из них не отвечает с %s: пока роутер спрашивает DNS провайдера без шифрования. Вернётся к ним, как только один ответит."
+
+#: root/www/luci-static/resources/view/detour/settings.js:243
 msgid "Normal level"
 msgstr "Стандартный"
 
-#: root/www/luci-static/resources/view/detour/settings.js:232
+#: root/www/luci-static/resources/view/detour/settings.js:234
 msgid "Normal level."
 msgstr "Стандартный."
 
-#: root/www/luci-static/resources/view/detour/settings.js:232
+#: root/www/luci-static/resources/view/detour/settings.js:234
 msgid "Normal; a verbose log of %s from before is kept until the router restarts."
 msgstr "Стандартный; подробные логи, записанные раньше (%s), хранятся до перезагрузки роутера."
 
@@ -1680,11 +1716,11 @@ msgstr "Установлены не все компоненты: журнал н
 msgid "Not installed: %s - see the log in Components. The other components are installed."
 msgstr "Не установлены: %s — журнал на странице «Компоненты». Остальные компоненты установлены."
 
-#: root/www/luci-static/resources/view/detour/settings.js:321
+#: root/www/luci-static/resources/view/detour/settings.js:323
 msgid "Not managed"
 msgstr "Не управлять"
 
-#: root/www/luci-static/resources/view/detour/settings.js:318
+#: root/www/luci-static/resources/view/detour/settings.js:320
 msgid "Not managed: the provider's DNS, as without Detour. Through the tunnel: the router's queries go through the exits of a policy; the encrypted servers below are the reserve while all of its exits are down. Encrypted: the router always asks the encrypted servers below, directly."
 msgstr "Не управлять: DNS провайдера, как без Detour. Через туннель: запросы роутера идут через выходы политики, а шифрованные серверы ниже — запас, пока все её выходы не работают. Шифрованный: роутер всегда спрашивает шифрованные серверы ниже, напрямую."
 
@@ -1720,15 +1756,15 @@ msgstr "За этот период через выходы ничего не ш�
 msgid "Nothing yet. Use the device - open an app or a site."
 msgstr "Пока ничего. Воспользуйтесь устройством — откройте приложение или сайт."
 
-#: root/www/luci-static/resources/view/detour/settings.js:539
+#: root/www/luci-static/resources/view/detour/settings.js:568
 msgid "Notifications"
 msgstr "Уведомления"
 
-#: root/www/luci-static/resources/view/detour/settings.js:468
+#: root/www/luci-static/resources/view/detour/settings.js:497
 msgid "Notifications are off or not filled in on the router: apply the settings first."
 msgstr "Уведомления на роутере выключены или не заполнены: сначала примените настройки."
 
-#: root/www/luci-static/resources/view/detour/settings.js:444
+#: root/www/luci-static/resources/view/detour/settings.js:472
 msgid "Notify about"
 msgstr "Сообщать о"
 
@@ -1752,15 +1788,15 @@ msgstr "Сейчас: %s, точка %s."
 msgid "Obfuscation password (salamander)"
 msgstr "Пароль обфускации (salamander)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:457
+#: root/www/luci-static/resources/view/detour/settings.js:486
 msgid "Of the messages. Automatically: the language of LuCI."
 msgstr "Язык сообщений. «Автоматически» — язык интерфейса LuCI."
 
-#: root/www/luci-static/resources/view/detour/settings.js:356
+#: root/www/luci-static/resources/view/detour/settings.js:358 root/www/luci-static/resources/view/detour/settings.js:369
 msgid "Off"
 msgstr "Нет"
 
-#: root/www/luci-static/resources/view/detour/settings.js:496
+#: root/www/luci-static/resources/view/detour/settings.js:525
 msgid "On ntfy.sh anyone who knows the name can read the topic, so keep the long random one."
 msgstr "На ntfy.sh тему может читать любой, кто знает её имя, поэтому оставьте длинное случайное."
 
@@ -1780,7 +1816,7 @@ msgstr "По одному в строке: адрес списка http(s) ил�
 msgid "Only Latin letters, digits and hyphens, up to 63."
 msgstr "Только латинские буквы, цифры и дефисы, до 63 знаков."
 
-#: root/www/luci-static/resources/view/detour/settings.js:511
+#: root/www/luci-static/resources/view/detour/settings.js:540
 msgid "Only for a topic with access control: a token tk_… from the account on the server."
 msgstr "Только для темы с ограниченным доступом: токен tk_… из учётной записи на сервере."
 
@@ -1788,7 +1824,7 @@ msgstr "Только для темы с ограниченным доступо�
 msgid "Only for your own server with a self-made certificate."
 msgstr "Только для своего сервера с самодельным сертификатом."
 
-#: root/www/luci-static/resources/view/detour/settings.js:484
+#: root/www/luci-static/resources/view/detour/settings.js:513
 msgid "Only if api.telegram.org is blocked for you and you run a Bot API proxy."
 msgstr "Только если api.telegram.org у вас заблокирован и у вас есть свой прокси Bot API."
 
@@ -1824,7 +1860,7 @@ msgstr "Другие устройства по MAC-адресу, через пр
 msgid "Overview"
 msgstr "Обзор"
 
-#: root/www/luci-static/resources/view/detour/settings.js:484
+#: root/www/luci-static/resources/view/detour/settings.js:513
 msgid "Own Bot API address"
 msgstr "Свой адрес Bot API"
 
@@ -1832,7 +1868,7 @@ msgstr "Свой адрес Bot API"
 msgid "Own server"
 msgstr "Свой сервер"
 
-#: root/www/luci-static/resources/view/detour/settings.js:423
+#: root/www/luci-static/resources/view/detour/settings.js:451
 msgid "Packet mark bits"
 msgstr "Биты метки пакетов"
 
@@ -1844,7 +1880,7 @@ msgstr "Размер пакета в туннеле. Уменьшите (1280), 
 msgid "Packet type numbers (H1–H4) replace the standard WireGuard ones. Must match the server; WARP uses 1, 2, 3, 4."
 msgstr "Номера типов пакетов (H1–H4) вместо стандартных WireGuard. Должны совпадать с сервером; у WARP — 1, 2, 3, 4."
 
-#: root/www/luci-static/resources/view/detour/settings.js:404 root/www/luci-static/resources/detour/backupui.js:134 root/www/luci-static/resources/detour/backupui.js:230 root/www/luci-static/resources/detour/outform.js:53
+#: root/www/luci-static/resources/view/detour/settings.js:432 root/www/luci-static/resources/detour/backupui.js:134 root/www/luci-static/resources/detour/backupui.js:230 root/www/luci-static/resources/detour/outform.js:53
 msgid "Password"
 msgstr "Пароль"
 
@@ -1880,11 +1916,11 @@ msgstr "Закрепить"
 msgid "Ping"
 msgstr "Пинг"
 
-#: root/www/luci-static/resources/view/detour/settings.js:338
+#: root/www/luci-static/resources/view/detour/settings.js:340
 msgid "Plain DNS inside the tunnel: the tunnel itself encrypts it."
 msgstr "Обычный DNS внутри туннеля: шифрует сам туннель."
 
-#: root/www/luci-static/resources/view/detour/settings.js:362
+#: root/www/luci-static/resources/view/detour/settings.js:390
 msgid "Plain DNS, once a start: only to find the addresses of the encrypted servers."
 msgstr "Обычный DNS, один раз при запуске: только чтобы найти адреса шифрованных серверов."
 
@@ -1904,7 +1940,7 @@ msgstr "Политики · %d"
 msgid "Policies:"
 msgstr "Политики:"
 
-#: root/www/luci-static/resources/view/detour/settings.js:333
+#: root/www/luci-static/resources/view/detour/settings.js:335
 msgid "Policy"
 msgstr "Политика"
 
@@ -1959,7 +1995,7 @@ msgstr "Пул: пуст"
 msgid "Popular categories, kept up to date by their authors (runetfreedom, v2fly). Or give your own sources below."
 msgstr "Популярные категории, их поддерживают авторы (runetfreedom, v2fly). Или укажите свои источники ниже."
 
-#: root/www/luci-static/resources/view/detour/settings.js:389
+#: root/www/luci-static/resources/view/detour/settings.js:417
 msgid "Port"
 msgstr "Порт"
 
@@ -1995,7 +2031,7 @@ msgstr "Прокси-выходы: VLESS, VMess, Trojan, Shadowsocks, Hysteria2,
 msgid "Purpose"
 msgstr "Назначение"
 
-#: root/www/luci-static/resources/view/detour/settings.js:493
+#: root/www/luci-static/resources/view/detour/settings.js:522
 msgid "Push notifications without an account: install the ntfy app (Android, iOS) or open ntfy.sh in a browser and subscribe to the topic below."
 msgstr "Push-уведомления без учётной записи: установите приложение ntfy (Android, iOS) или откройте ntfy.sh в браузере и подпишитесь на тему ниже."
 
@@ -2127,11 +2163,11 @@ msgstr "Восстановлено: выходов — %d, политик — %d
 msgid "Restoring the settings"
 msgstr "Восстановление"
 
-#: root/www/luci-static/resources/view/detour/settings.js:305
+#: root/www/luci-static/resources/view/detour/settings.js:307
 msgid "Return to an exit after it works for (s)"
 msgstr "Возвращаться на выход, если он работает (с)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:313
+#: root/www/luci-static/resources/view/detour/settings.js:315
 msgid "Router DNS"
 msgstr "DNS роутера"
 
@@ -2143,7 +2179,7 @@ msgstr "DNS роутера снова идёт через туннель"
 msgid "Router DNS: the policy's exits are down - encrypted DNS directly"
 msgstr "DNS роутера: выходы политики не работают — шифрованный DNS напрямую"
 
-#: root/www/luci-static/resources/view/detour/policies.js:215 root/www/luci-static/resources/view/detour/policy.js:428 root/www/luci-static/resources/view/detour/settings.js:538 root/usr/share/luci/menu.d/luci-app-detour.json:37
+#: root/www/luci-static/resources/view/detour/policies.js:215 root/www/luci-static/resources/view/detour/policy.js:428 root/www/luci-static/resources/view/detour/settings.js:567 root/usr/share/luci/menu.d/luci-app-detour.json:37
 msgid "Routing"
 msgstr "Маршрутизация"
 
@@ -2167,7 +2203,7 @@ msgstr "Выполняется…"
 msgid "Runs on"
 msgstr "Работает на"
 
-#: root/www/luci-static/resources/view/detour/settings.js:384
+#: root/www/luci-static/resources/view/detour/settings.js:412
 msgid "SOCKS5 proxy"
 msgstr "SOCKS5-прокси"
 
@@ -2195,7 +2231,7 @@ msgstr "Сохранено. Вступит в силу после «Примен
 msgid "Saved. The pinned exit takes effect with «Apply»."
 msgstr "Сохранено. Закреплённый выход вступит в силу после «Применить»."
 
-#: root/www/luci-static/resources/view/detour/settings.js:253
+#: root/www/luci-static/resources/view/detour/settings.js:255
 msgid "Saved: %s (%s)."
 msgstr "Сохранено: %s (%s)."
 
@@ -2211,7 +2247,7 @@ msgstr "Время сканирования, с"
 msgid "Security"
 msgstr "Защита"
 
-#: root/www/luci-static/resources/view/detour/settings.js:462
+#: root/www/luci-static/resources/view/detour/settings.js:491
 msgid "Send"
 msgstr "Отправить"
 
@@ -2223,11 +2259,11 @@ msgstr "Пускать этот адрес через"
 msgid "Send this site through"
 msgstr "Пускать этот сайт через"
 
-#: root/www/luci-static/resources/view/detour/settings.js:475
+#: root/www/luci-static/resources/view/detour/settings.js:504
 msgid "Send to Telegram"
 msgstr "Отправлять в Telegram"
 
-#: root/www/luci-static/resources/view/detour/settings.js:494
+#: root/www/luci-static/resources/view/detour/settings.js:523
 msgid "Send to ntfy"
 msgstr "Отправлять в ntfy"
 
@@ -2255,7 +2291,7 @@ msgstr "Сервер: %s"
 msgid "Servers and the choice"
 msgstr "Серверы и выбор"
 
-#: root/www/luci-static/resources/view/detour/settings.js:338
+#: root/www/luci-static/resources/view/detour/settings.js:340
 msgid "Servers in the tunnel"
 msgstr "Серверы в туннеле"
 
@@ -2283,7 +2319,7 @@ msgstr "Поделиться «%s»"
 msgid "Shown in policies, on the overview and in notifications."
 msgstr "Показывается в политиках, на обзоре и в уведомлениях."
 
-#: root/www/luci-static/resources/view/detour/settings.js:416
+#: root/www/luci-static/resources/view/detour/settings.js:444
 msgid "Shown once the settings are applied."
 msgstr "Появится после применения настроек."
 
@@ -2351,6 +2387,10 @@ msgstr "Статистика"
 msgid "Stay"
 msgstr "Остаться"
 
+#: root/www/luci-static/resources/view/detour/settings.js:378
+msgid "Stay without DNS"
+msgstr "Остаться без DNS"
+
 #: root/www/luci-static/resources/view/detour/packages.js:118
 msgid "Still running… the page reloads when it is done."
 msgstr "Ещё выполняется… страница перезагрузится, когда закончится."
@@ -2387,11 +2427,11 @@ msgstr "Telegram (домены и адреса)"
 msgid "Telegram - addresses"
 msgstr "Telegram — адреса"
 
-#: root/www/luci-static/resources/view/detour/settings.js:442
+#: root/www/luci-static/resources/view/detour/settings.js:470
 msgid "Telegram and ntfy can be on together: each message goes to both. Messages go through a working tunnel first, then directly; undelivered ones wait and are sent later."
 msgstr "Telegram и ntfy можно включить вместе: каждое сообщение уйдёт в оба. Сообщения идут сначала через рабочий туннель, потом напрямую; недоставленные ждут и отправляются позже."
 
-#: root/www/luci-static/resources/view/detour/settings.js:461
+#: root/www/luci-static/resources/view/detour/settings.js:490
 msgid "Test message"
 msgstr "Проверочное сообщение"
 
@@ -2591,9 +2631,9 @@ msgstr "Прежние настройки хранятся на роутере �
 msgid "The router already has network interfaces with these names that are not Detour exits: %s. Rename or remove them first."
 msgstr "На роутере уже есть сетевые интерфейсы с такими именами, и это не выходы Detour: %s. Сначала переименуйте или удалите их."
 
-#: root/www/luci-static/resources/view/detour/settings.js:351
-msgid "The router answers the DNS queries devices send to other servers (port 53) and closes DNS-over-TLS and DNS-over-QUIC (port 853): otherwise the site policies do not see them. DNS-over-HTTPS (port 443) cannot be closed this way: switch off \"secure DNS\" in the browsers. Auto: on while a policy has sites or domain lists."
-msgstr "Роутер сам отвечает на DNS-запросы устройств к чужим серверам (порт 53) и закрывает DNS-over-TLS и DNS-over-QUIC (порт 853) — иначе политики по сайтам их не видят. DNS-over-HTTPS (порт 443) так не закрыть: выключите «Защищённый DNS» в браузерах. Авто — включено, пока у какой-нибудь политики есть сайты или списки доменов."
+#: root/www/luci-static/resources/view/detour/settings.js:353
+msgid "The router answers the DNS queries devices send to other servers (port 53) and closes DNS-over-TLS and DNS-over-QUIC (port 853): otherwise the site policies do not see them. Queries to a DNS server of the home network itself (Pi-hole, AdGuard Home) are left as they are. Auto: on while a policy has sites or domain lists."
+msgstr "Роутер сам отвечает на DNS-запросы, которые устройства шлют другим серверам (порт 53), и закрывает DNS-over-TLS и DNS-over-QUIC (порт 853): иначе политики сайтов их не видят. Запросы к DNS-серверу в самой домашней сети (Pi-hole, AdGuard Home) не трогаются. «Авто» — включено, пока у какой-нибудь политики есть сайты или списки доменов."
 
 #: root/www/luci-static/resources/detour/backupui.js:183
 msgid "The router did not answer in time (%s). The restore may still be running: open the Overview in a minute."
@@ -2615,7 +2655,7 @@ msgstr "Других сетей у роутера нет."
 msgid "The router is still collecting the logs, try again in a few minutes."
 msgstr "Роутер ещё собирает логи, попробуйте через несколько минут."
 
-#: root/www/luci-static/resources/view/detour/settings.js:333
+#: root/www/luci-static/resources/view/detour/settings.js:335
 msgid "The router's queries go through its exits."
 msgstr "Через её выходы идут запросы роутера."
 
@@ -2683,7 +2723,7 @@ msgstr "Адрес подписки должен начинаться с http://
 msgid "The subscription, its servers and the exit are removed. Policies that use only this exit are left without an exit - their traffic is blocked until you choose another one."
 msgstr "Будут удалены подписка, её серверы и выход. Политики, у которых это единственный выход, останутся без выхода — их трафик блокируется, пока вы не выберете другой."
 
-#: root/www/luci-static/resources/view/detour/settings.js:467
+#: root/www/luci-static/resources/view/detour/settings.js:496
 msgid "The test message is on its way: it arrives within a minute."
 msgstr "Проверочное сообщение отправлено: придёт в течение минуты."
 
@@ -2695,7 +2735,7 @@ msgstr "Трафик идёт через выбранные выходы."
 msgid "The tunnel is up (the handshake is fresh), but nothing gets through it: the server does not let the traffic out to the internet, or what goes through the tunnel is filtered."
 msgstr "Туннель поднят (рукопожатие свежее), но через него ничего не проходит: сервер не выпускает трафик в интернет или то, что идёт через туннель, фильтруется."
 
-#: root/www/luci-static/resources/view/detour/settings.js:519
+#: root/www/luci-static/resources/view/detour/settings.js:548
 msgid "The verbose level is only for diagnosing the system. It switches itself off after 24 hours."
 msgstr "Подробный уровень нужен только для диагностики системы. Он автоматически отключается через 24 часа."
 
@@ -2763,7 +2803,7 @@ msgstr "Через другой выход, когда провайдер бло
 msgid "Through another exit when the provider blocks this server (for example through WARP). If that exit stops, this one stops too - nothing goes directly."
 msgstr "Через другой выход, когда провайдер блокирует этот сервер (например, через WARP). Если тот выход остановится, этот тоже — напрямую ничего не пойдёт."
 
-#: root/www/luci-static/resources/view/detour/settings.js:364
+#: root/www/luci-static/resources/view/detour/settings.js:392
 msgid "Through the plain servers of each provider"
 msgstr "Через обычные серверы каждого провайдера"
 
@@ -2779,11 +2819,11 @@ msgstr "Через политику %s, сейчас через выход «%s�
 msgid "Through the policy %s; no exit works now - blocked."
 msgstr "Через политику %s; сейчас ни один выход не работает — заблокирован."
 
-#: root/www/luci-static/resources/view/detour/settings.js:322
+#: root/www/luci-static/resources/view/detour/settings.js:324
 msgid "Through the tunnel"
 msgstr "Через туннель"
 
-#: root/www/luci-static/resources/view/detour/settings.js:365
+#: root/www/luci-static/resources/view/detour/settings.js:393
 msgid "Through these servers for all"
 msgstr "Через эти серверы для всех"
 
@@ -2803,7 +2843,7 @@ msgstr "Раз"
 msgid "To check it or measure its speed before a policy uses it"
 msgstr "Чтобы проверить его или измерить скорость, пока его не использует ни одна политика"
 
-#: root/www/luci-static/resources/view/detour/settings.js:461
+#: root/www/luci-static/resources/view/detour/settings.js:490
 msgid "To every channel that is on, with the applied settings: apply the changes first."
 msgstr "Во все включённые каналы, с применёнными настройками: сначала примените изменения."
 
@@ -2815,11 +2855,11 @@ msgstr "Сегодня"
 msgid "Today:"
 msgstr "Сегодня:"
 
-#: root/www/luci-static/resources/view/detour/settings.js:495
+#: root/www/luci-static/resources/view/detour/settings.js:524
 msgid "Topic"
 msgstr "Тема"
 
-#: root/www/luci-static/resources/view/detour/settings.js:393
+#: root/www/luci-static/resources/view/detour/settings.js:421
 msgid "Traffic"
 msgstr "Трафик"
 
@@ -2943,7 +2983,7 @@ msgstr "VPN включён"
 msgid "VPN «%s»"
 msgstr "VPN «%s»"
 
-#: root/www/luci-static/resources/view/detour/settings.js:241
+#: root/www/luci-static/resources/view/detour/settings.js:243
 msgid "Verbose level"
 msgstr "Подробный"
 
@@ -2959,7 +2999,7 @@ msgstr "Подробный журнал включён на %d ч"
 msgid "Verbose log: its time is over, the normal level again"
 msgstr "Подробный журнал: время вышло, снова стандартный уровень"
 
-#: root/www/luci-static/resources/view/detour/settings.js:231
+#: root/www/luci-static/resources/view/detour/settings.js:233
 msgid "Verbose until %s; the log takes %s."
 msgstr "Подробный до %s; логи занимают %s."
 
@@ -3079,7 +3119,7 @@ msgstr "Куда пойдёт:"
 msgid "Where the WARP tunnel lands decides what it can open: the Moscow point DME filters sites. Points are airport codes (HEL - Helsinki, ARN - Stockholm, WAW - Warsaw), countries are two-letter codes."
 msgstr "От точки, куда попадает туннель WARP, зависит, что через него открывается: московская точка DME фильтрует сайты. Точки — коды аэропортов (HEL — Хельсинки, ARN — Стокгольм, WAW — Варшава), страны — двухбуквенные коды."
 
-#: root/www/luci-static/resources/view/detour/settings.js:314
+#: root/www/luci-static/resources/view/detour/settings.js:316
 msgid "Where the router and the devices of the network learn the addresses of sites, and what is done with DNS queries that go past the router."
 msgstr "Откуда роутер и устройства сети узнают адреса сайтов и что делать с DNS-запросами мимо роутера."
 
@@ -3087,7 +3127,7 @@ msgstr "Откуда роутер и устройства сети узнают 
 msgid "Which browser the handshake imitates (uTLS). Reality needs one; chrome if unsure."
 msgstr "Какой браузер изображает рукопожатие (uTLS). Для Reality обязателен; если не знаете — chrome."
 
-#: root/www/luci-static/resources/view/detour/settings.js:445
+#: root/www/luci-static/resources/view/detour/settings.js:473
 msgid "While the provider's internet is gone (and 3 minutes after it is back) nothing is said about the exits: they fall and rise with the line, one message about the line says it all."
 msgstr "Пока у провайдера нет интернета (и 3 минуты после возвращения), о выходах не сообщается: они падают и поднимаются вместе с линией, хватит одного сообщения о ней."
 
@@ -3103,9 +3143,13 @@ msgstr "Wi-Fi «%s»"
 msgid "Wi-Fi «%s», signal %d dBm"
 msgstr "Wi-Fi «%s», сигнал %d дБм"
 
-#: root/www/luci-static/resources/view/detour/settings.js:400
+#: root/www/luci-static/resources/view/detour/settings.js:428
 msgid "With a login and a password the proxy asks for them; without, anyone in the home network can use it."
 msgstr "С логином и паролем прокси их спрашивает; без них им может пользоваться любое устройство домашней сети."
+
+#: root/www/luci-static/resources/view/detour/settings.js:367
+msgid "With the interception"
+msgstr "Вместе с перехватом"
 
 #: root/www/luci-static/resources/view/detour/exits.js:179 root/www/luci-static/resources/view/detour/exits.js:536
 msgid "Works: answer in %d ms, the internet sees the address %s (%s)."
@@ -3127,7 +3171,7 @@ msgstr "Выходы Xray: XHTTP, конфиги Xray, шифрование VLES
 msgid "Xray is not installed: install it here or choose sing-box."
 msgstr "Xray не установлен: установите его здесь или выберите sing-box."
 
-#: root/www/luci-static/resources/view/detour/settings.js:506
+#: root/www/luci-static/resources/view/detour/settings.js:535
 msgid "Your own server, if you run one."
 msgstr "Свой сервер, если он у вас есть."
 
@@ -3139,7 +3183,7 @@ msgstr "ошибка TLS или сертификата"
 msgid "a key does not look like a WireGuard key"
 msgstr "ключ не похож на ключ WireGuard"
 
-#: root/www/luci-static/resources/view/detour/settings.js:452
+#: root/www/luci-static/resources/view/detour/settings.js:480
 msgid "a list failed to update"
 msgstr "список не обновился"
 
@@ -3147,15 +3191,15 @@ msgstr "список не обновился"
 msgid "a local address (%s): never through a tunnel"
 msgstr "локальный адрес (%s): никогда через туннель"
 
-#: root/www/luci-static/resources/view/detour/settings.js:455
+#: root/www/luci-static/resources/view/detour/settings.js:483
 msgid "a new version of Detour is out (checked once a day)"
 msgstr "вышла новая версия Detour (проверяется раз в сутки)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:449
+#: root/www/luci-static/resources/view/detour/settings.js:477
 msgid "a policy has no working exit, its traffic is blocked (and when it works again)"
 msgstr "у политики не осталось работающих выходов, её трафик заблокирован (и когда она заработает снова)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:448
+#: root/www/luci-static/resources/view/detour/settings.js:476
 msgid "a policy moved to another exit, WARP moved to another point"
 msgstr "политика перешла на другой выход, WARP перешёл на другую точку"
 
@@ -3171,11 +3215,11 @@ msgstr "прокси без сервера или порта"
 msgid "a site of the policy %s"
 msgstr "сайт политики %s"
 
-#: root/www/luci-static/resources/view/detour/settings.js:454
+#: root/www/luci-static/resources/view/detour/settings.js:482
 msgid "a subscription ends in 3 days or 90% of its traffic is used"
 msgstr "подписка закончится через 3 дня или израсходовано 90% трафика"
 
-#: root/www/luci-static/resources/view/detour/settings.js:453
+#: root/www/luci-static/resources/view/detour/settings.js:481
 msgid "a subscription failed to update"
 msgstr "подписка не обновилась"
 
@@ -3227,11 +3271,11 @@ msgstr "всегда напрямую"
 msgid "always last"
 msgstr "всегда последним"
 
-#: root/www/luci-static/resources/view/detour/settings.js:446
+#: root/www/luci-static/resources/view/detour/settings.js:474
 msgid "an exit stopped responding"
 msgstr "выход перестал отвечать"
 
-#: root/www/luci-static/resources/view/detour/settings.js:447
+#: root/www/luci-static/resources/view/detour/settings.js:475
 msgid "an exit works again"
 msgstr "выход снова работает"
 
@@ -3263,7 +3307,7 @@ msgstr "любое устройство"
 msgid "as configured (by sites and lists)"
 msgstr "как настроено (по сайтам и спискам)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:458
+#: root/www/luci-static/resources/view/detour/settings.js:487
 msgid "automatically"
 msgstr "автоматически"
 
@@ -3475,7 +3519,7 @@ msgstr "вернуться на него"
 msgid "handshake, no answer"
 msgstr "рукопожатие есть, ответа нет"
 
-#: root/www/luci-static/resources/view/detour/settings.js:488 root/www/luci-static/resources/view/detour/settings.js:509
+#: root/www/luci-static/resources/view/detour/settings.js:517 root/www/luci-static/resources/view/detour/settings.js:538
 msgid "http(s) address"
 msgstr "адрес http(s)"
 
@@ -3679,7 +3723,7 @@ msgstr "уведомления (%s)"
 msgid "now"
 msgstr "сейчас"
 
-#: root/www/luci-static/resources/view/detour/settings.js:506
+#: root/www/luci-static/resources/view/detour/settings.js:535
 msgid "ntfy server"
 msgstr "Сервер ntfy"
 
@@ -3923,7 +3967,7 @@ msgstr "порт %s в политике %s"
 msgid "the previous list stays in use"
 msgstr "используется прежний список"
 
-#: root/www/luci-static/resources/view/detour/settings.js:451
+#: root/www/luci-static/resources/view/detour/settings.js:479
 msgid "the provider's internet went away and came back"
 msgstr "пропал и вернулся интернет у провайдера"
 
@@ -3939,13 +3983,17 @@ msgstr "нужен восстановленным выходам или DNS"
 msgid "the router itself (%s)"
 msgstr "самом роутере (%s)"
 
-#: root/www/luci-static/resources/view/detour/settings.js:450
+#: root/www/luci-static/resources/view/detour/settings.js:478
 msgid "the router rebooted: how many exits came up"
 msgstr "роутер перезагрузился: сколько выходов поднялось"
 
 #: root/www/luci-static/resources/view/detour/packages.js:21
 msgid "the router's encrypted DNS"
 msgstr "зашифрованный DNS роутера"
+
+#: root/www/luci-static/resources/view/detour/settings.js:484
+msgid "the router's encrypted DNS servers stopped answering (and work again)"
+msgstr "шифрованные DNS-серверы роутера перестали отвечать (и снова работают)"
 
 #: root/www/luci-static/resources/detour/addexit.js:29
 msgid "the scheme «%s» is not supported"

@@ -58,7 +58,8 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - **Traffic:** per device and per exit, through the VPN and directly, for a day, 3, 7 and 30 days, and 12 months.
 
 **Other**
-- The router's own DNS: through a tunnel with an encrypted fallback (DoH/DoT/DoQ), or always encrypted.
+- The router's own DNS: through a tunnel with an encrypted fallback (DoH/DoT/DoQ), or always encrypted. While none of the encrypted servers answers (checked every 30 s) the router asks the provider's DNS and goes back to them once one answers (`dns_plain_fallback '0'`: stays without DNS). Detour does not edit /etc/config/dhcp: dnsmasq gets `no-resolv` and its upstreams from Detour's own files in its conf-dir (`detour.conf`, `.detour.servers`), gone with the package.
+- Devices' DNS: port 53 is answered by the router, DoT/DoQ (853) is refused, and so is DNS over HTTPS of the known public resolvers (`/usr/share/detour/doh.txt`: their names answer "no such name", their own addresses refuse port 443; Firefox turns its DoH off by itself). A DNS server of the home network (Pi-hole on another subnet of the router) is left alone; `dns_ifs` adds interfaces such as tailscale0.
 - A SOCKS5 proxy on the router for apps that take one (sing-box or Xray): its traffic by the policies or all through one policy, with its failover and kill-switch; only on the home networks, an optional login.
 - Notifications through Telegram, ntfy (ntfy.sh or your own server) or both, 9 event types, in English or Russian, queued while the service is unreachable.
 - Other programs' traffic can be left out of every policy (`bypass_user`).
@@ -189,6 +190,10 @@ config main 'main'
 	option lists_mem_reserve '150' # memory kept free after loading lists, MB (default 12 % of RAM, 32 to 96)
 	option dns 'tunnel'           # router DNS: off | tunnel | encrypted
 	option dns_policy 'vpn'       # policy carrying the router's DNS (tunnel mode)
+	option force_dns '1'          # devices' DNS to the router, 853 refused (default: while a policy has sites or domain lists)
+	option doh_block '1'          # DoH of the public resolvers refused (default: with force_dns)
+	list dns_ifs 'tailscale0'     # intercept DNS on these interfaces too (zt* = every name starting so)
+	option dns_plain_fallback '1' # the encrypted servers all silent: the provider's DNS meanwhile (0 = stay without DNS)
 	option dns_provider 'quad9'   # encrypted resolver: adguard | cloudflare | google | quad9 | opendns; none = list dns_fallback
 	option dns_proto 'tls'        # its protocol: https | tls | quic | dnscrypt (those it has; default its first)
 	list dns_fallback 'quic://dns.adguard-dns.com'  # without a provider: your own addresses (quic/tls/https/sdns)
@@ -268,7 +273,7 @@ config notify 'notify'
 	option tg_chat '123456'
 	# ntfy: option ntfy_topic 'detour-…' (a secret: anyone who knows it reads it on ntfy.sh);
 	#       option ntfy_url 'https://ntfy.example.org' (default https://ntfy.sh); option ntfy_token 'tk_…'
-	list event 'exit_down'        # exit_down exit_up switch all_down boot wan list_fail sub_fail sub_expire update
+	list event 'exit_down'        # exit_down exit_up switch all_down boot wan list_fail sub_fail sub_expire update dns
 ```
 
 A direct policy placed first works as "always direct"; placed below a VPN policy it is only an exception for what that policy did not take. A policy left without a single valid exit stays in force and blocks its traffic.
@@ -475,7 +480,7 @@ cat /tmp/detour/engines.err                   # engine errors
 | Symptom | What to check |
 |---|---|
 | A site in a policy does not open | Whether the exit works ("Check" on the Exits page). If every exit of the policy is down, that is the kill-switch. |
-| A site goes directly although it should go through the VPN | The device uses DNS bypassing the router (DoH in the browser): turn it off or add the site's addresses. Site check helps. |
+| A site goes directly although it should go through the VPN | The device uses DNS bypassing the router (DoH of a resolver that is not in doh.txt, or doh_block off): turn it off or add the site's addresses. Site check helps. |
 | A proxy exit does not come up | `cat /tmp/detour/engines.err`, `sing-box check -c /tmp/detour/engines/<name>.json`. |
 | A subscription does not update | Its card on the Exits page or `cat /tmp/detour/subs/<name>.status`. |
 | No notifications | Settings → test message; `notify_queued` in `detour status`. |
@@ -490,7 +495,7 @@ cat /tmp/detour/engines.err                   # engine errors
 
 - Only IPv4 goes through tunnels; IPv6 for policy traffic is rejected.
 - No schedules, ad blocking or remote access to the home network through the VPN.
-- Devices' encrypted DNS (DoH) bypasses domain rules; DoT/DoQ is blocked.
+- Devices' DNS over HTTPS to a resolver that is not in doh.txt (a private one, a CDN address) bypasses domain rules; DoT/DoQ is refused. The public resolvers' addresses refuse HTTPS to the home network altogether (https://1.1.1.1 too), and a device in strict "secure DNS" mode loses its DNS: switch doh_block off for it.
 
 ## License
 

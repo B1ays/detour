@@ -77,7 +77,7 @@ export function archive() {
 	}
 	for (let k in sort(keys(counts))) ct += sprintf('%s %d\n', k, counts[k]);
 	put('net/conntrack.txt', ct);
-	put('net/dnsmasq.txt', cmd('ls -l /tmp/dnsmasq.d /tmp/dnsmasq.*.d 2>/dev/null; cat /tmp/detour/dns.servers 2>/dev/null'));
+	put('net/dnsmasq.txt', cmd('ls -l /tmp/dnsmasq.d /tmp/dnsmasq.*.d 2>/dev/null; head -50 /tmp/dnsmasq.*.d/detour.conf /tmp/dnsmasq.*.d/.detour.servers 2>/dev/null'));
 
 	// the system
 	put('system.txt', join('\n', map([ 'cat /etc/openwrt_release', 'uname -a', 'uptime', 'free', 'df -h', 'cat /proc/loadavg',

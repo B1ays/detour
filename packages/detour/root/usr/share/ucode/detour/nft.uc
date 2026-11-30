@@ -23,7 +23,7 @@ function pol_chained(p) { return p.enabled && !p.direct; }
 
 // names of sets/chains/maps this config needs
 function wanted(cfg) {
-	const sets = { lan_ifs: 1, bypass4: 1, bypass6: 1, exit_devs: 1 };
+	const sets = { lan_ifs: 1, bypass4: 1, bypass6: 1, exit_devs: 1, doh4: 1, doh6: 1 };
 	const chains = { classify: 1, prerouting: 1, output: 1, killswitch: 1, v6block: 1, dnsredir: 1, dotblock: 1, blockrej: 1, podirect: 1 };
 	for (let p in cfg.policies) {
 		for (let k in [ 'dev', 'dst4', 'dst6', 'dom4', 'dom6', 'src4', 'src6', 'ifs' ]) sets[sprintf('%s_p%d', k, p.id)] = 1;
@@ -78,6 +78,8 @@ export function render(cfg, active, opts) {
 	add('table inet detour {');
 	add('\tset lan_ifs { type ifname; }');
 	add('\tset exit_devs { type ifname; }');
+	add('\tset doh4 { type ipv4_addr; }');
+	add('\tset doh6 { type ipv6_addr; }');
 	add(sprintf('\tset bypass4 { type ipv4_addr; flags interval; elements = { %s }; }', join(', ', PRIVATE4)));
 	add(sprintf('\tset bypass6 { type ipv6_addr; flags interval; elements = { %s }; }', join(', ', PRIVATE6)));
 	for (let p in cfg.policies) {
@@ -124,7 +126,7 @@ export function render(cfg, active, opts) {
 	for (let p in cfg.policies) { push(chains, sprintf('lv4_p%d', p.id)); push(chains, sprintf('lv6_p%d', p.id)); }
 	for (let ch in chains) add(sprintf('flush chain %s %s', T, ch));
 	add(sprintf('flush map %s pol2exit', T));
-	for (let s in [ 'lan_ifs', 'exit_devs' ]) add(sprintf('flush set %s %s', T, s));
+	for (let s in [ 'lan_ifs', 'exit_devs', 'doh4', 'doh6' ]) add(sprintf('flush set %s %s', T, s));
 	for (let p in cfg.policies)
 		for (let k in [ 'dev', 'dst4', 'dst6', 'src4', 'src6', 'ifs' ]) add(sprintf('flush set %s %s_p%d', T, k, p.id));
 
@@ -309,12 +311,31 @@ export function render(cfg, active, opts) {
 	if (full) add(full_rule);
 
 	// 12. DNS of LAN devices goes to the router (domain policies need it): redirect :53, block DoT/DoQ :853
+	// where the intercepted DNS comes from: the home networks and main.dns_ifs (a VPN on the router: tailscale0, zt*)
+	const dns_in = [ 'iifname @lan_ifs', ...map(cfg.main.dns_ifs ?? [], (d) => sprintf('iifname "%s"', d)) ];
 	if (cfg.main.force_dns) {
-		add(sprintf('add rule %s dnsredir iifname != @lan_ifs return', T));
 		add(sprintf('add rule %s dnsredir fib daddr type local return', T));
-		add(sprintf('add rule %s dnsredir meta l4proto { tcp, udp } th dport 53 counter redirect to :53 comment "LAN DNS -> router"', T));
-		add(sprintf('add rule %s dotblock ct state established,related return', T));
-		add(sprintf('add rule %s dotblock iifname @lan_ifs meta l4proto { tcp, udp } th dport 853 counter reject comment "DoT/DoQ bypasses domain policies"', T));
+		// a DNS server of the home network itself (Pi-hole, AdGuard Home): asked as the device wants
+		add(sprintf('add rule %s dnsredir fib daddr oifname @lan_ifs return comment "a DNS server of the home network"', T));
+		for (let w in dns_in)
+			add(sprintf('add rule %s dnsredir %s meta l4proto { tcp, udp } th dport 53 counter redirect to :53 comment "LAN DNS -> router"', T, w));
+	}
+	if (cfg.main.force_dns || cfg.main.doh_block) add(sprintf('add rule %s dotblock ct state established,related return', T));
+	if (cfg.main.force_dns)
+		for (let w in dns_in)
+			add(sprintf('add rule %s dotblock %s meta l4proto { tcp, udp } th dport 853 counter reject comment "DoT/DoQ bypasses domain policies"', T, w));
+	// DNS over HTTPS of the known public resolvers (doh.txt): refused at once (a TCP reset), the browser falls back to
+	// the system's DNS - the router. QUIC (DoH3) too.
+	if (cfg.main.doh_block) {
+		const doh = opts.doh ?? { v4: [], v6: [] };
+		if (length(doh.v4)) add(sprintf('add element %s doh4 { %s }', T, join(', ', doh.v4)));
+		if (length(doh.v6)) add(sprintf('add element %s doh6 { %s }', T, join(', ', doh.v6)));
+		for (let w in dns_in) {
+			add(sprintf('add rule %s dotblock %s ip daddr @doh4 tcp dport 443 counter reject with tcp reset comment "DoH bypasses the router DNS"', T, w));
+			add(sprintf('add rule %s dotblock %s ip daddr @doh4 udp dport 443 counter reject', T, w));
+			add(sprintf('add rule %s dotblock %s ip6 daddr @doh6 tcp dport 443 counter reject with tcp reset', T, w));
+			add(sprintf('add rule %s dotblock %s ip6 daddr @doh6 udp dport 443 counter reject', T, w));
+		}
 	}
 	return join('\n', L) + '\n';
 };

@@ -78,7 +78,8 @@ export function apply(cfg, active) {
 	dns.prepare(cfg);
 	active ??= active_map(cfg);
 	const uids = skip_uid(cfg);
-	const text = nft.render(cfg, active, { skip_uid: uids, stale: nft.stale(cfg) });
+	const doh = cfg.main.doh_block ? dns.doh_list() : null;
+	const text = nft.render(cfg, active, { skip_uid: uids, stale: nft.stale(cfg), doh });
 	const r = nft.apply(text);
 	const errors = [ ...cfg.errors ];
 	if (r.code != 0) {
@@ -94,7 +95,7 @@ export function apply(cfg, active) {
 	else {
 		// the same rules for an empty table (no removals of old objects, exits as chosen at boot); flash is
 		// written only when they change
-		const good = nft.render(cfg, active_map(cfg, true), { skip_uid: uids });
+		const good = nft.render(cfg, active_map(cfg, true), { skip_uid: uids, doh });
 		if (fs.readfile(GOOD) != good) {
 			fs.mkdir(core.PERSIST);
 			fs.writefile(GOOD + '.tmp', good);
@@ -110,18 +111,12 @@ export function apply(cfg, active) {
 	for (let e in cfg.exits) (e.enabled ? net.ensure_route(e) : net.drop_route(e));
 	save_active(active);
 
+	// the upstreams first (the conf names their file), then the conf: a dnsmasq that starts meanwhile finds both.
+	// tunnel: the daemon switches to the encrypted servers while the policy's exits are down; encrypted: always
+	// them (the daemon falls back to the provider's DNS while they are all silent, main.dns_plain_fallback)
+	if (dns.managed(cfg)) { for (let d in dns.confdirs()) fs.mkdir(d); dns.write_servers(cfg, cfg.main.dns); }
 	let restart = dns.write_conf(cfg);
-	if (cfg.main.dns == 'tunnel') {
-		dns.write_servers(cfg, 'tunnel');
-		if (dns.ensure_uci(true)) restart = true;
-	}
-	else if (cfg.main.dns == 'encrypted') {
-		// the router always resolves through dnsproxy (the encrypted resolvers), directly - the daemon
-		// does not switch anything in this mode
-		dns.write_servers(cfg, 'encrypted');
-		if (dns.ensure_uci(true)) restart = true;
-	}
-	else if (dns.ensure_uci(false)) restart = true;
+	if (dns.legacy_uci_cleanup()) restart = true;
 	return { ok: r.code == 0, errors, dns_restart: restart };
 };
 
@@ -146,7 +141,7 @@ export function start() {
 			net.remove_all();
 		}
 		let restart = dns.remove_conf();
-		if (dns.ensure_uci(false)) restart = true;
+		if (dns.legacy_uci_cleanup()) restart = true;
 		if (restart && core.run('pidof dnsmasq').code == 0) dns.restart();
 		return { ok: true, errors: [ 'disabled' ] };
 	}
@@ -173,7 +168,7 @@ export function purge() {
 	net.remove_all(true);      // the table names leave rt_tables too
 
 	let restart = dns.remove_conf();
-	if (dns.ensure_uci(false)) restart = true;
+	if (dns.legacy_uci_cleanup()) restart = true;
 	fs.unlink(DOMSAVE);
 	fs.unlink(GOOD);
 	fs.unlink(ACTIVE);

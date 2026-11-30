@@ -188,7 +188,9 @@ const DnsServers = form.Value.extend({
 					ev.preventDefault(); self.list.push({ id: f.id, proto: f.proto }); self.adding = false; self.open = f.id; draw();
 				} }, [ E('strong', {}, f.name), ' ', E('span', { 'class': 'detour-muted' }, f.sub) ]);
 			})) : '';
+			const plain = self.health && self.health.plain;
 			node.replaceChildren(E('div', { 'class': 'cbi-value-description' }, _('All of them are asked at once and the first answer is taken. A server that stops answering is skipped until it answers again.')),
+				plain ? E('div', { 'class': 'alert-message warning' }, _('None of them has answered since %s: meanwhile the router asks the provider\'s DNS, unencrypted. It goes back to them once one answers.').format(new Date(plain * 1000).toLocaleTimeString())) : '',
 				E('div', { 'class': 'detour-dns-list' }, cards), add, choose);
 		};
 		const poll = function(t0) {
@@ -348,7 +350,7 @@ return view.extend({
 		o.depends('dns', 'encrypted');
 
 		o = s.taboption('dns', form.ListValue, 'force_dns', _('Interception of the devices\' DNS'),
-			_('The router answers the DNS queries devices send to other servers (port 53) and closes DNS-over-TLS and DNS-over-QUIC (port 853): otherwise the site policies do not see them. DNS-over-HTTPS (port 443) cannot be closed this way: switch off "secure DNS" in the browsers. Auto: on while a policy has sites or domain lists.'));
+			_('The router answers the DNS queries devices send to other servers (port 53) and closes DNS-over-TLS and DNS-over-QUIC (port 853): otherwise the site policies do not see them. Queries to a DNS server of the home network itself (Pi-hole, AdGuard Home) are left as they are. Auto: on while a policy has sites or domain lists.'));
 		o.widget = 'radio';
 		o.orientation = 'horizontal';
 		o.value('auto', _('Auto'));
@@ -357,6 +359,32 @@ return view.extend({
 		o.cfgvalue = function(section_id) { const v = uci.get('detour', section_id, 'force_dns'); return (v == '1' || v == '0') ? v : 'auto'; };
 		o.write = function(section_id, v) { if (v == 'auto') uci.unset('detour', section_id, 'force_dns'); else uci.set('detour', section_id, 'force_dns', v); };
 		o.remove = function(section_id) { uci.unset('detour', section_id, 'force_dns'); };
+
+		o = s.taboption('dns', form.ListValue, 'doh_block', _('DNS over HTTPS of public servers'),
+			_('Browsers and apps with «secure DNS» ask Cloudflare, Google, Quad9, AdGuard and other public servers over HTTPS, past the router - the site policies do not see those queries. Closed: their names do not resolve and their addresses refuse HTTPS, so the browser asks the router (Firefox switches its DNS over HTTPS off by itself). Only the servers\' own addresses are closed, no sites.'));
+		o.widget = 'radio';
+		o.orientation = 'horizontal';
+		o.value('auto', _('With the interception'));
+		o.value('1', _('Always'));
+		o.value('0', _('Off'));
+		o.cfgvalue = function(section_id) { const v = uci.get('detour', section_id, 'doh_block'); return (v == '1' || v == '0') ? v : 'auto'; };
+		o.write = function(section_id, v) { if (v == 'auto') uci.unset('detour', section_id, 'doh_block'); else uci.set('detour', section_id, 'doh_block', v); };
+		o.remove = function(section_id) { uci.unset('detour', section_id, 'doh_block'); };
+
+		o = s.taboption('dnsadv', form.ListValue, 'dns_plain_fallback', _('If no encrypted server answers'),
+			_('Checked every 30 s. The provider\'s DNS keeps the internet working, but the provider sees the queries and may answer blocked sites falsely; without DNS the router and the devices open nothing until a server answers.'));
+		o.widget = 'radio';
+		o.value('1', _('Ask the provider\'s DNS meanwhile'));
+		o.value('0', _('Stay without DNS'));
+		o.default = '1';
+		o.depends('dns', 'tunnel');
+		o.depends('dns', 'encrypted');
+		o.retain = true;
+
+		o = s.taboption('dnsadv', form.DynamicList, 'dns_ifs', _('Intercept DNS on these interfaces too'),
+			_('A VPN of the router whose clients should use the router\'s DNS: tailscale0, zt* (* at the end: every name that starts so). Only DNS - their traffic does not go by the policies.'));
+		o.placeholder = 'tailscale0';
+		o.validate = function(section_id, v) { return (!v || /^[A-Za-z0-9_.-]{1,14}\*?$/.test(v) && v.length <= 15) ? true : _('An interface name, * only at the end'); };
 
 		o = s.taboption('dnsadv', form.ListValue, '_dns_boot', _('How the encrypted servers themselves are found'),
 			_('Plain DNS, once a start: only to find the addresses of the encrypted servers.'));
@@ -453,7 +481,8 @@ return view.extend({
 		o.value('sub_fail', _('a subscription failed to update'));
 		o.value('sub_expire', _('a subscription ends in 3 days or 90% of its traffic is used'));
 		o.value('update', _('a new version of Detour is out (checked once a day)'));
-		o.default = 'exit_down exit_up all_down switch boot wan list_fail sub_fail sub_expire update';
+		o.value('dns', _('the router\'s encrypted DNS servers stopped answering (and work again)'));
+		o.default = 'exit_down exit_up all_down switch boot wan list_fail sub_fail sub_expire update dns';
 		o = s.option(form.ListValue, 'lang', _('Language'), _('Of the messages. Automatically: the language of LuCI.'));
 		o.value('', _('automatically'));
 		o.value('en', 'English');

@@ -12,6 +12,9 @@ excnt() { ip netns exec ex$1 nft list chain ip exnat cnt 2>/dev/null | sed -n 's
 skuid() { nft list chain inet detour output | grep skuid | sed -n 's/.*skuid \([0-9]*\).*/\1/p'; }
 # the whole command line of the running dnsproxy (ps w cuts long ones)
 dpargs() { for p in $(pidof dnsproxy); do tr '\0' ' ' < /proc/$p/cmdline; echo; done; }
+# Detour's upstreams for dnsmasq: its servers-file in the conf-dir, named by its own conf (not /etc/config/dhcp)
+srvf() { ls /tmp/dnsmasq.*.d/.detour.servers 2>/dev/null | head -n1; }
+managed() { grep -qx no-resolv /tmp/dnsmasq.*.d/detour.conf 2>/dev/null && grep -q "^servers-file=$(srvf)$" /tmp/dnsmasq.*.d/detour.conf && echo yes || echo no; }
 
 apk info -e dnsproxy >/dev/null || apk add -q dnsproxy
 /etc/init.d/dnsproxy disable 2>/dev/null; /etc/init.d/dnsproxy stop 2>/dev/null
@@ -21,10 +24,10 @@ echo "== enable dns=tunnel"
 uci set detour.main.dns=tunnel; uci set detour.main.dns_policy=vpn; uci commit detour; reload_config
 # wait for the apply (a previous one may still be restarting dnsmasq in the slow emulation), not a fixed time
 waitfor tunnel dmode 30 || true
-waitfor /tmp/detour/dns.servers "uci -q get dhcp.@dnsmasq[0].serversfile" 15 || true
-expect "dnsmasq serversfile" "$(uci -q get dhcp.@dnsmasq[0].serversfile)" "/tmp/detour/dns.servers"
-expect "noresolv" "$(uci -q get dhcp.@dnsmasq[0].noresolv)" "1"
-expect "servers file" "$(cat /tmp/detour/dns.servers | tr '\n' ' ')" "server=1.1.1.1 server=1.0.0.1 "
+waitfor yes managed 15 || true
+expect "detour.conf: no-resolv and its servers-file" "$(managed)" "yes"
+expect "/etc/config/dhcp untouched" "$(uci -q get dhcp.@dnsmasq[0].noresolv)$(uci -q get dhcp.@dnsmasq[0].serversfile)$(uci -q get dhcp.@dnsmasq[0].detour_managed)" ""
+expect "servers file" "$(cat "$(srvf)" | tr '\n' ' ')" "server=1.1.1.1 server=1.0.0.1 "
 waitfor dnsproxy "ps w | grep '[d]nsproxy -l 127.0.0.1' | awk '{print \$2}' | head -n1" 15 && ok "dnsproxy runs as user dnsproxy" || bad "dnsproxy user: $(ps w | grep '[d]nsproxy -l')"
 expect "skuid exemption rule for dnsproxy" "$(skuid | grep -cx "$(id -u dnsproxy)")" "1"
 expect "mode" "$(dmode)" "tunnel"
@@ -36,7 +39,7 @@ a=$(dnsw); cl "nslookup -timeout=3 x$(date +%s).example.org 192.168.1.1" >/dev/n
 echo "== all exits down -> fallback"
 ifdown wgx1; ifdown wgx2
 waitfor fallback dmode 15 && ok "mode fallback" || bad "mode $(dmode)"
-expect "servers file" "$(cat /tmp/detour/dns.servers)" "server=127.0.0.1#5354"
+expect "servers file" "$(cat "$(srvf)")" "server=127.0.0.1#5354"
 expect "client DNS via dnsproxy" "$(q example.com)" "ok"
 expect "policy traffic still blocked" "$(cl "curl -s -m 5 -o /dev/null -w '%{http_code}' https://1.1.1.1/cdn-cgi/trace")" "000"
 
@@ -77,7 +80,7 @@ echo "== dnsproxy missing: the fallback uses the provider DNS, not nothing"
 apk del -q dnsproxy >/dev/null 2>&1
 ifdown wgx1; ifdown wgx2
 waitfor fallback dmode 25 && ok "mode fallback" || bad "mode $(dmode)"
-grep -q "^server=$W$" /tmp/detour/dns.servers && ok "servers file: provider DNS" || bad "servers: $(cat /tmp/detour/dns.servers)"
+grep -q "^server=$W$" "$(srvf)" && ok "servers file: provider DNS" || bad "servers: $(cat "$(srvf)")"
 expect "client DNS without dnsproxy" "$(q example.org)" "ok"
 # through the tunnel works on dnsmasq alone: no config error for a missing dnsproxy (only encrypted needs it)
 ubus call detour reload >/dev/null; ubus call detour status | jsonfilter -e "@.errors[*]" | grep -q "dnsproxy is not installed" && bad "an error for the tunnel mode without dnsproxy" || ok "no error: the tunnel mode needs no dnsproxy"
@@ -88,7 +91,7 @@ waitfor tunnel dmode 25 && ok "back to tunnel" || bad "mode $(dmode)"
 echo "== dns=encrypted: the router always asks dnsproxy (DoH/DoT/DoQ), directly, whatever the exits do"
 uci set detour.main.dns=encrypted; uci commit detour; reload_config; sleep 6
 waitfor encrypted dmode 20 && ok "mode encrypted" || bad "mode $(dmode)"
-grep -qx "server=127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)" /tmp/detour/dns.servers && ok "servers file: dnsproxy" || bad "servers: $(cat /tmp/detour/dns.servers)"
+grep -qx "server=127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)" "$(srvf)" && ok "servers file: dnsproxy" || bad "servers: $(cat "$(srvf)")"
 waitfor 1 "ps w | grep -c '[d]nsproxy -l 127.0.0.1'" 15 && ok "dnsproxy running" || bad "no dnsproxy"
 [ -n "$(skuid)" ] && ok "dnsproxy exempt from the policies (skuid $(skuid))" || bad "no skuid rule"
 expect "client DNS" "$(q example.org)" "ok"
@@ -183,9 +186,50 @@ A0=$(ucode -L /usr/share/ucode -e 'import * as c from "detour.core"; let n = 0; 
 [ "$A0" = 0 ] && expect "auto: on for a domain list alone (no policy has sites)" "$(fd)" "1 1" || ok "skip: a policy with sites is on here ($A0)"
 uci -q delete detour.t3fd; uci -q delete detour.t3fdl; uci commit detour; rm -f /tmp/t3fd.txt; ubus call detour reload >/dev/null
 
+echo "== a DNS server of the home network is left alone; more interfaces"
+uci set detour.main.force_dns=1; uci add_list detour.main.dns_ifs=tailscale0; uci add_list detour.main.dns_ifs='zt*'; uci commit detour; ubus call detour reload >/dev/null
+R=$(nft list chain inet detour dnsredir)
+echo "$R" | grep -q 'fib daddr oifname @lan_ifs return' && ok "queries to a server of the home networks are not redirected" || bad "no LAN exemption: $R"
+[ "$(echo "$R" | grep -c 'redirect to :53')" = 3 ] && echo "$R" | grep -q 'iifname "zt\*"' && ok "dns_ifs: tailscale0 and zt* redirected too" || bad "dns_ifs: $R"
+[ "$(nft list chain inet detour dotblock | grep -c 'th dport 853')" = 3 ] && ok "and their 853 closed" || bad "dotblock: $(nft list chain inet detour dotblock)"
+uci -q delete detour.main.dns_ifs; uci -q delete detour.main.force_dns; uci commit detour
+
+echo "== DNS over HTTPS of the public servers"
+uci set detour.main.doh_block=1; uci commit detour; ubus call detour reload >/dev/null; sleep 3
+nft list set inet detour doh4 | grep -q '8\.8\.8\.8' && nft list set inet detour doh6 | grep -q '2001:4860:4860::8888' && ok "doh4 / doh6 filled" || bad "doh sets: $(nft list set inet detour doh4 | head -5)"
+cl "nslookup -timeout=3 dns.google 192.168.1.1" | grep -q NXDOMAIN && ok "dns.google: no such name" || bad "dns.google resolves: $(cl "nslookup -timeout=3 dns.google 192.168.1.1" | tail -2)"
+cl "nslookup -timeout=3 use-application-dns.net 192.168.1.1" | grep -q NXDOMAIN && ok "the Firefox canary: no such name" || bad "canary"
+t=$(date +%s); c=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.8.8/"); d=$(( $(date +%s) - t ))
+[ "$c" = 000 ] && [ $d -le 4 ] && ok "https://8.8.8.8 refused at once ($d s)" || bad "https://8.8.8.8: $c in $d s"
+uci set detour.main.doh_block=0; uci commit detour; ubus call detour reload >/dev/null; sleep 3
+c=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.8.8/")
+[ "$c" != 000 ] && ok "off: https://8.8.8.8 answers ($c)" || bad "off: still refused"
+cl "nslookup -timeout=3 dns.google 192.168.1.1" | grep -q '^Address: [0-9]' && ok "off: dns.google resolves" || bad "off: dns.google"
+
+echo "== the encrypted servers all silent: the provider's DNS meanwhile, and back"
+plain() { ubus call detour status | jsonfilter -e '@.dns_plain'; }
+nft add table inet t3x; nft add chain inet t3x out '{ type filter hook output priority -50; }'
+nft add rule inet t3x out meta skuid $(id -u dnsproxy) counter drop
+t=$(date +%s); i=0; while [ $i -lt 75 ] && [ -z "$(plain)" ]; do sleep 2; i=$((i+1)); done
+[ -n "$(plain)" ] && ok "noticed in $(( $(date +%s) - t )) s" || bad "not noticed in 150 s"
+grep -q "^server=$W$" "$(srvf)" && ok "servers file: the provider's DNS" || bad "servers: $(cat "$(srvf)")"
+# a name nobody asked before (no cache answers it) that has a public address (rebind protection drops private ones)
+waitfor ok "q t$(date +%s).93.184.215.14.nip.io" 20 && ok "client DNS meanwhile" || bad "client DNS while dnsproxy is cut"
+[ -n "$(ubus call detour dns_state | jsonfilter -e '@.plain')" ] && ok "dns_state says so (LuCI)" || bad "dns_state.plain"
+nft delete table inet t3x
+waitfor "" plain 90 && ok "the encrypted servers answer: back to them" || bad "still on the provider's DNS"
+grep -qx "server=127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)" "$(srvf)" && ok "servers file: dnsproxy again" || bad "servers: $(cat "$(srvf)")"
+
+echo "== from the settings of before: /etc/config/dhcp is cleaned up"
+uci set dhcp.@dnsmasq[0].noresolv=1; uci set dhcp.@dnsmasq[0].serversfile=/tmp/detour/dns.servers; uci set dhcp.@dnsmasq[0].detour_managed=1; uci commit dhcp
+ubus call detour reload >/dev/null; sleep 2
+expect "detour_managed options removed" "$(uci -q get dhcp.@dnsmasq[0].noresolv)$(uci -q get dhcp.@dnsmasq[0].serversfile)$(uci -q get dhcp.@dnsmasq[0].detour_managed)" ""
+waitfor ok "q u$(date +%s).93.184.215.14.nip.io" 25 && ok "client DNS after it" || bad "client DNS after the cleanup"
+
 echo "== dns=off restores dnsmasq"
 uci set detour.main.dns=off; uci commit detour; reload_config; sleep 6
-waitfor "" "uci -q get dhcp.@dnsmasq[0].serversfile" 20 && ok "serversfile removed" || bad "serversfile still set"
+waitfor no managed 20 && ok "detour.conf: no-resolv and the servers-file gone" || bad "dnsmasq still managed"
+[ -z "$(srvf)" ] && ok "no servers-file left" || bad "servers-file left: $(srvf)"
 waitfor 0 "ps w | grep -c '[d]nsproxy -l 127.0.0.1'" 15 && ok "dnsproxy instance gone" || bad "dnsproxy still running"
 waitfor ok "q example.org" 20 && ok "client DNS (ISP upstream again)" || bad "client DNS after dns=off"
 xclear; echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

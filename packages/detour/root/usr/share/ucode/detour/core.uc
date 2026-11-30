@@ -351,6 +351,14 @@ export function load(conf) {
 		dom_timeout: m.dom_timeout ?? '6h',
 		schema: int(m.schema ?? 0),
 		force_dns: m.force_dns,               // null = auto (on when a policy has domains)
+		// DNS over HTTPS of the known public resolvers refused (their names and addresses, /usr/share/detour/doh.txt):
+		// null = with the interception (force_dns), '0' / '1'
+		doh_block: m.doh_block,
+		// more interfaces whose DNS is intercepted (a VPN on the router: tailscale0, zt*): not home networks, their
+		// traffic is not classified - only port 53 goes to the router, 853 and DoH are refused like the home network's
+		dns_ifs: words(m.dns_ifs ?? []),
+		// the encrypted servers all silent: the router asks the provider's DNS meanwhile (1, default) or stays without
+		dns_plain: bool(m.dns_plain_fallback, true),
 	};
 	// what is wrong here is reported and left out (or replaced by the default): it must not reach nft
 	for (let d in main.lan)
@@ -545,6 +553,10 @@ export function load(conf) {
 		});
 	}
 	else main.force_dns = bool(main.force_dns, true);
+	main.doh_block = (main.doh_block == null) ? main.force_dns : bool(main.doh_block, true);
+	for (let d in main.dns_ifs)
+		if (!match(d, /^[A-Za-z0-9_.-]{1,15}\*?$/) || length(d) > 15) push(errors, sprintf('main: bad dns_ifs "%s"', d));
+	main.dns_ifs = filter(main.dns_ifs, (d) => match(d, /^[A-Za-z0-9_.-]{1,15}\*?$/) && length(d) <= 15);
 
 	// IPv6 is not tunnelled. A policy that takes all IPv4 (a full tunnel) would leave all IPv6 of the home
 	// network going directly: then forwarded IPv6 is rejected altogether (devices fall back to IPv4).
