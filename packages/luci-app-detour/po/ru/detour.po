@@ -3900,3 +3900,141 @@ msgstr "← Политики"
 #: root/www/luci-static/resources/view/detour/policies.js:176
 msgid "↑↓ Change the order"
 msgstr "↑↓ Изменить порядок"
+
+msgid "Where the router and the devices of the network learn the addresses of sites, and what is done with DNS queries that go past the router."
+msgstr "Откуда роутер и устройства сети узнают адреса сайтов и что делать с DNS-запросами мимо роутера."
+
+msgid "General"
+msgstr "Основное"
+
+msgid "Advanced"
+msgstr "Дополнительно"
+
+msgid "Mode"
+msgstr "Режим"
+
+msgid "Not managed: the provider's DNS, as without Detour. Through the tunnel: the router's queries go through the exits of a policy; the encrypted servers below are the reserve while all of its exits are down. Encrypted: the router always asks the encrypted servers below, directly."
+msgstr "Не управлять: DNS провайдера, как без Detour. Через туннель: запросы роутера идут через выходы политики, а шифрованные серверы ниже — запас, пока все её выходы не работают. Шифрованный: роутер всегда спрашивает шифрованные серверы ниже, напрямую."
+
+msgid "Not managed"
+msgstr "Не управлять"
+
+msgid "Encrypted"
+msgstr "Шифрованный"
+
+msgid "Encrypted - install the dnsproxy package first"
+msgstr "Шифрованный — сначала установите пакет dnsproxy"
+
+msgid "The router's queries go through its exits."
+msgstr "Через её выходы идут запросы роутера."
+
+msgid "Servers in the tunnel"
+msgstr "Серверы в туннеле"
+
+msgid "Plain DNS inside the tunnel: the tunnel itself encrypts it."
+msgstr "Обычный DNS внутри туннеля: шифрует сам туннель."
+
+msgid "Encrypted servers"
+msgstr "Шифрованные серверы"
+
+msgid "Interception of the devices' DNS"
+msgstr "Перехват DNS устройств"
+
+msgid "The router answers the DNS queries devices send to other servers (port 53) and closes DNS-over-TLS and DNS-over-QUIC (port 853): otherwise the site policies do not see them. DNS-over-HTTPS (port 443) cannot be closed this way: switch off \"secure DNS\" in the browsers. Auto: on while a policy has sites or domain lists."
+msgstr "Роутер сам отвечает на DNS-запросы устройств к чужим серверам (порт 53) и закрывает DNS-over-TLS и DNS-over-QUIC (порт 853) — иначе политики по сайтам их не видят. DNS-over-HTTPS (порт 443) так не закрыть: выключите «Защищённый DNS» в браузерах. Авто — включено, пока у какой-нибудь политики есть сайты или списки доменов."
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Always"
+msgstr "Всегда"
+
+msgid "Off"
+msgstr "Нет"
+
+msgid "How the encrypted servers themselves are found"
+msgstr "Как найти адреса самих шифрованных серверов"
+
+msgid "Plain DNS, once a start: only to find the addresses of the encrypted servers."
+msgstr "Обычный DNS, один раз при запуске: только чтобы найти адреса шифрованных серверов."
+
+msgid "Through the plain servers of each provider"
+msgstr "Через обычные серверы каждого провайдера"
+
+msgid "Through these servers for all"
+msgstr "Через эти серверы для всех"
+
+msgid "An IPv4 address, with :port or without"
+msgstr "Адрес IPv4, с :портом или без"
+
+msgid "Keep the addresses of policy sites"
+msgstr "Помнить адреса сайтов политик"
+
+msgid "An address the router learned from a DNS answer for a site of a policy goes through its exits this long after the last answer."
+msgstr "Адрес, который роутер узнал из DNS-ответа для сайта политики, идёт через её выходы столько времени после последнего ответа."
+
+msgid "30 minutes"
+msgstr "30 минут"
+
+msgid "1 hour"
+msgstr "1 час"
+
+msgid "1 day"
+msgstr "1 день"
+
+msgid "Leave at least one server"
+msgstr "Оставьте хотя бы один сервер"
+
+msgid "Give the addresses of your own server"
+msgstr "Укажите адреса своего сервера"
+
+msgid "Not an address of an encrypted server: %s"
+msgstr "Это не адрес шифрованного сервера: %s"
+
+msgid "%d min"
+msgstr "%d мин"
+
+msgid "%d h"
+msgstr "%d ч"
+
+msgid "checked after saving"
+msgstr "проверится после сохранения"
+
+msgid "answers · %d ms"
+msgstr "отвечает · %d мс"
+
+msgid "answers"
+msgstr "отвечает"
+
+msgid "does not answer for %s"
+msgstr "не отвечает %s"
+
+msgid "does not answer"
+msgstr "не отвечает"
+
+msgid "Own server"
+msgstr "Свой сервер"
+
+msgid "own addresses"
+msgstr "свои адреса"
+
+msgid "Addresses of your own server"
+msgstr "Адреса своего сервера"
+
+msgid "quic://, tls://, https:// or sdns://, separated by commas."
+msgstr "quic://, tls://, https:// или sdns://, через запятую."
+
+msgid "Remove from the list"
+msgstr "Убрать из списка"
+
+msgid "addresses by hand"
+msgstr "адреса вручную"
+
+msgid "Add a server"
+msgstr "Добавить сервер"
+
+msgid "Check again"
+msgstr "Проверить снова"
+
+msgid "All of them are asked at once and the first answer is taken. A server that stops answering is skipped until it answers again."
+msgstr "Роутер спрашивает все серверы сразу и берёт первый ответ. Сервер, который перестал отвечать, пропускается, пока снова не ответит."

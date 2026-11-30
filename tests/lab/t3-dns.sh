@@ -15,6 +15,8 @@ dpargs() { for p in $(pidof dnsproxy); do tr '\0' ' ' < /proc/$p/cmdline; echo; 
 
 apk info -e dnsproxy >/dev/null || apk add -q dnsproxy
 /etc/init.d/dnsproxy disable 2>/dev/null; /etc/init.d/dnsproxy stop 2>/dev/null
+# the list of encrypted servers (dns_upstream) wins over dns_provider: none left from before
+uci -q delete detour.main.dns_upstream; uci -q delete detour.main.dns_fallback; uci -q delete detour.main.force_dns
 echo "== enable dns=tunnel"
 uci set detour.main.dns=tunnel; uci set detour.main.dns_policy=vpn; uci commit detour; reload_config
 # wait for the apply (a previous one may still be restarting dnsmasq in the slow emulation), not a fixed time
@@ -144,6 +146,42 @@ done
 rm -rf $W3
 [ $NPP -gt 0 ] || bad "no provider listed (dnsprov.list() failed)"
 uci -q delete detour.main.dns_provider; uci -q delete detour.main.dns_proto; uci commit detour
+
+echo "== several encrypted servers (dns_upstream): all asked at once, each one checked on its own"
+uci -q delete detour.main.dns_upstream
+for u in cloudflare:https adguard:https quad9:quic custom; do uci add_list detour.main.dns_upstream=$u; done
+uci -q delete detour.main.dns_fallback; uci add_list detour.main.dns_fallback=https://192.0.2.1/dns-query; uci commit detour
+R=$(detour dns-upstreams)
+[ "$(echo "$R" | sed -n 1p)" = "https://cloudflare-dns.com/dns-query https://unfiltered.adguard-dns.com/dns-query https://dns.quad9.net/dns-query https://192.0.2.1/dns-query" ] \
+	&& ok "upstreams: the three providers and the own server" || bad "upstreams: $(echo "$R" | sed -n 1p)"
+[ "$(echo "$R" | sed -n 2p)" = "1.1.1.1:53 1.0.0.1:53 94.140.14.140:53 94.140.14.141:53 9.9.9.9:53 149.112.112.112:53" ] \
+	&& ok "bootstrap: the plain servers of every provider" || bad "bootstrap: $(echo "$R" | sed -n 2p)"
+reload_config
+waitfor 1 "dpargs | grep -c -- '--upstream-mode=parallel -u https://cloudflare-dns.com/dns-query -u https://unfiltered.adguard-dns.com/dns-query -u https://dns.quad9.net/dns-query -u https://192.0.2.1/dns-query '" 20 \
+	&& ok "dnsproxy asks all of them at once" || bad "dnsproxy: $(dpargs)"
+ubus call detour reload >/dev/null
+ubus call detour status | jsonfilter -e "@.errors[*]" | grep -q "Quad9 has no quic" && ok "a protocol it lacks is reported" || bad "no error for quad9:quic"
+dchk() { ubus call detour dns_check >/dev/null; i=0; while [ $i -lt 45 ]; do sleep 2; S=$(ubus call detour dns_state); [ "$(echo "$S" | jsonfilter -e '@.running')" = false ] && break; i=$((i+1)); done; }
+t0=$(date +%s); dchk; t1=$(date +%s)
+[ "$(echo "$S" | jsonfilter -e '@.servers[*].key' | tr '\n' ' ')" = "cloudflare:https adguard:https quad9:https custom " ] && ok "dns_state: one entry per server, in $((t1 - t0)) s" || bad "dns_state: $S"
+[ "$(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].ok')" = false ] && [ -n "$(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].down_since')" ] \
+	&& ok "the dead own server: does not answer, since $(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].down_since')" || bad "custom: $(echo "$S" | jsonfilter -e '@.servers[@.key="custom"]')"
+echo "$S" | jsonfilter -e '@.servers[@.ok=true].key' | grep -q . && ok "the providers that answer: $(echo "$S" | jsonfilter -e '@.servers[@.ok=true].key' | tr '\n' ' ')" || bad "none answers: $S"
+D1=$(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].down_since'); sleep 2; dchk
+[ "$(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].down_since')" = "$D1" ] && ok "the second check keeps since when it is down" || bad "down_since moved: $S"
+waitfor ok "q example.com" 25 && ok "client DNS with one dead server among them" || bad "client DNS with a dead server"
+uci -q delete detour.main.dns_upstream; uci -q delete detour.main.dns_fallback; uci commit detour
+
+echo "== interception of the devices' DNS (force_dns): auto, always, off"
+fd() { ubus call detour reload >/dev/null; echo "$(nft list chain inet detour dnsredir | grep -c 'redirect to :53') $(nft list chain inet detour dotblock | grep -c 'th dport 853')"; }
+uci set detour.main.force_dns=0; uci commit detour; expect "off: no redirect, 853 open" "$(fd)" "0 0"
+uci set detour.main.force_dns=1; uci commit detour; expect "always: redirect and 853 closed" "$(fd)" "1 1"
+uci -q delete detour.main.force_dns; uci set detour.t3fd=policy; uci set detour.t3fd.id=33; uci add_list detour.t3fd.exit=warp
+uci set detour.t3fdl=list; uci set detour.t3fdl.policy=t3fd; uci set detour.t3fdl.kind=domain; uci set detour.t3fdl.file=/tmp/t3fd.txt; uci commit detour
+echo example.net > /tmp/t3fd.txt
+A0=$(ucode -L /usr/share/ucode -e 'import * as c from "detour.core"; let n = 0; for (let p in c.load().policies) if (p.enabled && length(p.domains)) n++; print(n);')
+[ "$A0" = 0 ] && expect "auto: on for a domain list alone (no policy has sites)" "$(fd)" "1 1" || ok "skip: a policy with sites is on here ($A0)"
+uci -q delete detour.t3fd; uci -q delete detour.t3fdl; uci commit detour; rm -f /tmp/t3fd.txt; ubus call detour reload >/dev/null
 
 echo "== dns=off restores dnsmasq"
 uci set detour.main.dns=off; uci commit detour; reload_config; sleep 6

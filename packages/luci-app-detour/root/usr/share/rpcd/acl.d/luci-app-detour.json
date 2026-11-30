@@ -11,6 +11,7 @@
 					"devices",
 					"catalog_names",
 					"dns_providers",
+					"dns_state",
 					"rates",
 					"rates_history",
 						"warp_pool"
@@ -97,7 +98,8 @@
 					"pkg_run",
 					"log_level",
 					"logs_archive",
-					"logs_state"
+					"logs_state",
+					"dns_check"
 				]
 			},
 			"uci": [

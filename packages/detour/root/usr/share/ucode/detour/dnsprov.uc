@@ -1,4 +1,4 @@
-// Encrypted DNS providers the router can use without typing addresses (main.dns_provider + main.dns_proto);
+// Encrypted DNS providers the router can use without typing addresses (main.dns_upstream "<id>:<protocol>");
 // the addresses are AdGuard's list of known DNS providers (adguard-dns.io/kb/general/dns-providers), the protocols
 // only those the provider has and dnsproxy speaks: DNS-over-HTTPS (https://), DNS-over-TLS (tls://),
 // DNS-over-QUIC (quic://), DNSCrypt (sdns:// stamps). IPv4 servers only (a router often has no IPv6). Each one's

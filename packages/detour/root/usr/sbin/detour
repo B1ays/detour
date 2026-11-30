@@ -106,7 +106,7 @@ case 'flows-reset': {
 }
 case 'dns-upstreams': {
 	// the encrypted resolvers dnsproxy asks (init script): line 1 the upstreams, line 2 the bootstrap servers -
-	// a known provider's (main.dns_provider + dns_proto) or the addresses given
+	// of every server of main.dns_upstream (providers and protocols, the own addresses of dns_fallback)
 	const m = core.load().main;
 	print(join(' ', m.dns_fallback), '\n', join(' ', m.dns_bootstrap), '\n');
 	exit(0);

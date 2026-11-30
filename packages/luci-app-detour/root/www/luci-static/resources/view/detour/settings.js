@@ -51,6 +51,169 @@ const CheckList = form.MultiValue.extend({
 	}
 });
 
+const callDnsCheck = rpc.declare({ object: 'detour', method: 'dns_check' });
+const callDnsState = rpc.declare({ object: 'detour', method: 'dns_state' });
+
+// The encrypted DNS servers (main.dns_upstream: "<provider>:<protocol>" and "custom", the addresses of dns_fallback):
+// one card each - its name, protocol and whether it answers; a click opens the choice of protocol. All of them are
+// asked at once, so there is no order. Saved with the page (formvalue/write), the state comes from dns_check.
+const PROTO_SHORT = { https: 'DoH', tls: 'DoT', quic: 'DoQ', dnscrypt: 'DNSCrypt' };
+const PROTO_LONG = { https: 'DNS-over-HTTPS', tls: 'DNS-over-TLS', quic: 'DNS-over-QUIC', dnscrypt: 'DNSCrypt' };
+const DnsServers = form.Value.extend({
+	// the saved list: [ { id, proto } ], the legacy dns_provider + dns_proto (or the addresses) as one entry
+	saved: function(section_id) {
+		let ups = L.toArray(uci.get('detour', section_id, 'dns_upstream'));
+		if (!ups.length) {
+			const p = uci.get('detour', section_id, 'dns_provider');
+			ups = [ p ? p + ':' + (uci.get('detour', section_id, 'dns_proto') || '') : 'custom' ];
+		}
+		const provs = this.provs;
+		return ups.map(function(u) {
+			const i = u.indexOf(':'), id = i < 0 ? u : u.slice(0, i), pr = i < 0 ? '' : u.slice(i + 1);
+			const p = provs.filter(function(x) { return x.id == id; })[0];
+			if (id != 'custom' && !p) return null;
+			return { id: id, proto: id == 'custom' ? '' : (p.protos.indexOf(pr) > -1 ? pr : p.protos[0]) };
+		}).filter(Boolean);
+	},
+	key: function(list) { return list.map(function(x) { return x.id == 'custom' ? 'custom' : x.id + ':' + x.proto; }).join(' '); },
+	cfgvalue: function(section_id) {
+		const a = L.toArray(uci.get('detour', section_id, 'dns_fallback'));
+		return this.key(this.saved(section_id)) + '|' + a.join(' ');
+	},
+	// none given: the daemon's defaults (core.uc), shown so they are what is saved
+	customText: function(section_id) {
+		if (this.typed != null) return this.typed;
+		const a = L.toArray(uci.get('detour', section_id, 'dns_fallback'));
+		return (a.length ? a : [ 'quic://dns.adguard-dns.com', 'tls://1.1.1.1', 'https://dns.google/dns-query' ]).join(', ');
+	},
+	formvalue: function(section_id) {
+		if (!this.list) return this.cfgvalue(section_id);
+		return this.key(this.list) + '|' + this.customText(section_id).split(/[\s,]+/).filter(Boolean).join(' ');
+	},
+	// the cards are not a LuCI widget: the form asks these before saving
+	isValid: function(section_id) { return this.validate(section_id, this.formvalue(section_id)) === true; },
+	getValidationError: function(section_id) { const r = this.validate(section_id, this.formvalue(section_id)); return r === true ? '' : r; },
+	validate: function(section_id, v) {
+		if (!this.list) return true;
+		if (!this.list.length) return _('Leave at least one server');
+		const addrs = (v.split('|')[1] || '').split(' ').filter(Boolean);
+		if (this.list.some(function(x) { return x.id == 'custom'; })) {
+			if (!addrs.length) return _('Give the addresses of your own server');
+			for (let i = 0; i < addrs.length; i++)
+				if (!/^(quic|tls|https|sdns):\/\/\S+$/.test(addrs[i])) return _('Not an address of an encrypted server: %s').format(addrs[i]);
+		}
+		return true;
+	},
+	write: function(section_id, v) {
+		const parts = v.split('|'), ups = parts[0].split(' ').filter(Boolean), addrs = (parts[1] || '').split(' ').filter(Boolean);
+		uci.set('detour', section_id, 'dns_upstream', ups);
+		if (ups.indexOf('custom') > -1) uci.set('detour', section_id, 'dns_fallback', addrs);
+		uci.unset('detour', section_id, 'dns_provider');
+		uci.unset('detour', section_id, 'dns_proto');
+	},
+	remove: function() {},
+
+	renderWidget: function(section_id) {
+		const self = this, provs = this.provs;
+		this.list = this.saved(section_id);
+		this.typed = null;
+		this.open = null;
+		this.health = null;
+		const node = E('div', { 'class': 'detour-dns' });
+		this.node = node;
+		const prov = function(id) { return provs.filter(function(x) { return x.id == id; })[0]; };
+		const ago = function(t) {
+			const m = Math.max(1, Math.round((self.health.now - t) / 60));
+			return m < 60 ? _('%d min').format(m) : _('%d h').format(Math.round(m / 60));
+		};
+		const stateOf = function(x) {
+			const key = x.id == 'custom' ? 'custom' : x.id + ':' + x.proto;
+			const h = self.health;
+			if (!h || (h.running && !h.at)) return [ 'wait', _('checking…') ];
+			const s = (h.servers || []).filter(function(y) { return y.key == key; })[0];
+			if (!s || s.ok == null) return [ 'wait', _('checked after saving') ];
+			if (s.ok) return [ 'ok', s.ms != null ? _('answers · %d ms').format(s.ms) : _('answers') ];
+			return [ 'bad', s.down_since ? _('does not answer for %s').format(ago(s.down_since)) : _('does not answer') ];
+		};
+		const draw = function() {
+			const cards = self.list.map(function(x) {
+				const p = prov(x.id), open = self.open == x.id, st = stateOf(x);
+				const head = E('button', { 'type': 'button', 'class': 'detour-dns-head', 'aria-expanded': open ? 'true' : 'false', 'click': function(ev) {
+					ev.preventDefault(); self.open = open ? null : x.id; draw();
+				} }, [
+					E('span', { 'class': 'detour-dns-dot ' + st[0], 'aria-hidden': 'true' }),
+					E('span', { 'class': 'detour-dns-name' }, x.id == 'custom' ? _('Own server') : p.name),
+					E('span', { 'class': 'detour-dns-proto' }, x.id == 'custom' ? _('own addresses') : (PROTO_SHORT[x.proto] || x.proto)),
+					(p && p.note == 'malware') ? E('span', { 'class': 'detour-muted' }, _('blocks malicious sites')) : '',
+					E('span', { 'class': 'detour-dns-state ' + st[0] }, st[1]),
+					E('span', { 'class': 'detour-dns-chev', 'aria-hidden': 'true' }, open ? '▴' : '▾')
+				]);
+				let body = '';
+				if (open) {
+					const items = [];
+					if (x.id == 'custom') {
+						items.push(E('input', { 'type': 'text', 'class': 'cbi-input-text detour-dns-custom', 'aria-label': _('Addresses of your own server'),
+							'placeholder': 'quic://dns.example.net', 'value': self.customText(section_id), 'input': function(ev) { self.typed = ev.target.value; } }));
+						items.push(E('div', { 'class': 'cbi-value-description' }, _('quic://, tls://, https:// or sdns://, separated by commas.')));
+					}
+					else {
+						items.push(E('div', { 'class': 'detour-dns-protos', 'role': 'radiogroup', 'aria-label': _('Protocol') }, p.protos.map(function(k) {
+							return E('label', { 'class': 'detour-dns-pill' + (k == x.proto ? ' on' : ''), 'title': PROTO_LONG[k] || k }, [
+								E('input', { 'type': 'radio', 'name': 'dnsproto-' + x.id, 'checked': k == x.proto ? '' : null, 'change': function() { x.proto = k; draw(); } }),
+								' ', PROTO_SHORT[k] || k
+							]);
+						})));
+						items.push(E('code', { 'class': 'detour-dns-addr' }, ((p.addrs || {})[x.proto] || []).join(' ')));
+					}
+					items.push(E('div', {}, E('button', { 'type': 'button', 'class': 'btn cbi-button-negative', 'disabled': self.list.length < 2 ? '' : null, 'click': function(ev) {
+						ev.preventDefault(); self.list = self.list.filter(function(y) { return y !== x; }); self.open = null; draw();
+					} }, _('Remove from the list'))));
+					body = E('div', { 'class': 'detour-dns-body' }, items);
+				}
+				return E('div', { 'class': 'detour-dns-card ' + st[0] }, [ head, body ]);
+			});
+			const used = {}; self.list.forEach(function(x) { used[x.id] = true; });
+			const free = provs.filter(function(p) { return !used[p.id]; }).map(function(p) { return { id: p.id, name: p.name, sub: p.protos.map(function(k) { return PROTO_SHORT[k] || k; }).join(' · '), proto: p.protos[0] }; });
+			if (!used.custom) free.push({ id: 'custom', name: _('Own server'), sub: _('addresses by hand'), proto: '' });
+			const add = E('div', { 'class': 'detour-dns-add' }, [
+				E('button', { 'type': 'button', 'class': 'btn cbi-button', 'aria-expanded': self.adding ? 'true' : 'false', 'disabled': free.length ? null : '', 'click': function(ev) {
+					ev.preventDefault(); self.adding = !self.adding; draw();
+				} }, '+ ' + _('Add a server')),
+				E('button', { 'type': 'button', 'class': 'btn cbi-button', 'disabled': (self.health && self.health.running) ? '' : null, 'click': function(ev) {
+					ev.preventDefault(); check();
+				} }, _('Check again'))
+			]);
+			const choose = self.adding ? E('div', { 'class': 'detour-dns-choose' }, free.map(function(f) {
+				return E('button', { 'type': 'button', 'class': 'btn cbi-button', 'click': function(ev) {
+					ev.preventDefault(); self.list.push({ id: f.id, proto: f.proto }); self.adding = false; self.open = f.id; draw();
+				} }, [ E('strong', {}, f.name), ' ', E('span', { 'class': 'detour-muted' }, f.sub) ]);
+			})) : '';
+			node.replaceChildren(E('div', { 'class': 'cbi-value-description' }, _('All of them are asked at once and the first answer is taken. A server that stops answering is skipped until it answers again.')),
+				E('div', { 'class': 'detour-dns-list' }, cards), add, choose);
+		};
+		const poll = function(t0) {
+			return callDnsState().then(function(r) {
+				self.health = r;
+				draw();
+				if (r && r.running && Date.now() - t0 < 60000) return new Promise(function(res) { window.setTimeout(res, 2000); }).then(function() { return poll(t0); });
+			});
+		};
+		const check = function() {
+			self.health = Object.assign({}, self.health || {}, { running: true });
+			draw();
+			return L.resolveDefault(callDnsCheck(), null).then(function() { return poll(Date.now()); });
+		};
+		draw();
+		// the last check if it is fresh, else a new one
+		L.resolveDefault(callDnsState(), null).then(function(r) {
+			self.health = r;
+			if (!r || !r.at || r.now - r.at > 120) return check();
+			draw();
+		});
+		return node;
+	}
+});
+
 return view.extend({
 	load: function() {
 		return pdata.all({ cfg: uci.load('detour'), status: L.resolveDefault(callStatus(), {}), dnsprov: L.resolveDefault(callDnsProviders(), { providers: [] }) });
@@ -139,69 +302,76 @@ return view.extend({
 		o.datatype = 'range(1,10)';
 		o.placeholder = '2';
 
+		// Router DNS (the DNS page of the design): the mode, the encrypted servers as cards (all asked at once, the first
+		// answer wins; one that does not answer is skipped), the interception of the devices' DNS, and on its own tab
+		// how the servers' own names are found and how long the addresses of policy sites stay
 		s = m.section(form.NamedSection, 'main', 'main', _('Router DNS'),
-			_('Through the tunnel: the router resolves names via the exits of the selected policy, so the provider does not see the queries. ' +
-			  'If all of its exits are down, it switches to an encrypted resolver (DoH/DoT/DoQ) directly; traffic of the policies stays blocked. ' +
-			  'Encrypted: the router always asks the encrypted resolvers directly, whatever the exits do.'));
-		o = s.option(form.ListValue, 'dns', _('DNS mode'));
-		o.value('off', _('Not managed (provider DNS)'));
+			_('Where the router and the devices of the network learn the addresses of sites, and what is done with DNS queries that go past the router.'));
+		s.tab('dns', _('General'));
+		s.tab('dnsadv', _('Advanced'));
+		o = s.taboption('dns', form.ListValue, 'dns', _('Mode'),
+			_('Not managed: the provider\'s DNS, as without Detour. Through the tunnel: the router\'s queries go through the exits of a policy; the encrypted servers below are the reserve while all of its exits are down. Encrypted: the router always asks the encrypted servers below, directly.'));
+		o.widget = 'radio';
+		o.orientation = 'horizontal';
+		o.value('off', _('Not managed'));
 		o.value('tunnel', _('Through the tunnel'));
 		// encrypted needs dnsproxy (dnsmasq itself does not encrypt): not offered without it
 		const hasProxy = !!(data.status || {}).dnsproxy;
-		o.value('encrypted', hasProxy ? _('Encrypted (DoH/DoT/DoQ), directly') : _('Encrypted (DoH/DoT/DoQ) - install the dnsproxy package first'));
+		o.value('encrypted', hasProxy ? _('Encrypted') : _('Encrypted - install the dnsproxy package first'));
 		o.default = 'off';
 		o.validate = function(section_id, v) { return (v != 'encrypted' || hasProxy) ? true : _('Encrypted DNS needs the dnsproxy package'); };
 		if (!hasProxy) {
-			o = s.option(form.DummyValue, '_dnsproxy', ' ');
+			o = s.taboption('dns', form.DummyValue, '_dnsproxy', ' ');
 			o.renderWidget = function() { return pkg.offer('dnsproxy', _('Encrypted DNS needs dnsproxy.')); };
 		}
 
-		o = s.option(form.ListValue, 'dns_policy', _('Policy'));
+		o = s.taboption('dns', form.ListValue, 'dns_policy', _('Policy'), _('The router\'s queries go through its exits.'));
 		uci.sections('detour', 'policy').forEach(function(p) { if (p.action != 'block' && p.action != 'direct') o.value(p['.name'], p.label || p['.name']); });
 		o.depends('dns', 'tunnel');
+		o.retain = true;   // kept while another mode is chosen: back to the tunnel, it is still there
 
-		o = s.option(form.DynamicList, 'dns_server', _('Resolvers through the tunnel'));
+		o = s.taboption('dns', form.DynamicList, 'dns_server', _('Servers in the tunnel'), _('Plain DNS inside the tunnel: the tunnel itself encrypts it.'));
 		o.datatype = 'ip4addr';
 		o.placeholder = '1.1.1.1';
 		o.depends('dns', 'tunnel');
-
-		// the encrypted resolvers: a known provider and one of its protocols (the daemon has their addresses,
-		// detour.dnsprov), or addresses typed in ("Custom"). Each provider has its own protocol list, all of them
-		// on the one option dns_proto; a hidden one keeps what is there (retain), so does the custom list
-		const provs = (data.dnsprov || {}).providers || [];
-		// a note only where the provider filters something
-		const NOTE = { malware: _('blocks malicious sites') };
-		const PROTO = { https: 'DNS-over-HTTPS', tls: 'DNS-over-TLS', quic: 'DNS-over-QUIC', dnscrypt: 'DNSCrypt' };
-		const both = function(opt, extra) {
-			opt.depends(Object.assign({ dns: 'tunnel' }, extra || {}));
-			opt.depends(Object.assign({ dns: 'encrypted' }, extra || {}));
-		};
-		o = s.option(form.ListValue, 'dns_provider', _('Encrypted DNS provider'),
-			_('Asked directly, not through the tunnel. Through the tunnel: used when its exits are down; encrypted: always. Its own plain servers resolve the names of its encrypted ones. Needs the dnsproxy package: without it, through the tunnel falls back to the provider\'s DNS while the exits are down.'));
-		o.value('', _('Custom: the addresses below'));
-		provs.forEach(function(p) { o.value(p.id, NOTE[p.note] ? '%s (%s)'.format(p.name, NOTE[p.note]) : p.name); });
 		o.retain = true;
-		both(o);
-		provs.forEach(function(p) {
-			o = s.option(form.ListValue, '_proto_' + p.id, _('Protocol'), _('The ones %s has and dnsproxy speaks.').format(p.name));
-			o.ucioption = 'dns_proto';
-			p.protos.forEach(function(k) { o.value(k, PROTO[k] || k); });
-			o.default = p.protos[0];
-			o.rmempty = false;
-			o.retain = true;
-			// the protocol of another provider (switched just now): this one's first
-			o.cfgvalue = function(section_id) {
-				const v = uci.get('detour', section_id, 'dns_proto');
-				return (v && p.protos.indexOf(v) > -1) ? v : p.protos[0];
-			};
-			both(o, { dns_provider: p.id });
-		});
 
-		o = s.option(form.DynamicList, 'dns_fallback', _('Encrypted resolvers'),
-			_('quic://, tls://, https:// or sdns:// addresses, asked in parallel.'));
-		o.placeholder = 'quic://dns.adguard-dns.com';
+		o = s.taboption('dns', DnsServers, '_dns_upstream', _('Encrypted servers'));
+		o.provs = (data.dnsprov || {}).providers || [];
 		o.retain = true;
-		both(o, { dns_provider: '' });
+		o.depends('dns', 'tunnel');
+		o.depends('dns', 'encrypted');
+
+		o = s.taboption('dns', form.ListValue, 'force_dns', _('Interception of the devices\' DNS'),
+			_('The router answers the DNS queries devices send to other servers (port 53) and closes DNS-over-TLS and DNS-over-QUIC (port 853): otherwise the site policies do not see them. DNS-over-HTTPS (port 443) cannot be closed this way: switch off "secure DNS" in the browsers. Auto: on while a policy has sites or domain lists.'));
+		o.widget = 'radio';
+		o.orientation = 'horizontal';
+		o.value('auto', _('Auto'));
+		o.value('1', _('Always'));
+		o.value('0', _('Off'));
+		o.cfgvalue = function(section_id) { const v = uci.get('detour', section_id, 'force_dns'); return (v == '1' || v == '0') ? v : 'auto'; };
+		o.write = function(section_id, v) { if (v == 'auto') uci.unset('detour', section_id, 'force_dns'); else uci.set('detour', section_id, 'force_dns', v); };
+		o.remove = function(section_id) { uci.unset('detour', section_id, 'force_dns'); };
+
+		o = s.taboption('dnsadv', form.ListValue, '_dns_boot', _('How the encrypted servers themselves are found'),
+			_('Plain DNS, once a start: only to find the addresses of the encrypted servers.'));
+		o.widget = 'radio';
+		o.value('own', _('Through the plain servers of each provider'));
+		o.value('list', _('Through these servers for all'));
+		o.cfgvalue = function(section_id) { return L.toArray(uci.get('detour', section_id, 'dns_bootstrap')).length ? 'list' : 'own'; };
+		o.write = function(section_id, v) { if (v == 'own') uci.unset('detour', section_id, 'dns_bootstrap'); };
+		o.remove = function() {};
+		o = s.taboption('dnsadv', form.DynamicList, 'dns_bootstrap', ' ');
+		o.placeholder = '9.9.9.9:53';
+		o.validate = function(section_id, v) { return (!v || /^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/.test(v)) ? true : _('An IPv4 address, with :port or without'); };
+		o.depends('_dns_boot', 'list');
+
+		o = s.taboption('dnsadv', form.ListValue, 'dom_timeout', _('Keep the addresses of policy sites'),
+			_('An address the router learned from a DNS answer for a site of a policy goes through its exits this long after the last answer.'));
+		[ [ '30m', _('30 minutes') ], [ '1h', _('1 hour') ], [ '6h', _('6 hours') ], [ '1d', _('1 day') ] ].forEach(function(x) { o.value(x[0], x[1]); });
+		const dt = uci.get('detour', 'main', 'dom_timeout');
+		if (dt && [ '30m', '1h', '6h', '1d' ].indexOf(dt) < 0) o.value(dt, dt);
+		o.default = '6h';
 
 		// the local SOCKS5 proxy (socks.uc): on the router, for apps and devices that take a proxy
 		if (!uci.get('detour', 'socks')) uci.add('detour', 'socks', 'socks');

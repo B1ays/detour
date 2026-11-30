@@ -361,17 +361,40 @@ export function load(conf) {
 	for (let s in main.dns_servers)
 		if (!is_v4(s) || index(s, '/') >= 0) push(errors, sprintf('main: bad dns_server "%s"', s));
 	main.dns_servers = filter(main.dns_servers, (s) => is_v4(s) && index(s, '/') < 0);
-	if (main.dns_provider) {
-		const r = dnsprov.resolve(main.dns_provider, main.dns_proto);
-		if (r.error) push(errors, 'main: ' + r.error);
-		if (r.upstreams) {
-			main.dns_fallback = r.upstreams;
-			main.dns_proto = r.proto;
-			// its own plain servers resolve its names, unless bootstrap servers are given
-			if (m.dns_bootstrap == null) main.dns_bootstrap = r.bootstrap;
+	// the encrypted servers: main.dns_upstream, a list of "<provider>:<protocol>" and "custom" (the addresses of
+	// dns_fallback), all asked at once (dnsproxy --upstream-mode=parallel: the first answer wins, one that does not
+	// answer is skipped). Without that list, as before: one provider (dns_provider + dns_proto), else the addresses.
+	// The providers' own plain servers find the addresses of their encrypted ones, unless dns_bootstrap is given.
+	let ups = words(m.dns_upstream ?? []);
+	if (!length(ups)) ups = [ main.dns_provider ? main.dns_provider + ':' + (main.dns_proto ?? '') : 'custom' ];
+	const custom = main.dns_fallback, boot = [];
+	main.dns_upstreams = [];
+	main.dns_fallback = [];
+	for (let u in ups) {
+		const i = index(u, ':'), id = i < 0 ? u : substr(u, 0, i), proto = i < 0 ? null : substr(u, i + 1);
+		if (id == 'custom') {
+			if (!length(custom)) { push(errors, 'main: the own DNS server has no addresses (dns_fallback)'); continue; }
+			push(main.dns_upstreams, { key: 'custom', id: 'custom', proto: null, upstreams: custom, bootstrap: [] });
+			for (let a in custom) push(main.dns_fallback, a);
+			continue;
 		}
-		else main.dns_provider = null;   // unknown: the addresses given (or the defaults), as without one
+		const r = dnsprov.resolve(id, length(proto ?? '') ? proto : null);
+		if (r.error) push(errors, 'main: ' + r.error);
+		if (!r.upstreams) continue;   // unknown provider: left out
+		if (length(filter(main.dns_upstreams, (x) => x.id == id))) continue;   // one entry per provider
+		push(main.dns_upstreams, { key: id + ':' + r.proto, id, proto: r.proto, upstreams: r.upstreams, bootstrap: r.bootstrap });
+		for (let a in r.upstreams) push(main.dns_fallback, a);
+		for (let b in r.bootstrap) if (index(boot, b) < 0) push(boot, b);
 	}
+	if (!length(main.dns_upstreams)) {
+		// nothing usable: the defaults
+		main.dns_fallback = [ 'quic://dns.adguard-dns.com', 'tls://1.1.1.1', 'https://dns.google/dns-query' ];
+		push(main.dns_upstreams, { key: 'custom', id: 'custom', proto: null, upstreams: main.dns_fallback, bootstrap: [] });
+	}
+	if (m.dns_bootstrap == null && length(boot)) main.dns_bootstrap = boot;
+	// kept for the old readers: the first provider
+	main.dns_provider = filter(main.dns_upstreams, (x) => x.id != 'custom')[0]?.id;
+	main.dns_proto = filter(main.dns_upstreams, (x) => x.id != 'custom')[0]?.proto;
 	if (!length(main.dns_servers)) main.dns_servers = [ '1.1.1.1', '1.0.0.1' ];
 	if (main.probe_period < 1) main.probe_period = 2;
 	if (main.probe_idle < main.probe_period) main.probe_idle = main.probe_period;
@@ -500,9 +523,17 @@ export function load(conf) {
 		}
 	}
 
+	// auto: on while a policy that is on has sites, or a domain list (its kind as set, or as detected when loaded)
 	if (main.force_dns == null) {
 		main.force_dns = false;
 		for (let p in policies) if (p.enabled && length(p.domains)) main.force_dns = true;
+		const on = {};
+		for (let p in policies) if (p.enabled) on[p.name] = true;
+		c.foreach(name, 'list', function(s) {
+			if (main.force_dns || s.enabled == '0' || !on[s.policy]) return;
+			const k = (s.kind == 'domain' || s.kind == 'cidr') ? s.kind : trim(fs.readfile(RUN + '/lists/' + s['.name'] + '.kind') ?? '');
+			if (k == 'domain') main.force_dns = true;
+		});
 	}
 	else main.force_dns = bool(main.force_dns, true);
 

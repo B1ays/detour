@@ -509,6 +509,32 @@ function cli_job(req, argv, reload_after) {
 	});
 }
 
+// The encrypted DNS servers as LuCI shows them: each one asked by a dnsproxy of its own (libexec/detour/dns-check,
+// ~5-15 s) when the page asks. Kept between checks: since when one does not answer.
+let dns_job = null, dns_last = { at: null, servers: {} };
+function dns_check_start() {
+	if (dns_job) return { running: true };
+	const out = core.RUN + '/dns-check.out';
+	dns_job = true;
+	uloop.process('/bin/sh', [ '-c', '/usr/libexec/detour/dns-check > ' + out + ' 2>/dev/null' ], {}, function(code) {
+		dns_job = null;
+		let r = null;
+		try { r = json(fs.readfile(out) ?? 'null'); } catch (e) { }
+		fs.unlink(out);
+		const now = time(), prev = dns_last.servers, servers = {};
+		for (let x in (type(r) == 'array') ? r : []) {
+			const p = prev[x.key];
+			servers[x.key] = { ok: !!x.ok, ms: x.ms, down_since: x.ok ? null : (p && !p.ok ? p.down_since : now) };
+		}
+		dns_last = { at: now, servers };
+	});
+	return { running: true };
+}
+function dns_state() {
+	const list = map(cfg.main.dns_upstreams ?? [], (u) => ({ key: u.key, id: u.id, proto: u.proto, ...(dns_last.servers[u.key] ?? {}) }));
+	return { running: !!dns_job, at: dns_last.at, now: time(), servers: list };
+}
+
 // "Download the logs": collecting them can take longer than LuCI waits for one call (a verbose log of 2 MB, big
 // lists), so the call only starts it; LuCI follows logs_state until the archive is there. Not a cli_job: it blocks
 // no other action, and no other action blocks it.
@@ -1019,7 +1045,7 @@ rate_timer = uloop.timer(RATE_STEP * 1000, function() {
 const S = { ubus_rpc_session: '' };
 // every call into the verbose log (status and the other read-only polls of the pages too: a page left open
 // would fill the log with them, so those are left out)
-const QUIET = { logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
+const QUIET = { dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
 // (a function of its own per method: a closure made in the loop would see the loop's last name)
 function logged_call(name, call) {
 	return function(req) {
@@ -1166,6 +1192,8 @@ conn.publish('detour', logged({
 	log_level:       { call: (req) => length(req.args.level ?? '') ? set_log_level(req.args.level) : log_state(), args: { level: '', ...S } },
 	logs_archive:    { call: () => logs_start(), args: { ...S } },
 	logs_state:      { call: () => logs_job ?? { running: false }, args: { ...S } },
+	dns_check:       { call: () => dns_check_start(), args: { ...S } },
+	dns_state:       { call: () => dns_state(), args: { ...S } },
 }));
 
 // netifd: put the exit route back on ifup (netifd does not restore routes in our tables)

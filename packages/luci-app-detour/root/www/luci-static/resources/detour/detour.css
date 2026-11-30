@@ -735,3 +735,32 @@ textarea.detour-code.detour-json {
 	.detour-tag-x { width: 2.4rem; height: 2.4rem; }
 	body.detour-page-clean .cbi-page-actions { display: none; }
 }
+
+/* "Router DNS": the encrypted servers, one card each - a row (state, name, protocol, how it answers), opened by a
+   click: the protocols of the provider, its address, remove */
+.detour-dns { display: flex; flex-direction: column; gap: .5rem; }
+.detour-dns-list { display: flex; flex-direction: column; gap: .4rem; }
+.detour-dns-card { border: 1px solid rgba(128, 128, 128, .3); border-radius: 6px; }
+.detour-dns-card.bad { border-color: rgba(198, 40, 40, .55); }
+.detour-dns-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; width: 100%; min-height: 2.5rem;
+	padding: .35rem .75rem; background: transparent; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.detour-dns-head:hover { background: rgba(128, 128, 128, .1); }
+.detour-dns-dot { flex: none; width: .55rem; height: .55rem; border-radius: 50%; border: 1.5px solid rgba(128, 128, 128, .7); box-sizing: border-box; }
+.detour-dns-dot.ok { background: #2e7d32; border-color: #2e7d32; }
+.detour-dns-dot.bad { background: #c62828; border-color: #c62828; }
+.detour-dns-name { font-weight: bold; }
+.detour-dns-proto { font-size: .8em; font-weight: bold; padding: 0 .4rem; border: 1px solid rgba(128, 128, 128, .45); border-radius: 4px; white-space: nowrap; }
+.detour-dns-state { margin-inline-start: auto; font-size: .9em; white-space: nowrap; }
+.detour-dns-state.ok { color: var(--success-color-high, #2e7d32); }
+.detour-dns-state.bad { color: var(--error-color-high, #c62828); }
+.detour-dns-state.wait { opacity: .65; }
+.detour-dns-chev { opacity: .7; font-size: .8em; }
+.detour-dns-body { display: flex; flex-direction: column; gap: .5rem; padding: .25rem .75rem .75rem 1.9rem; }
+.detour-dns-protos { display: flex; flex-wrap: wrap; gap: .4rem; }
+.detour-dns-pill { display: inline-flex; align-items: center; gap: .3rem; min-height: 2rem; padding: 0 .6rem; border: 1px solid rgba(128, 128, 128, .45);
+	border-radius: 6px; cursor: pointer; font-weight: bold; font-size: .9em; }
+.detour-dns-pill.on { border-color: currentColor; }
+.detour-dns-addr { font-size: .85em; opacity: .75; overflow-wrap: anywhere; background: none; padding: 0; }
+.detour-dns-custom { width: 100%; max-width: 40rem; }
+.detour-dns-add, .detour-dns-choose { display: flex; flex-wrap: wrap; gap: .4rem; }
+

@@ -1,0 +1,44 @@
+#!/usr/bin/ucode
+// dns-check: does each encrypted DNS server of main.dns_upstream answer, and how fast. For each one a dnsproxy of its
+// own on a spare port (as user dnsproxy, like the real one: its traffic goes direct, past the policies) - all at once;
+// the second answer is timed (the first one opens the connection). Run by detourd for LuCI ("DNS" settings).
+// Prints [ { key, ok, ms } ].
+'use strict';
+
+import * as fs from 'fs';
+import * as core from 'detour.core';
+
+const bin = core.dnsproxy_bin();
+const m = core.load().main;
+if (!bin) { printf('%J\n', map(m.dns_upstreams, (u) => ({ key: u.key, ok: false, ms: null, error: 'no dnsproxy' }))); exit(0); }
+const W = core.RUN + '/dns-check';
+system('rm -rf ' + core.shq(W));
+fs.mkdir(core.RUN); fs.mkdir(W, 0755);
+const user = match(fs.readfile('/etc/passwd') ?? '', /(^|\n)dnsproxy:/) ? 'dnsproxy' : null;
+const L = [ 'cd ' + core.shq(W) ];
+let i = 0;
+for (let u in m.dns_upstreams) {
+	const port = 5390 + i;
+	const boot = length(u.bootstrap) ? u.bootstrap : m.dns_bootstrap;
+	const args = [ '-l', '127.0.0.1', '-p', '' + port, '--timeout=4s', ...map(u.upstreams, (a) => '-u ' + core.shq(a)), ...map(boot, (b) => '-b ' + core.shq(b)) ];
+	const start = user
+		? sprintf('start-stop-daemon -S -b -m -p %d.pid -c %s -x %s -- %s', i, user, bin, join(' ', args))
+		: sprintf('{ %s %s >/dev/null 2>&1 & echo $! > %d.pid; }', bin, join(' ', args), i);
+	push(L, sprintf('( %s; ok=0; n=0; while [ $n -lt 8 ]; do sleep 1; nslookup -timeout=3 -retry=1 -port=%d example.com 127.0.0.1 >/dev/null 2>&1 && { ok=1; break; }; n=$((n+1)); done; ' +
+		'ms=; if [ $ok = 1 ]; then s=$(cut -d" " -f1 /proc/uptime); nslookup -timeout=3 -retry=1 -port=%d example.org 127.0.0.1 >/dev/null 2>&1; e=$(cut -d" " -f1 /proc/uptime); ' +
+		'ms=$(( (${e%%.*}${e#*.} - ${s%%.*}${s#*.}) * 10 )); fi; kill $(cat %d.pid) 2>/dev/null; echo "$ok $ms" > %d.res ) &',
+		start, port, port, i, i));
+	i++;
+}
+push(L, 'wait');
+fs.writefile(W + '/run.sh', join('\n', L) + '\n');
+system('sh ' + core.shq(W + '/run.sh') + ' >/dev/null 2>&1');
+const out = [];
+i = 0;
+for (let u in m.dns_upstreams) {
+	const r = split(trim(fs.readfile(sprintf('%s/%d.res', W, i)) ?? '0'), ' ');
+	push(out, { key: u.key, ok: r[0] == '1', ms: (r[0] == '1' && length(r[1] ?? '')) ? int(r[1]) : null });
+	i++;
+}
+system('rm -rf ' + core.shq(W));
+printf('%J\n', out);

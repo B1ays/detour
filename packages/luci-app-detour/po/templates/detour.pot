@@ -3879,3 +3879,141 @@ msgstr ""
 #: root/www/luci-static/resources/view/detour/policies.js:176
 msgid "↑↓ Change the order"
 msgstr ""
+
+msgid "Where the router and the devices of the network learn the addresses of sites, and what is done with DNS queries that go past the router."
+msgstr ""
+
+msgid "General"
+msgstr ""
+
+msgid "Advanced"
+msgstr ""
+
+msgid "Mode"
+msgstr ""
+
+msgid "Not managed: the provider's DNS, as without Detour. Through the tunnel: the router's queries go through the exits of a policy; the encrypted servers below are the reserve while all of its exits are down. Encrypted: the router always asks the encrypted servers below, directly."
+msgstr ""
+
+msgid "Not managed"
+msgstr ""
+
+msgid "Encrypted"
+msgstr ""
+
+msgid "Encrypted - install the dnsproxy package first"
+msgstr ""
+
+msgid "The router's queries go through its exits."
+msgstr ""
+
+msgid "Servers in the tunnel"
+msgstr ""
+
+msgid "Plain DNS inside the tunnel: the tunnel itself encrypts it."
+msgstr ""
+
+msgid "Encrypted servers"
+msgstr ""
+
+msgid "Interception of the devices' DNS"
+msgstr ""
+
+msgid "The router answers the DNS queries devices send to other servers (port 53) and closes DNS-over-TLS and DNS-over-QUIC (port 853): otherwise the site policies do not see them. DNS-over-HTTPS (port 443) cannot be closed this way: switch off \"secure DNS\" in the browsers. Auto: on while a policy has sites or domain lists."
+msgstr ""
+
+msgid "Auto"
+msgstr ""
+
+msgid "Always"
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "How the encrypted servers themselves are found"
+msgstr ""
+
+msgid "Plain DNS, once a start: only to find the addresses of the encrypted servers."
+msgstr ""
+
+msgid "Through the plain servers of each provider"
+msgstr ""
+
+msgid "Through these servers for all"
+msgstr ""
+
+msgid "An IPv4 address, with :port or without"
+msgstr ""
+
+msgid "Keep the addresses of policy sites"
+msgstr ""
+
+msgid "An address the router learned from a DNS answer for a site of a policy goes through its exits this long after the last answer."
+msgstr ""
+
+msgid "30 minutes"
+msgstr ""
+
+msgid "1 hour"
+msgstr ""
+
+msgid "1 day"
+msgstr ""
+
+msgid "Leave at least one server"
+msgstr ""
+
+msgid "Give the addresses of your own server"
+msgstr ""
+
+msgid "Not an address of an encrypted server: %s"
+msgstr ""
+
+msgid "%d min"
+msgstr ""
+
+msgid "%d h"
+msgstr ""
+
+msgid "checked after saving"
+msgstr ""
+
+msgid "answers · %d ms"
+msgstr ""
+
+msgid "answers"
+msgstr ""
+
+msgid "does not answer for %s"
+msgstr ""
+
+msgid "does not answer"
+msgstr ""
+
+msgid "Own server"
+msgstr ""
+
+msgid "own addresses"
+msgstr ""
+
+msgid "Addresses of your own server"
+msgstr ""
+
+msgid "quic://, tls://, https:// or sdns://, separated by commas."
+msgstr ""
+
+msgid "Remove from the list"
+msgstr ""
+
+msgid "addresses by hand"
+msgstr ""
+
+msgid "Add a server"
+msgstr ""
+
+msgid "Check again"
+msgstr ""
+
+msgid "All of them are asked at once and the first answer is taken. A server that stops answering is skipped until it answers again."
+msgstr ""
