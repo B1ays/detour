@@ -75,6 +75,7 @@ return baseclass.extend({
 	//   sparse   the labels are already thinned out ('' = none at that point): all the others are shown
 	//   empty    text when there is nothing to draw
 	//   marks    [ index ] of points where something failed: a red band over the whole height (optional)
+	//   spanGaps the line goes on across the points with no value (checks are not every slot) instead of breaking
 	// }
 	draw: function(c, o) {
 		const n = o.n, slots = Math.max(o.slots || n, 2);
@@ -106,7 +107,7 @@ return baseclass.extend({
 		});
 		o.series.forEach(function(sr) {
 			const runs = []; let cur = null;
-			sr.vals.forEach(function(v, i) { if (v == null) { cur = null; return; } if (!cur) runs.push(cur = []); cur.push([ X(i), Y(v) ]); });
+			sr.vals.forEach(function(v, i) { if (v == null) { if (!o.spanGaps) cur = null; return; } if (!cur) runs.push(cur = []); cur.push([ X(i), Y(v) ]); });
 			runs.forEach(function(r) {
 				if (r.length < 2) { s += '<circle class="detour-chart-dot detour-c-' + sr.cls + '" cx="' + r[0][0].toFixed(1) + '" cy="' + r[0][1].toFixed(1) + '" r="2.5"/>'; return; }
 				const d = smooth(r);

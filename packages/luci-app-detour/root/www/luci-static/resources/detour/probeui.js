@@ -49,13 +49,13 @@ return baseclass.extend({
 		if (!names.length) return E('div');
 		const st = { name: names[0], win: 'min10', h: null };
 		const c = chart.create(function() { draw(); });
-		const head = E('div', { 'class': 'detour-chart-head' });
+		const head = E('div', { 'class': 'detour-chart-head detour-probe-count' });
 		const foot = E('div', { 'class': 'detour-muted' });
 		const pick = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Exit'), 'change': function() { st.name = pick.value; st.h = null; load(); } },
 			names.map(function(n) { return E('option', { 'value': n }, pu.exitLabel(n)); }));
 		const winSel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Period'), 'change': function() { st.win = winSel.value; draw(); } }, [
 			E('option', { 'value': 'min10' }, _('the last 10 minutes')), E('option', { 'value': 'day' }, _('the last 24 hours')) ]);
-		const box = E('div', { 'class': 'detour-probe-history' }, [ E('div', { 'class': 'detour-actions' }, [ names.length > 1 ? pick : '', winSel ]), head, c.el, foot ]);
+		const box = E('div', { 'class': 'detour-probe-history' }, [ E('div', { 'class': 'detour-probe-pick' }, [ names.length > 1 ? pick : '', winSel ]), head, c.el, foot ]);
 
 		const draw = function() {
 			if (!box.offsetParent) return;
@@ -67,7 +67,7 @@ return baseclass.extend({
 			const fmt = function(t) { return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 			chart.draw(c, {
 				n: sl.length, fmt: function(v) { return _('%d ms').format(Math.round(v)); }, minTop: 100,
-				series: [ { cls: 'acc', vals: sl.map(function(s) { return s.ms; }) } ],
+				series: [ { cls: 'acc', vals: sl.map(function(s) { return s.ms; }) } ], spanGaps: true,
 				marks: sl.map(function(s, i) { return s.bad ? i : -1; }).filter(function(i) { return i >= 0; }),
 				// a label each minute (10 minutes) or every 2 hours (the day); twice as rare on a narrow screen
 				labels: sl.map(function(s) { return s.t % ((st.win == 'day' ? 7200 : 60) * (box.clientWidth < 560 ? 2 : 1)) ? '' : fmt(s.t); }), sparse: true,
