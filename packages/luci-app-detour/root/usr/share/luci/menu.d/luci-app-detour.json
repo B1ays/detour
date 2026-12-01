@@ -48,7 +48,7 @@
 	},
 	"admin/services/detour/exits": {
 		"title": "Exits",
-		"order": 5,
+		"order": 6,
 		"action": {
 			"type": "view",
 			"path": "detour/exits"
@@ -61,7 +61,7 @@
 	},
 	"admin/services/detour/settings": {
 		"title": "Settings",
-		"order": 6,
+		"order": 7,
 		"action": {
 			"type": "view",
 			"path": "detour/settings"
@@ -85,9 +85,22 @@
 			]
 		}
 	},
+	"admin/services/detour/connections": {
+		"title": "Connections",
+		"order": 5,
+		"action": {
+			"type": "view",
+			"path": "detour/connections"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-detour-admin"
+			]
+		}
+	},
 	"admin/services/detour/packages": {
 		"title": "Components",
-		"order": 7,
+		"order": 8,
 		"action": {
 			"type": "view",
 			"path": "detour/packages"

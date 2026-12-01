@@ -29,6 +29,9 @@ import * as pkgs from 'detour.pkgs';
 import * as warppick from 'detour.warppick';
 import { parse_key as warppick_key } from 'detour.warppool';
 import { _ } from 'detour.i18n';
+import * as conns from 'detour.conns';
+import * as dnsnames from 'detour.dnsnames';
+import * as syscheck from 'detour.syscheck';
 
 const t0 = time();
 let cfg, active, pins;
@@ -1171,7 +1174,7 @@ rate_timer = uloop.timer(RATE_STEP * 1000, function() {
 const S = { ubus_rpc_session: '' };
 // every call into the verbose log (status and the other read-only polls of the pages too: a page left open
 // would fill the log with them, so those are left out)
-const QUIET = { exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
+const QUIET = { connections: true, syscheck: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
 // (a function of its own per method: a closure made in the loop would see the loop's last name)
 function logged_call(name, call) {
 	return function(req) {
@@ -1253,6 +1256,72 @@ function warp_ask(req, args) {
 	return { queued: true, running: warp_busy };
 }
 
+// "Connections": the flows of the home networks with names - the device (DHCP, fixed addresses), the policy and the exit
+function connections(req) {
+	// the names behind the addresses: the DNS answers the devices get while the page is open, else reverse records
+	const cap = dnsnames.touch();
+	const r = conns.list({ ip: length(req.args.ip ?? '') ? req.args.ip : null, limit: req.args.limit });
+	if (r.error) return r;
+	r.names = cap;
+	const nm = dnsnames.names_of(map(r.items, (x) => x.dst));
+	const pn = {}, en = {}, dv = {};
+	for (let p in cfg.policies) pn['' + p.id] = p.label ?? p.name;
+	for (let e in cfg.exits) en['' + e.id] = e.label ?? e.name;
+	let dl = null;
+	try { dl = devices.list().devices; } catch (e) { }
+	for (let d in dl ?? []) for (let ip in d.ips ?? []) dv[ip] = { mac: d.mac, name: d.label ?? d.name ?? d.hostname };
+	for (let x in r.items) {
+		x.policy = x.pol ? (pn['' + x.pol] ?? ('#' + x.pol)) : null;
+		x.exit_label = x.exit ? (en['' + x.exit] ?? ('#' + x.exit)) : null;
+		const d = dv[x.src];
+		if (d) { x.mac = d.mac; x.device = d.name; }
+		if (nm[x.dst]) { x.name = nm[x.dst].name; if (nm[x.dst].reverse) x.name_reverse = true; }
+	}
+	return r;
+}
+
+// a short text for support: versions, the state of exits, policies, DNS, lists and subscriptions, the checks that are not
+// ok, the last events. No addresses of servers, no keys, no links.
+function report() {
+	const L = [], st = status();
+	const dur = (s) => { s = int(s); return s < 3600 ? sprintf('%d min', int(s / 60)) : s < 86400 ? sprintf('%d h %d min', int(s / 3600), int(s % 3600 / 60)) : sprintf('%d d %d h', int(s / 86400), int(s % 86400 / 3600)); };
+	const board = trim(fs.readfile('/tmp/sysinfo/model') ?? '');
+	const rel = match(fs.readfile('/etc/openwrt_release') ?? '', /DISTRIB_DESCRIPTION='([^']*)'/)?.[1] ?? '';
+	const mem = {};
+	for (let l in split(fs.readfile('/proc/meminfo') ?? '', '\n')) { const m = match(l, /^(MemTotal|MemAvailable):\s+([0-9]+)/); if (m) mem[m[1]] = int(int(m[2]) / 1024); }
+	const up = int(split(fs.readfile('/proc/uptime') ?? '0', ' ')[0]);
+	push(L, sprintf('Detour %s · %s · %s · RAM %d MB, %d MB available · router up %s, daemon %s',
+		core.VERSION, board || '?', rel || 'OpenWrt', mem.MemTotal ?? 0, mem.MemAvailable ?? 0, dur(up), dur(st.uptime)));
+	push(L, '', 'Exits:');
+	for (let e in st.exits)
+		push(L, sprintf('  %s: %s%s%s%s', e.name, !e.enabled ? 'off' : e.idle ? 'not started' : e.healthy ? 'works' : 'DOWN',
+			e.ms ? sprintf(', %d ms', e.ms) : '', e.fails ? sprintf(', %d failed checks', e.fails) : '', e.trust_left ? sprintf(', trusted in %d s', e.trust_left) : ''));
+	push(L, '', 'Policies:');
+	for (let p in st.policies)
+		push(L, sprintf('  %s (%s): %s%s%s%s', p.name, p.action, !p.enabled ? 'off' : (p.active ?? '-'), p.pinned ? ' pinned ' + p.pinned : '',
+			p.direct ? ', going directly (no exit works)' : '', p.failback == 'stay' ? ', stays on the exit in use' : ''));
+	push(L, '', sprintf('DNS: %s%s, interception %s, DoH block %s', st.dns ?? 'off', st.dns_plain ? sprintf(', provider DNS for %s (the encrypted servers are silent)', dur(time() - st.dns_plain)) : '',
+		cfg.main.force_dns ? 'on' : 'off', cfg.main.doh_block ? 'on' : 'off'));
+	if (length(st.lists)) {
+		push(L, '', 'Lists:');
+		for (let l in st.lists) push(L, sprintf('  %s: %s, %d entries%s', l.name, l.ok ? 'ok' : 'FAILED', l.count ?? 0, l.ok ? '' : ' - ' + (l.message ?? '')));
+	}
+	if (length(st.subscriptions)) {
+		push(L, '', 'Subscriptions:');
+		for (let s in st.subscriptions) push(L, sprintf('  %s: %s, %d servers%s', s.name, s.ok ? 'ok' : 'FAILED', s.count ?? 0, s.ok ? '' : ' - ' + (s.code ?? '')));
+	}
+	if (length(st.errors)) { push(L, '', 'Configuration:'); for (let e in st.errors) push(L, '  ' + e); }
+	let ck = [];
+	try { ck = filter(syscheck.check(cfg, { dns_plain: dns_plain, lists: st.lists }), (x) => x.level != 'ok'); } catch (e) { }
+	if (length(ck)) { push(L, '', 'Checks:'); for (let x in ck) push(L, sprintf('  %s %s %J', x.level, x.id, x.args)); }
+	push(L, '', 'Events:');
+	for (let e in slice(events, -20)) {
+		const sp = index(e, ' '), t = localtime(int(substr(e, 0, sp)));
+		push(L, sprintf('  %02d.%02d %02d:%02d:%02d %s', t.mday, t.mon, t.hour, t.min, t.sec, substr(e, sp + 1)));
+	}
+	return { text: join('\n', L) + '\n' };
+}
+
 conn.publish('detour', logged({
 	status: { call: () => status(), args: { ...S } },
 	reload: { call: () => { const r = load_all('reload'); evaluate(); auth_state = guard(); return { ok: r.ok, errors: r.errors, auth: auth_state }; }, args: { ...S } },
@@ -1320,6 +1389,10 @@ conn.publish('detour', logged({
 	logs_state:      { call: () => logs_job ?? { running: false }, args: { ...S } },
 	dns_check:       { call: () => dns_check_start(), args: { ...S } },
 	dns_state:       { call: () => dns_state(), args: { ...S } },
+	connections:     { call: (req) => connections(req), args: { ip: '', limit: 300, ...S } },
+	conn_close:      { call: (req) => conns.close(req.args), args: { src: '', dst: '', proto: '', sport: 0, dport: 0, ...S } },
+	syscheck:        { call: () => ({ checks: syscheck.check(cfg, { dns_plain, lists: lists_status() }) }), args: { ...S } },
+	report:          { call: () => report(), args: { ...S } },
 	// the checks of an exit over time (the chart on the policy page) and, for a kernel tunnel, its last handshake
 	exit_history:    { call: (req) => { const r = exit_history(req.args.name ?? ''); const e = cfg.by_name[req.args.name ?? ''];
 		const k = e ? exitui.info() : [];
@@ -1445,3 +1518,4 @@ uloop.run();
 // SIGTERM (stop, reboot, upgrade) ends the loop: today's traffic so far goes to flash
 try { traffic.flush(); } catch (x) { }
 try { dnswatch.stop(); } catch (x) { }
+try { dnsnames.stop(); } catch (x) { }

@@ -13,6 +13,7 @@
 					"dns_providers",
 					"dns_state",
 					"exit_history",
+					"syscheck",
 					"rates",
 					"rates_history",
 						"warp_pool"
@@ -36,6 +37,8 @@
 			"ubus": {
 				"detour": [
 					"site_explain",
+					"connections",
+					"report",
 					"dns_log",
 					"pkg_list",
 					"pkg_job"
@@ -100,7 +103,8 @@
 					"log_level",
 					"logs_archive",
 					"logs_state",
-					"dns_check"
+					"dns_check",
+					"conn_close"
 				]
 			},
 			"uci": [

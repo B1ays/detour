@@ -20,6 +20,7 @@ const callStatus = rpc.declare({ object: 'detour', method: 'status' });
 const callDnsProviders = rpc.declare({ object: 'detour', method: 'dns_providers' });
 const callLogLevel = rpc.declare({ object: 'detour', method: 'log_level', params: [ 'level' ] });
 const callLogsArchive = rpc.declare({ object: 'detour', method: 'logs_archive' });
+const callReport = rpc.declare({ object: 'detour', method: 'report' });
 const callLogsState = rpc.declare({ object: 'detour', method: 'logs_state' });
 
 // collecting the logs runs on the router for as long as it takes (it can be longer than one call may wait): the call
@@ -258,8 +259,29 @@ return view.extend({
 				box.replaceChildren(E('div', { 'class': 'alert-message warning' }, e.message || String(e)));
 			}).finally(function() { bGet.disabled = false; });
 		} }, _('Download the logs (.tar.gz)'));
+		// a short text for a support chat: no addresses of servers, no keys
+		const bRep = E('button', { 'class': 'btn', 'click': function(ev) {
+			ev.preventDefault();
+			bRep.disabled = true;
+			return L.resolveDefault(callReport(), null).then(function(r) {
+				if (!r || !r.text) throw new Error(_('No answer from the router'));
+				const ta = E('textarea', { 'class': 'cbi-input-textarea detour-code', 'rows': 18, 'readonly': '', 'spellcheck': 'false', 'wrap': 'off' }, r.text);
+				ui.showModal(_('Report for support'), [
+					E('p', {}, _('The state of Detour in a few lines: versions, exits, policies, DNS, lists, the last events. No server addresses, keys or links. Copy it into a message.')),
+					ta,
+					E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close')), ' ',
+						E('button', { 'class': 'btn cbi-button-action', 'click': function(e2) {
+							ta.select();
+							const done = function() { e2.target.textContent = _('Copied'); };
+							if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(r.text).then(done, function() { document.execCommand('copy'); done(); });
+							else { document.execCommand('copy'); done(); }
+						} }, _('Copy')) ]) ]);
+			}).catch(function(e) {
+				box.replaceChildren(E('div', { 'class': 'alert-message warning' }, e.message || String(e)));
+			}).finally(function() { bRep.disabled = false; });
+		} }, _('Report for support'));
 		show(st);
-		return E('div', {}, [ sel, state, E('div', { 'style': 'margin-top:.5em' }, [ bGet ]), box ]);
+		return E('div', {}, [ sel, state, E('div', { 'style': 'margin-top:.5em' }, [ bGet, ' ', bRep ]), box ]);
 	},
 
 	// the page in parts: a heading, then its cards. A heading goes before the card holding the given field; the

@@ -54,6 +54,9 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 
 **Tools**
 - **Site check:** where an address goes and why (which rule won, which also matched and lost), and whether it opens directly and through an exit.
+- **Connections:** what the devices have open right now, with the policy and the exit of each, its traffic; close one or all of a device's (they open anew by the current rules).
+- **System check:** the rules in the kernel, the home networks, br_netfilter, the exits' firewall zones and NAT, DNS servers of dnsmasq past Detour's, other proxies and DNS services running, the clock, IPv6, the router's DNS, failed lists, devices asking other DNS servers - each with what to do.
+- **Report for support:** the state in a few lines (versions, exits, policies, DNS, lists, checks, last events), without server addresses, keys or links.
 - **Devices:** home network devices, how they are connected, today's traffic, and where each device's internet goes.
 - A device's **DNS log**: which names it looks up, with "through VPN", "directly" and "block" buttons.
 - **Traffic:** per device and per exit, through the VPN and directly, for a day, 3, 7 and 30 days, and 12 months.
@@ -163,10 +166,11 @@ On install and upgrade the package scripts set up cron jobs, reload the rules in
 
 | Page | What it has |
 |---|---|
-| **Overview** | VPN switch, external address directly and through the exits, configuration errors; a chart in two modes - the speed now and the traffic statistics of a period (today ... 12 months); traffic by exit, state of the exits, event log. |
+| **Overview** | VPN switch, external address directly and through the exits (hidden until the eye is clicked; an exit whose name says another country than it comes out in is pointed out), configuration errors, the system check; a chart in two modes - the speed now and the traffic statistics of a period (today ... 12 months); traffic by exit, state of the exits, event log. |
 | **Policies** | Policies in check order: each with its state, type, what it holds and what it does now (the exit in use, no exit working, a list that did not update), then «Everything else» - what goes directly. One «Add policy» button, its type chosen in the dialog; the order with the arrows (on a phone, in the «Change the order» mode). Memory for lists; lists whose policy is gone. Last, the site check: where an address goes and why, whether it opens. |
 | **A policy's page** (`…/policies/<name>`) | Its settings (name, exits with their state and delay, pinning an exit, what happens when they fail), what goes through it (sites, addresses, ports as tags, or a text box for many at once; devices, networks) and its lists: ready-made categories, the catalogue, any URL or file. Applied with the page's own buttons; leaving with changes not saved is asked. |
 | **Devices** | Home network devices, how much they downloaded and uploaded in the period chosen, where their internet goes, DNS log. |
+| **Connections** | The open connections of the home network: device, where to, policy and exit, traffic; close one or all of a device's. |
 | **Exits** | Exits and subscriptions: check, speed, export, editing. Adding through one field: a subscription address, a link, a key, a config or a file; WARP registration. |
 | **Settings** | Check frequency, router DNS, the SOCKS5 proxy, notifications (Telegram, ntfy), logs; last, the backup: saving and restoring Detour's settings. |
 | **Components** | The packages Detour uses (sing-box, Xray, AmneziaWG, dnsproxy ...): install, update, remove - only these, never the rest of the firmware. Where a page needs one that is missing, it offers to install it. |

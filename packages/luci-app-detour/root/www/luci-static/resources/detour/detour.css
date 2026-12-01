@@ -770,3 +770,18 @@ textarea.detour-code.detour-json {
 .detour-dns-custom { width: 100%; max-width: 40rem; }
 .detour-dns-add, .detour-dns-choose { display: flex; flex-wrap: wrap; gap: .4rem; }
 
+/* ---- Connections: sortable column titles ---- */
+.detour-sort { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: inherit; color: inherit; cursor: pointer; }
+.detour-sort:hover, .detour-sort.on { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- Overview: the hidden outside addresses, the system check ---- */
+.detour-ip .detour-secret { filter: blur(5px); transition: filter .15s; }
+.detour-ip.shown .detour-secret { filter: none; }
+.detour-eye { padding: 0 .5em; line-height: 1.6; min-height: 0; }
+.detour-warn-text { color: #c98a00; }
+.detour-check-line { display: flex; gap: .55em; align-items: baseline; margin: .3em 0; }
+.detour-check-icon { flex: 0 0 1.3em; text-align: center; font-weight: 700; }
+.detour-check-line.bad .detour-check-icon { color: #e0453a; }
+.detour-check-line.warn .detour-check-icon { color: #c98a00; }
+.detour-check-line.info .detour-check-icon { color: #3b82c4; }
+.detour-check-line.ok .detour-check-icon { color: #2f9e55; }

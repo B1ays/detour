@@ -20,6 +20,17 @@ const E = function(tag, attr, data) {
 const callStatus = rpc.declare({ object: 'detour', method: 'status' });
 const callRates = rpc.declare({ object: 'detour', method: 'rates' });
 const callRatesHist = rpc.declare({ object: 'detour', method: 'rates_history' });
+const callCheck = rpc.declare({ object: 'detour', method: 'syscheck' });
+
+// the country a name says: a flag (two regional indicator letters) or a two-letter code at its start ("DE-1")
+function nameCountry(s) {
+	const cps = Array.from(s || '').map(function(c) { return c.codePointAt(0); });
+	for (let i = 0; i + 1 < cps.length; i++)
+		if (cps[i] >= 0x1F1E6 && cps[i] <= 0x1F1FF && cps[i + 1] >= 0x1F1E6 && cps[i + 1] <= 0x1F1FF)
+			return String.fromCharCode(65 + cps[i] - 0x1F1E6, 65 + cps[i + 1] - 0x1F1E6);
+	const m = /^\s*\[?([A-Z]{2})(?![A-Za-z])/.exec(s || '');
+	return m ? m[1] : null;
+}
 
 const RATE_EVERY = 5;          // s between two readings of the counters (as the daemon keeps them)
 const RATE_POINTS = 120;       // 120 x 5 s = 10 min
@@ -92,22 +103,75 @@ return view.extend({
 	},
 
 	// the outside address: directly and through the exit each policy uses now
+	// the outside addresses are hidden until the eye is clicked (a screenshot for support shows no address);
+	// an exit whose name says a country (a flag, "DE-1") and that comes out elsewhere is pointed out
 	renderIp: function(st) {
 		const self = this;
 		const x = st.extip || {};
-		const one = function(r) {
+		const shown = localStorage.getItem('detour-ip-shown') == '1';
+		const one = function(r, want) {
 			if (!r) return E('em', {}, _('checking…'));
 			if (r.error || !r.ip) return E('span', { 'class': 'detour-muted' }, _('no answer'));
-			return E('span', { 'title': r.colo ? _('Cloudflare point: %s').format(r.colo) : null }, [ flag(r.loc), E('strong', {}, r.ip), r.loc ? ' (' + r.loc + ')' : '' ]);
+			const odd = want && r.loc && /^[A-Z]{2}$/.test(r.loc) && want != r.loc;
+			return E('span', { 'title': r.colo ? _('Cloudflare point: %s').format(r.colo) : null }, [ flag(r.loc), E('strong', { 'class': 'detour-secret' }, r.ip), r.loc ? ' (' + r.loc + ')' : '',
+				odd ? E('span', { 'class': 'detour-warn-text' }, ' ⚠ ' + _('the name says %s, it comes out in %s').format(want, r.loc)) : '' ]);
 		};
-		const rows = [ E('div', {}, [ _('Directly:') + ' ', one(x.direct) ]) ];
+		const eye = E('button', { 'class': 'btn detour-eye', 'aria-pressed': shown ? 'true' : 'false', 'title': shown ? _('Hide the addresses') : _('Show the addresses'),
+			'aria-label': shown ? _('Hide the addresses') : _('Show the addresses'), 'click': function() {
+				localStorage.setItem('detour-ip-shown', shown ? '0' : '1');
+				const ip = document.getElementById('detour-ip');
+				if (ip) ip.replaceWith(self.renderIp(self.lastSt || st));
+			} }, shown ? '🙈' : '👁');
+		this.lastSt = st;
+		const rows = [ E('div', {}, [ _('Directly:') + ' ', one(x.direct), ' ', eye ]) ];
 		const seen = {};
 		(st.policies || []).forEach(function(p) {
 			if (!p.enabled || p.block || !p.active || seen[p.active]) return;
 			seen[p.active] = true;
-			rows.push(E('div', {}, [ _('Through «%s»:').format(self.lab(p.active)) + ' ', one((x.exits || {})[p.active]) ]));
+			rows.push(E('div', {}, [ _('Through «%s»:').format(self.lab(p.active)) + ' ', one((x.exits || {})[p.active], nameCountry(self.lab(p.active))) ]));
 		});
-		return E('div', { 'id': 'detour-ip', 'class': 'detour-ip' }, rows);
+		return E('div', { 'id': 'detour-ip', 'class': 'detour-ip' + (shown ? ' shown' : '') }, rows);
+	},
+
+	// "System check": what the daemon found (syscheck), the lines that are not fine first, each with what to do
+	checkText: function(c) {
+		const a = c.args || {}, j = function(l) { return (l || []).join(', '); };
+		switch (c.id) {
+		case 'rules': return c.level == 'ok' ? _('Detour\'s rules are loaded') : _('Detour\'s rules are not loaded in the kernel: the policies do not work. Restart Detour; the system log says why.');
+		case 'lan': return c.level == 'ok' ? _('The home networks exist') : _('The home network %s named in the settings does not exist: its devices go by no policy.').format(j(a.missing));
+		case 'br_netfilter': return c.level == 'ok' ? _('br_netfilter is off') : _('br_netfilter is on (bridge-nf-call-iptables): traffic between the devices of one bridge passes the router\'s rules. Usually left by Docker; switch it off: sysctl net.bridge.bridge-nf-call-iptables=0.');
+		case 'exit_zone':
+			if (c.level == 'ok') return _('The exits are in firewall zones with NAT');
+			return [ (a.nozone || []).length ? _('Exits in no firewall zone (the firewall drops their traffic): %s.').format(j(a.nozone)) : '',
+				(a.nonat || []).length ? _('Exits in a firewall zone without NAT (masquerading; their traffic gets no answer): %s.').format(j(a.nonat)) : '',
+				(a.nofwd || []).length ? _('The home network may not forward to the zone of these exits: %s.').format(j(a.nofwd)) : '' ].filter(function(x) { return x; }).join(' ');
+		case 'dns_extra': return c.level == 'ok' ? _('dnsmasq asks only Detour\'s DNS servers') : _('dnsmasq also has DNS servers of its own (%s): part of the queries go to them past Detour\'s DNS. Usually another package added them (https-dns-proxy, Stubby): remove them in Network → DHCP and DNS.').format(j(a.servers));
+		case 'others': return c.level == 'ok' ? _('No other proxy or DNS service is running') : _('Also running: %s. Two programs that take over traffic or DNS get in each other\'s way: switch one off.').format(j(a.names));
+		case 'clock': return c.level == 'ok' ? _('The clock is right') : _('The router\'s clock is wrong (%s): the checks of the exits fail on TLS. Check the time synchronisation (NTP).').format(new Date((a.now || 0) * 1000).toLocaleString());
+		case 'ipv6': return c.level == 'ok' ? _('IPv6 does not go past the tunnels') : _('The provider gives IPv6, which is not tunnelled: sites with IPv6 addresses are reached directly. Switch on «refuse all IPv6 of the network» in a policy if that matters.');
+		case 'dns_plain': return c.level == 'ok' ? _('The router\'s DNS works as set') : _('The encrypted DNS servers do not answer: the router asks the provider\'s DNS meanwhile.');
+		case 'lists': return c.level == 'ok' ? _('The lists are up to date') : _('Lists that failed to update (the previous data stay): %s.').format(j(a.names));
+		case 'dns_redirected': return c.level == 'ok' ? _('No device asked other DNS servers') : _('Devices asked other DNS servers %d times: the router answered instead, so the site policies see those queries.').format(a.packets || 0);
+		}
+		return c.id;
+	},
+	renderChecks: function(r) {
+		const self = this;
+		const all = (r && r.checks) || [];
+		const rank = { bad: 0, warn: 1, info: 2, ok: 3 };
+		const bad = all.filter(function(c) { return c.level == 'bad' || c.level == 'warn'; });
+		const list = all.slice().sort(function(a, b) { return rank[a.level] - rank[b.level]; });
+		const icon = { bad: '✕', warn: '⚠', info: 'i', ok: '✓' };
+		const items = list.filter(function(c) { return c.level != 'ok'; }).map(function(c) {
+			return E('div', { 'class': 'detour-check-line ' + c.level }, [ E('span', { 'class': 'detour-check-icon', 'aria-hidden': 'true' }, icon[c.level]), E('span', {}, self.checkText(c)) ]);
+		});
+		const oks = list.filter(function(c) { return c.level == 'ok'; });
+		const more = oks.length ? E('details', { 'class': 'detour-details' }, [ E('summary', {}, _('Fine: %d').format(oks.length)),
+			E('div', {}, oks.map(function(c) { return E('div', { 'class': 'detour-check-line ok' }, [ E('span', { 'class': 'detour-check-icon', 'aria-hidden': 'true' }, '✓'), E('span', {}, self.checkText(c)) ]); })) ]) : '';
+		return E('div', { 'id': 'detour-checks' }, [
+			E('h3', {}, bad.length ? _('System check · %d to look at').format(bad.length) : _('System check')),
+			r ? (items.length ? E('div', {}, items) : E('div', { 'class': 'detour-muted' }, _('Nothing to look at.'))) : E('em', {}, _('Checking…')),
+			more ]);
 	},
 
 	// the speed of the last 5 minutes of one source (all the traffic, or an exit): download and upload as two
@@ -303,8 +367,12 @@ return view.extend({
 			E('div', { 'class': 'cbi-section' }, this.chartBox()),
 			this.exitsCard = E('div', { 'class': 'cbi-section', 'style': 'display:none' }, [ E('h3', {}, _('By exit')), this.exitsSub, this.exitsTraffic ]),
 			E('div', { 'class': 'cbi-section' }, [ E('h3', {}, _('Exits')), this.renderExits(st) ]),
+			this.checksBox = E('div', { 'class': 'cbi-section' }, this.renderChecks(null)),
 			E('div', { 'class': 'cbi-section' }, [ E('h3', {}, _('Events')), this.renderEvents(st) ])
 		]);
+		const checks = function() { return L.resolveDefault(callCheck(), null).then(function(r) { if (r) dom.content(self.checksBox, self.renderChecks(r)); }); };
+		checks();
+		poll.add(checks, 60);
 		this.loadTraffic();
 		poll.add(function() { return self.loadTraffic(); }, 60);
 		poll.add(function() {
