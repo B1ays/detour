@@ -9,6 +9,7 @@
 'require detour.msg as msg';
 'require detour.chart as chart';
 'require detour.trafficui as trafficui';
+'require detour.wizard as wizard';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -74,7 +75,7 @@ return view.extend({
 		const self = this;
 		// the last 10 minutes of the counters the daemon keeps: the speed chart starts with them, not empty
 		return pdata.all({ status: callStatus().catch(function() { return null; }), cfg: L.resolveDefault(uci.load('detour'), null),
-			rhist: L.resolveDefault(callRatesHist(), null) }).then(function(r) { self.rhist = r.rhist; return r.status; });
+			rhist: L.resolveDefault(callRatesHist(), null) }).then(function(r) { self.rhist = r.rhist; self.admin = r.cfg != null; return r.status; });
 	},
 
 	// names people gave to exits and policies (internal names otherwise)
@@ -360,10 +361,21 @@ return view.extend({
 			return E('div', {}, [ css(), E('h2', {}, _('Detour')),
 				E('div', { 'class': 'cbi-section' }, [ E('div', { 'class': 'detour-node' }, [ E('div', { 'class': 'detour-result' }, this.vpnSwitch(on)) ]) ]),
 				on ? E('div', { 'class': 'alert-message warning' }, _('The Detour service is not running.')) : '' ]);
+		// the setup wizard: by itself while nothing is set up, or asked for (#wizard); the overview is not drawn meanwhile
+		if (this.admin && (location.hash == '#wizard' || wizard.wanted()))
+			return E('div', {}, [ css(), E('h2', {}, _('Detour')), wizard.render({ status: st, onClose: function() {
+				history.replaceState(null, '', location.pathname + location.search);
+				location.reload();
+			} }) ]);
+		// the wizard's button: at the end of the switch's row, across from the VPN state; on a narrow screen at the bottom
+		// of the card (the same button twice, CSS shows one)
+		const wzOpen = function() { location.hash = 'wizard'; location.reload(); };
+		const wzButton = this.admin ? E('button', { 'class': 'btn detour-wz-open', 'click': wzOpen }, _('Setup wizard')) : '';
+		const wzButtonLow = this.admin ? E('div', { 'class': 'detour-wz-open-low' }, E('button', { 'class': 'btn', 'click': wzOpen }, _('Setup wizard'))) : '';
 		const body = E('div', {}, [
 			css(),
 			E('h2', {}, _('Detour')),
-			E('div', { 'class': 'cbi-section' }, [ E('div', { 'class': 'detour-node' }, [ E('div', { 'class': 'detour-result detour-lines' }, [ this.vpnSwitch(on), this.renderIp(st), this.renderAlerts(st) ]) ]) ]),
+			E('div', { 'class': 'cbi-section' }, [ E('div', { 'class': 'detour-node' }, [ E('div', { 'class': 'detour-result detour-lines' }, [ E('div', { 'class': 'detour-vpn-row' }, [ this.vpnSwitch(on), wzButton ]), this.renderIp(st), this.renderAlerts(st), wzButtonLow ]) ]) ]),
 			E('div', { 'class': 'cbi-section' }, this.chartBox()),
 			this.exitsCard = E('div', { 'class': 'cbi-section', 'style': 'display:none' }, [ E('h3', {}, _('By exit')), this.exitsSub, this.exitsTraffic ]),
 			E('div', { 'class': 'cbi-section' }, [ E('h3', {}, _('Exits')), this.renderExits(st) ]),
