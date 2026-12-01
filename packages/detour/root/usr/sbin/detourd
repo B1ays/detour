@@ -45,6 +45,7 @@ let events = [];
 let switches = 0, last_switch = null, auth_state = 'ok';
 let down_noted = {};
 let opened = {};          // policies with on_down 'direct' that go directly now (all their exits down): name -> id
+let bal = {};             // policies spread over several exits (balance): policy id -> [ exit ids ] as set in nft now
 let lists_busy = false, subs_busy = false;
 let apply_errors = [];    // the last apply's errors and warnings (config + nft + setup), shown in LuCI
 let pol_keys = null;      // what put flows under a policy at the last load (dst / device), see load_all
@@ -133,7 +134,20 @@ function trust_left(e) {
 }
 function trusted(e) { return trust_left(e) == 0; }
 
+// a balanced policy: the exits that take a share now - every working one; one that came back joins once trusted
+// (main.rise), one already in keeps its place; none trusted: those that work at all. A pin: that one alone.
+// -> [ exit ids ] (empty: nothing works)
+function spread(p) {
+	const pinned = pins[p.name];
+	if (pinned && index(p.exits, pinned) >= 0 && healthy(cfg.by_name[pinned])) return [ cfg.by_name[pinned].id ];
+	const had = bal['' + p.id] ?? [];
+	const ok = filter(map(p.exits, (n) => cfg.by_name[n]), (e) => healthy(e));
+	const take = filter(ok, (e) => trusted(e) || index(had, e.id) >= 0);
+	return map(length(take) ? take : ok, (e) => e.id);
+}
+
 function choose(p) {
+	if (p.balance) return spread(p)[0];
 	const pinned = pins[p.name];
 	// a pin is the owner's choice: taken at once
 	if (pinned && index(p.exits, pinned) >= 0 && healthy(cfg.by_name[pinned])) return cfg.by_name[pinned].id;
@@ -217,6 +231,32 @@ function dns_probe() {
 	});
 }
 
+// a balanced policy's set of exits changed (or it comes back from "directly"): the chain rewritten; the flows of an
+// exit that left the set are dropped (they would hang on a dead exit), those of the exits that stay keep going
+function spread_apply(p, cur) {
+	const ids = spread(p), had = bal['' + p.id];
+	const key = join(',', ids);
+	if (had && join(',', had) == key && !opened[p.name]) return false;
+	const was_open = !!opened[p.name];
+	if (was_open) { delete opened[p.name]; ev(sprintf('policy %s: an exit works again - through it', p.name)); }
+	const r = nft.set_policy_balance(p.id, ids);
+	if (r.code != 0) { ev(sprintf('policy %s: switch failed: %s', p.name, trim(r.out))); return false; }
+	if (was_open) net.flush_conntrack_policy(p.id, 0);
+	const before = had ?? (cur ? [ cur ] : []);
+	const gone = filter(before, (id) => index(ids, id) < 0), came = filter(ids, (id) => index(before, id) < 0);
+	for (let id in gone) net.flush_conntrack_policy(p.id, id);
+	bal['' + p.id] = ids;
+	active['' + p.id] = ids[0];
+	const names = (l) => join(', ', map(l, exit_name));
+	ev(sprintf('policy %s: spread over %s%s', p.name, names(ids), pins[p.name] ? ' (pinned ' + pins[p.name] + ')' : ''));
+	if (had) {
+		switches++; last_switch = time();
+		if (length(gone)) tell('switch', 'switch:' + p.name, sprintf(_('Policy %s: %s left the exits that share its traffic, now: %s'), pl(p), join(', ', map(gone, xl)), join(', ', map(ids, xl))));
+		else if (length(came)) tell('switch', 'switch:' + p.name, sprintf(_('Policy %s: %s shares its traffic again, now: %s'), pl(p), join(', ', map(came, xl)), join(', ', map(ids, xl))));
+	}
+	return true;
+}
+
 function evaluate() {
 	if (off || !ready()) return;
 	let changed = false;
@@ -252,6 +292,7 @@ function evaluate() {
 					pl(p), watch.dur(time() - down_noted[p.name].t)));
 			delete down_noted[p.name];
 		}
+		if (p.balance) { if (spread_apply(p, cur)) changed = true; continue; }
 		// back from "directly": the exit is set again even when it is the same one
 		if (want == cur && !opened[p.name]) continue;
 		const was_open = !!opened[p.name];
@@ -420,6 +461,8 @@ function load_all(reason) {
 	// its direct flows would stay direct (pinned by podirect), so they are dropped
 	for (let n, id in opened) net.flush_conntrack_policy(id, 0);
 	opened = {};
+	// the rules were rendered with a balanced policy on one exit: evaluate() spreads it again
+	bal = {};
 	// A flow keeps the way it was given when it opened (its ct mark), so what changed hands in the rules has the
 	// flows of its old way dropped and the next packets meet the new rules (offloaded flows would never be
 	// re-classified otherwise). Destinations, devices, sources, networks, ports: the first enabled policy that has
@@ -552,7 +595,8 @@ function status() {
 	for (let p in cfg.policies)
 		push(pol, { name: p.name, id: p.id, enabled: p.enabled, exits: p.exits,
 			active: active['' + p.id] ? exit_name(active['' + p.id]) : null, pinned: pins[p.name],
-			block: p.block, action: p.block ? 'block' : (p.direct ? 'direct' : 'vpn'), on_down: p.on_down, failback: p.failback, direct: !!opened[p.name] });
+			block: p.block, action: p.block ? 'block' : (p.direct ? 'direct' : 'vpn'), on_down: p.on_down, failback: p.failback, direct: !!opened[p.name],
+			balance: !!p.balance, spread: (p.balance && bal['' + p.id] && !opened[p.name]) ? map(bal['' + p.id], exit_name) : null });
 	return { version: core.VERSION, uptime: time() - t0, exits: ex, policies: pol, blocked: nft.counter_blocked(), dns: dns_mode ?? cfg.main.dns, dns_plain,
 		dnsproxy: !!core.dnsproxy_bin(), socks: socks.info(cfg),
 		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, events, extip, log: log_state() };
@@ -1031,7 +1075,12 @@ function site_explain(req) {
 	const st = { active: {}, direct: opened };
 	for (let p in cfg.policies) {
 		const id = active['' + p.id];
-		if (id) { const e = core.exit_by_id(cfg, id); st.active[p.name] = { name: e?.name, label: e?.label ?? e?.name }; }
+		if (p.balance && length(bal['' + p.id] ?? []) > 1) {
+			// spread: the site's address picks one of them (a hash nft computes): all are named
+			const es = map(bal['' + p.id], (x) => core.exit_by_id(cfg, x));
+			st.active[p.name] = { name: es[0]?.name, label: join(' / ', map(es, (e) => e?.label ?? e?.name)), spread: true };
+		}
+		else if (id) { const e = core.exit_by_id(cfg, id); st.active[p.name] = { name: e?.name, label: e?.label ?? e?.name }; }
 	}
 	req.defer();
 	push(explain_q, { req, st, target: req.args.target, mac: req.args.mac ?? '' });
@@ -1298,7 +1347,7 @@ function report() {
 			e.ms ? sprintf(', %d ms', e.ms) : '', e.fails ? sprintf(', %d failed checks', e.fails) : '', e.trust_left ? sprintf(', trusted in %d s', e.trust_left) : ''));
 	push(L, '', 'Policies:');
 	for (let p in st.policies)
-		push(L, sprintf('  %s (%s): %s%s%s%s', p.name, p.action, !p.enabled ? 'off' : (p.active ?? '-'), p.pinned ? ' pinned ' + p.pinned : '',
+		push(L, sprintf('  %s (%s): %s%s%s%s', p.name, p.action, !p.enabled ? 'off' : (p.spread ? 'shared: ' + join(', ', p.spread) : (p.active ?? '-')), p.pinned ? ' pinned ' + p.pinned : '',
 			p.direct ? ', going directly (no exit works)' : '', p.failback == 'stay' ? ', stays on the exit in use' : ''));
 	push(L, '', sprintf('DNS: %s%s, interception %s, DoH block %s', st.dns ?? 'off', st.dns_plain ? sprintf(', provider DNS for %s (the encrypted servers are silent)', dur(time() - st.dns_plain)) : '',
 		cfg.main.force_dns ? 'on' : 'off', cfg.main.doh_block ? 'on' : 'off'));

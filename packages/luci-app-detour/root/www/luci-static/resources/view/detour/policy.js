@@ -198,7 +198,7 @@ return view.extend({
 		if (kind != 'vpn') return this.opt('label') || p['.name'];
 		const ex = pu.arr(this.opt('exit'));
 		const want = this.pinWant;
-		return (ex.length ? _('through %s').format(ex.map(function(e) { return pu.exitLabel(e) + (e == want ? ' ' + _('(pinned)') : ''); }).join(' → ')) : _('no exit'))
+		return (ex.length ? _('through %s').format(ex.map(function(e) { return pu.exitLabel(e) + (e == want ? ' ' + _('(pinned)') : ''); }).join(this.opt('balance') == '1' ? ' + ' : ' → ')) : _('no exit'))
 			+ ' · ' + (this.opt('on_down') == 'direct' ? _('none works: directly') : _('none works: blocked'));
 	},
 	drawBasicPeek: function() { if (this.peek) this.peek.textContent = this.basicPeek(); },
@@ -220,14 +220,15 @@ return view.extend({
 				const health = !s ? { t: _('not applied yet'), c: '' }
 					: s.idle ? { t: _('not started'), c: '' }
 					// a countdown only where the policy will really go back: above the exit in use, not with "stay"
-					: (s.healthy && s.trust_left > 0 && lv && lv.active && i < cur.indexOf(lv.active) && lv.failback != 'stay') ? { t: _('works again · trusted in %d s').format(s.trust_left), c: 'ok' }
+					: (s.healthy && s.trust_left > 0 && lv && lv.balance && (lv.spread || []).indexOf(n) < 0) ? { t: _('works again · takes a share in %d s').format(s.trust_left), c: 'ok' }
+					: (s.healthy && s.trust_left > 0 && lv && !lv.balance && lv.active && i < cur.indexOf(lv.active) && lv.failback != 'stay') ? { t: _('works again · trusted in %d s').format(s.trust_left), c: 'ok' }
 					: s.healthy ? { t: s.ms ? _('works · %d ms').format(s.ms) : _('works'), c: 'ok' }
 					: { t: s.last_ok ? _('not answering since %s').format(new Date(s.last_ok * 1000).toLocaleTimeString()) : _('not answering'), c: 'bad' };
 				return E('div', { 'class': 'detour-exit-row' + (pinned ? ' pinned' : '') }, [
 					E('span', { 'class': 'detour-muted' }, String(i + 1)),
 					E('div', { 'class': 'detour-exit-main' }, [
 						E('div', {}, [ E('strong', {}, pu.exitLabel(n)),
-							lv && lv.active == n ? E('span', { 'class': 'detour-chip now' }, _('now')) : '',
+							lv && (lv.spread ? lv.spread.indexOf(n) >= 0 : lv.active == n) ? E('span', { 'class': 'detour-chip now' }, _('now')) : '',
 							pinned ? E('span', { 'class': 'detour-chip pin' }, _('pinned')) : '' ]),
 						E('div', { 'class': 'detour-health ' + health.c }, [ E('span', { 'class': 'detour-dot sm ' + (health.c || 'off'), 'aria-hidden': 'true' }), health.t ]) ]),
 					E('button', { 'class': 'btn', 'aria-pressed': pinned ? 'true' : 'false', 'click': function(ev) { ev.preventDefault(); self.pinWant = pinned ? '' : n; self.changed(); draw(); } },
@@ -263,6 +264,14 @@ return view.extend({
 				self.changed();
 			} }, [ E('option', { 'value': 'block', 'selected': p.on_down != 'direct' ? '' : null }, _('block it (nothing leaks)')),
 				E('option', { 'value': 'direct', 'selected': p.on_down == 'direct' ? '' : null }, _('let it go directly through the provider')) ]);
+			// how the exits are used: in order (the next ones are spares) or all at once (each site through one of them)
+			let backField = null;
+			const mode = E('select', { 'class': 'cbi-input-select', 'id': 'pol-mode', 'change': function() {
+				if (mode.value == 'balance') uci.set('detour', name, 'balance', '1'); else uci.unset('detour', name, 'balance');
+				backField.style.display = mode.value == 'balance' ? 'none' : '';
+				self.changed();
+			} }, [ E('option', { 'value': 'order', 'selected': p.balance != '1' ? '' : null }, _('in order: the next ones are spares')),
+				E('option', { 'value': 'balance', 'selected': p.balance == '1' ? '' : null }, _('all at once: the sites are shared among them')) ]);
 			const back = E('select', { 'class': 'cbi-input-select', 'id': 'pol-back', 'change': function() {
 				if (back.value == 'stay') uci.set('detour', name, 'failback', 'stay'); else uci.unset('detour', name, 'failback');
 				self.changed();
@@ -272,11 +281,14 @@ return view.extend({
 				if (v6.checked) uci.set('detour', name, 'ipv6_block', '1'); else uci.unset('detour', name, 'ipv6_block'); self.changed(); } });
 			body.push(
 				field(_('Exits'), this.exitRows(), _('In order: the traffic goes through the first working exit; when it fails, through the next one, and back when it works again. A pinned exit is used while it works; when it fails, the others take over in this order.')),
-				field(_('When an exit above works again'), back, _('Go back: once it has answered every check for the time set in Settings (1 minute by default), so an exit that keeps failing and coming back does not drag the traffic back and forth. Going back resets the connections through the current exit. Stay: the policy moves only when the current exit fails or another one is pinned.'), 'pol-back'),
+				field(_('How the exits are used'), mode, _('In order: everything goes through the first working exit, the others take over when it fails. All at once: each site goes through one of the working exits (the same one every time while they all work) - the load is shared; when one fails its sites move to the others, its connections are reset. A pinned exit takes everything.'), 'pol-mode'),
+				backField = field(_('When an exit above works again'), back, _('Go back: once it has answered every check for the time set in Settings (1 minute by default), so an exit that keeps failing and coming back does not drag the traffic back and forth. Going back resets the connections through the current exit. Stay: the policy moves only when the current exit fails or another one is pinned.'), 'pol-back'),
 				field(_('Checks of the exits'), probeui.render(pu.arr(this.opt('exit'))), _('The delay of the checks that got through; red: checks that failed.')),
 				field(_('If no exit works'), onDown, _('Blocked is safer: nothing goes past the tunnel. Directly keeps things working without the VPN, but the provider sees this traffic.'), 'pol-down'),
 				field(_('IPv6'), E('label', {}, [ v6, ' ', _('refuse all IPv6 of the network') ]),
 					_('IPv6 does not go through the tunnel. Sites of the policy lose their IPv6 addresses anyway; addresses and lists do not know the IPv6 addresses of a service, so a device could reach it directly over IPv6. With this on, devices use IPv4 for everything (the policies below this one too).')));
+			// (style, not "hidden": a theme's display rule for .cbi-value wins over the attribute)
+			backField.style.display = p.balance == '1' ? 'none' : '';
 		}
 		const content = E('div', { 'class': 'cbi-section-node detour-fold-body', 'id': 'pol-basic', 'hidden': this.basicOpen ? null : '' }, body);
 		this.peek = E('span', { 'class': 'detour-fold-peek' }, this.basicPeek());

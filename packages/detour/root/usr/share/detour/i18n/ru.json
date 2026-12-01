@@ -17,6 +17,8 @@
 	"Policy %s has no exits left, its traffic is blocked": "Политика %s осталась без выходов, её трафик заблокирован",
 	"Policy %s switched: %s → %s": "Политика %s переключилась: %s → %s",
 	"Policy %s works again (it was blocked for %s)": "Политика %s снова работает (была заблокирована %s)",
+	"Policy %s: %s left the exits that share its traffic, now: %s": "Политика %s: %s выбыл из выходов, между которыми делится её трафик; сейчас: %s",
+	"Policy %s: %s shares its traffic again, now: %s": "Политика %s: %s снова получает долю её трафика; сейчас: %s",
 	"Policy %s: no exit works, its traffic goes directly (as set up)": "Политика %s: не работает ни один выход, её трафик пошёл напрямую (так настроено)",
 	"Policy %s: no exit works, its traffic is blocked": "Политика %s: не работает ни один выход, её трафик заблокирован",
 	"Test message: notifications work": "Проверочное сообщение: уведомления работают",

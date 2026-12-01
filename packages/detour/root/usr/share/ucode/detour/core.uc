@@ -472,6 +472,9 @@ export function load(conf) {
 		// an exit above the one in use works again: 'first' (default) - back to it once it is trusted (main.rise);
 		// 'stay' - the policy stays where it is while that one works (a pin or its failure moves it)
 		const failback = s.failback == 'stay' ? 'stay' : 'first';
+		// balance: every working exit takes a share - each site (its address) goes through one of them, the same
+		// one every time while the set does not change; a pin still puts all on one exit
+		const balance = s.balance == '1' && !block && !direct;
 		const a = split_addrs(as_list(s.dst), errors, 'policy ' + n);
 		const doms = [];
 		for (let d in as_list(s.domain)) {
@@ -504,7 +507,7 @@ export function load(conf) {
 		}
 		pids[id] = n;
 		push(policies, {
-			name: n, id, exits: ex, block, direct, on_down, failback,
+			name: n, id, exits: ex, block, direct, on_down, failback, balance: balance && length(ex) > 1,
 			enabled: bool(s.enabled, true),
 			dst4: a.v4, dst6: a.v6, domains: doms, devices: devs, ports,
 			src4: src.v4, src6: src.v6, networks: nets, ifdevs: [],

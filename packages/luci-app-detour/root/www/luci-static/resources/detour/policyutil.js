@@ -114,6 +114,7 @@ return baseclass.extend({
 				parts.push(lv.direct ? _('No exit works: its traffic goes directly') : _('No exit works: its traffic is blocked'));
 				tone = 'bad';
 			}
+			else if (lv.spread && lv.spread.length > 1) { parts.push(_('Now shared among %s').format(lv.spread.map(function(n) { return self.exitLabel(n); }).join(', '))); tone = 'ok'; }
 			else if (lv.active) { parts.push(lv.pinned == lv.active ? _('Now through %s (pinned)').format(self.exitLabel(lv.active)) : _('Now through %s').format(self.exitLabel(lv.active))); tone = 'ok'; }
 		}
 		const failed = this.listsOf(name).filter(function(l) { const s = (listSt || {})[l['.name']]; return l.enabled != '0' && s && !s.ok; });

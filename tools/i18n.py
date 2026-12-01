@@ -129,6 +129,8 @@ def update_po(app, lang, msgs):
 
 # the messages the router sends to people (detourd, watch.uc, notify.uc) -> detour/root/usr/share/detour/i18n/ru.json
 RU_NOTIFY = {
+	'Policy %s: %s left the exits that share its traffic, now: %s': 'Политика %s: %s выбыл из выходов, между которыми делится её трафик; сейчас: %s',
+	'Policy %s: %s shares its traffic again, now: %s': 'Политика %s: %s снова получает долю её трафика; сейчас: %s',
 	"The router's encrypted DNS works again (the provider's DNS was used for %s)": 'Шифрованный DNS роутера снова работает (DNS провайдера использовался %s)',
 	"The encrypted DNS servers do not answer: the router asks the provider's DNS until they do": 'Шифрованные DNS-серверы не отвечают: пока роутер спрашивает DNS провайдера',
 	'the server does not answer the handshake (it is unreachable, or the keys are wrong)': 'сервер не отвечает на рукопожатие (он недоступен или неверные ключи)',

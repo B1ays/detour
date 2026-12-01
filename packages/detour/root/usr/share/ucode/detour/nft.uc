@@ -356,6 +356,18 @@ function set_policy_target(pid, target) {
 
 export function set_policy_exit(pid, eid) { return set_policy_target(pid, sprintf('jump exit%d', eid)); };
 
+// a policy spread over several exits: the site's address picks one (a hash of it, so a site keeps its exit while the
+// set stays the same; a connection keeps its exit anyway - its ct mark), the first exit takes what is not IPv4.
+// goto, not jump: after a jump the next rule (the fallback) would run too and put everything on the first exit.
+// A fixed seed: without one the kernel picks a random one at every rewrite, and every site would change its exit
+export function set_policy_balance(pid, eids) {
+	if (length(eids) == 1) return set_policy_exit(pid, eids[0]);
+	const f = RUN + '/switch.nft';
+	fs.writefile(f, sprintf('flush chain %s pol%d\nadd rule %s pol%d meta nfproto ipv4 jhash ip daddr mod %d seed 0x6465746f vmap { %s }\nadd rule %s pol%d jump exit%d\n',
+		T, pid, T, pid, length(eids), join(', ', map(eids, (e, i) => sprintf('%d : goto exit%d', i, e))), T, pid, eids[0]));
+	return run('nft -f ' + f);
+};
+
 // a policy whose exits are all down and which may then go directly (on_down 'direct'): its packets keep their
 // policy mark (so they are known as its traffic) but take no exit - the main table, the provider's line.
 // podirect pins the flow (ct mark = policy, exit 0); conntrack -D -m <policy mark>/0xffff00 drops these flows

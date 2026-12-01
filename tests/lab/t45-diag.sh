@@ -9,6 +9,9 @@ waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && retu
 cleanup() { uci -q del_list dhcp.@dnsmasq[0].server=9.9.9.9; uci commit dhcp; uci -q delete detour.main.dns; uci commit detour; ubus call detour reload >/dev/null; }
 cleanup
 
+# the tests before bounce the tunnels: the vpn policy's exit must work first
+waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"warp\"].healthy'" 90
+
 echo "== connections"
 # a slow download through the vpn policy (1.1.1.0/24): open long enough to be seen and closed
 cl "curl -s -m 40 --limit-rate 1k -o /dev/null 'https://1.1.1.1/cdn-cgi/trace?x=$(date +%s)'" &
