@@ -7,7 +7,6 @@
 'require detour.msg as msg';
 'require detour.policyutil as pu';
 'require detour.listsui as lists';
-'require detour.probeui as probeui';
 
 // One policy on its own page (admin/services/detour/policies/<name>, the menu's "policies/*" node - it stands
 // before "policies" in the menu JSON: the dispatcher copies a node's action from every entry of the same path,
@@ -328,7 +327,6 @@ return view.extend({
 					_('Each exit\'s share is the most it has been seen to carry lately (its traffic, the speed tests) times its weight. The shares move at most every 5 minutes and only by 10 points or more; open connections stay where they are. Each exit keeps at least a tenth, so a slow one can show it got faster.'), 'pol-adapt'),
 				testField = field(_('Speed tests'), test, _('A download of up to 25 MB through each exit, at most 14 s. Without them an exit shows only the speed its traffic needed: a fast exit that carried little looks slow until it gets a big download.'), 'pol-test'),
 				backField = field(_('When an exit above works again'), back, _('Go back: once it has answered every check for the time set in Settings (1 minute by default), so an exit that keeps failing and coming back does not drag the traffic back and forth. Going back resets the connections through the current exit. Stay: the policy moves only when the current exit fails or another one is pinned.'), 'pol-back'),
-				field(_('Checks of the exits'), probeui.render(pu.arr(this.opt('exit'))), _('The delay of the checks that got through; red: checks that failed.')),
 				field(_('If no exit works'), onDown, _('Blocked is safer: nothing goes past the tunnel. Directly keeps things working without the VPN, but the provider sees this traffic.'), 'pol-down'),
 				field(_('IPv6'), E('label', {}, [ v6, ' ', _('refuse all IPv6 of the network') ]),
 					_('IPv6 does not go through the tunnel. Sites of the policy lose their IPv6 addresses anyway; addresses and lists do not know the IPv6 addresses of a service, so a device could reach it directly over IPv6. With this on, devices use IPv4 for everything (the policies below this one too).')));

@@ -44,7 +44,7 @@ function slots(h, win) {
 }
 
 return baseclass.extend({
-	// names: the exits of the policy, in order; returns the element (it polls while it is on the page)
+	// names: the exits, in order; returns the element (it polls while it is shown; box.redraw() when it is shown again)
 	render: function(names) {
 		if (!names.length) return E('div');
 		const st = { name: names[0], win: 'min10', h: null };
@@ -61,7 +61,9 @@ return baseclass.extend({
 			if (!box.offsetParent) return;
 			const h = st.h;
 			if (!h) return chart.draw(c, { n: 0, series: [], empty: _('Loading…') });
-			const sl = slots(h, st.win);
+			// only the slots that had checks: every point of the chart is a real measurement (a check every 30 s
+			// leaves most 10 s slots empty, and a point there would only say "no checks")
+			const sl = slots(h, st.win).filter(function(s) { return s.ok || s.bad; });
 			const good = sl.filter(function(s) { return s.ms != null; }), bad = sl.reduce(function(a, s) { return a + s.bad; }, 0);
 			const all = sl.reduce(function(a, s) { return a + s.ok + s.bad; }, 0);
 			const fmt = function(t) { return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
@@ -69,8 +71,15 @@ return baseclass.extend({
 				n: sl.length, fmt: function(v) { return _('%d ms').format(Math.round(v)); }, minTop: 100,
 				series: [ { cls: 'acc', vals: sl.map(function(s) { return s.ms; }) } ], spanGaps: true,
 				marks: sl.map(function(s, i) { return s.bad ? i : -1; }).filter(function(i) { return i >= 0; }),
-				// a label each minute (10 minutes) or every 2 hours (the day); twice as rare on a narrow screen
-				labels: sl.map(function(s) { return s.t % ((st.win == 'day' ? 7200 : 60) * (box.clientWidth < 560 ? 2 : 1)) ? '' : fmt(s.t); }), sparse: true,
+				// a label at the first point of each minute (10 minutes) or of each 2 hours (the day); twice as rare on a
+				// narrow screen (the points are not evenly spaced in time: the time of the point itself is shown)
+				labels: (function() {
+					const every = (st.win == 'day' ? 7200 : 60) * (box.clientWidth < 560 ? 2 : 1);
+					const l = sl.map(function(s, i) { return i && Math.floor(s.t / every) == Math.floor(sl[i - 1].t / every) ? '' : fmt(s.t); });
+					// the first point is mostly late in its minute: its label would sit on the next one
+					if (l.length > 6 && (l[1] || l[2])) l[0] = '';
+					return l;
+				})(), sparse: true,
 				empty: _('No checks yet'),
 				tip: function(i) {
 					const s = sl[i];
@@ -87,8 +96,11 @@ return baseclass.extend({
 		const load = function() {
 			// the page drew itself anew without this box: it stops asking
 			if (!document.body.contains(box)) { if (st.h) poll.remove(load); return Promise.resolve(); }
+			// hidden (another tab of the Overview): nothing to ask until it is shown
+			if (!box.offsetParent && st.h) return Promise.resolve();
 			return L.resolveDefault(callHistory(st.name), null).then(function(h) { if (h) { st.h = h; draw(); } });
 		};
+		box.redraw = function() { if (st.h) draw(); load(); };
 		poll.add(load, 10);
 		window.setTimeout(load, 0);
 		return box;

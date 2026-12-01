@@ -331,6 +331,8 @@ textarea.detour-code {
 
 /* the checks of the exits (policy page): the selects flush with the field's other controls, room around the count */
 .detour-probe-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--control-gap, .5rem); }
+/* on the Overview's "Exits" tab: room under the title and its note, as above the source select of "Speed" */
+.detour-chart-card .detour-probe-pick { margin-top: .9rem; }
 .detour-probe-count { margin: .75rem 0 1rem; }
 .detour-chart-fail { fill: var(--error-color-high, #c62828); fill-opacity: .2; }
 .detour-chart-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

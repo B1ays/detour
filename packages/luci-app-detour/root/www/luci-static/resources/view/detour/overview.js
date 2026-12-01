@@ -10,6 +10,7 @@
 'require detour.chart as chart';
 'require detour.trafficui as trafficui';
 'require detour.wizard as wizard';
+'require detour.probeui as probeui';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -314,22 +315,30 @@ return view.extend({
 		this.stats = trafficui.statsChart();
 		const rate = this.rateBox();
 		const statsPart = E('div', { 'style': 'display:none' }, [ trafficui.periodTabs(this.period, function(p) { return self.loadTraffic(p); }), this.stats.el, this.stats.notes ]);
+		// the checks of the exits: the delay of each one's checks and its failures (detour.probeui)
+		const names = uci.sections('detour', 'exit').filter(function(e) { return e.enabled != '0'; }).map(function(e) { return e['.name']; });
+		const probeBox = names.length ? probeui.render(names) : null;
+		const probes = E('div', { 'class': 'detour-chart-card', 'style': 'display:none' }, [
+			E('div', { 'class': 'detour-chart-head' }, [ E('div', {}, [ E('div', { 'class': 'detour-chart-title' }, _('Checks of the exits')),
+				E('div', { 'class': 'detour-chart-sub' }, _('The delay of the checks that got through; red: checks that failed.')) ]) ]),
+			probeBox || E('em', {}, _('No exits yet.')) ]);
 		const modes = E('div', { 'class': 'detour-period' });
 		const show = function(m) {
 			self.mode = m;
 			modes.querySelectorAll('.btn').forEach(function(b) { b.classList.toggle('cbi-button-action', b.getAttribute('data-mode') == m); });
 			rate.style.display = m == 'speed' ? '' : 'none';
 			statsPart.style.display = m == 'stats' ? '' : 'none';
+			probes.style.display = m == 'probes' ? '' : 'none';
 			// "By exit" belongs to the statistics: shown with them only
 			if (self.exitsCard) self.exitsCard.style.display = m == 'stats' ? '' : 'none';
-			if (m == 'speed') self.drawRates(); else self.stats.draw();
+			if (m == 'speed') self.drawRates(); else if (m == 'stats') self.stats.draw(); else if (probeBox) probeBox.redraw();
 		};
-		[ [ 'speed', _('Speed') ], [ 'stats', _('Statistics') ] ].forEach(function(x) {
+		[ [ 'speed', _('Speed') ], [ 'stats', _('Statistics') ], [ 'probes', _('Exits') ] ].forEach(function(x) {
 			modes.appendChild(E('button', { 'class': 'btn' + (x[0] == 'speed' ? ' cbi-button-action' : ''), 'data-mode': x[0], 'click': function() { show(x[0]); } }, x[1]));
 		});
 		this.exitsTraffic = E('div', {}, E('em', {}, _('Loading…')));
 		this.exitsSub = E('div', { 'class': 'cbi-section-descr' });
-		return [ modes, rate, statsPart ];
+		return [ modes, rate, statsPart, probes ];
 	},
 
 	// the statistics of a period: the chart and "By exit"
