@@ -1,17 +1,21 @@
-// The names behind the addresses on the "Connections" page. While the page is open (touch()), the DNS answers the devices
-// get are read (tcpdump on the home networks, the answers only): an address is the name the device asked for (the
-// first owner of the answer - "www.github.com", not the CDN it points to). Nothing runs once nobody has looked for 3
-// minutes. An address with no such name (opened before the page was) gets its reverse record (PTR) in the background,
-// marked as such: it names the server ("...cloudfront.net"), not the site.
+// The names behind the addresses on the "Connections" page: the DNS answers the devices get (tcpdump on the home
+// networks, the answers only - over IPv4 and IPv6): an address is the name the device asked for (the first owner of
+// the answer - "www.github.com", not the CDN it points to). dnsmasq keeps a cache too, but it can only be asked by name,
+// not by address, and dumps it only with every query logged - so the answers are read as they go by. By default the
+// reading runs all the time (a connection opened before the page was has its name too), read every 30 s into memory
+// (the last 5000 addresses, nothing on flash; the file of the answers is emptied at every reading); main.conn_names 'page': only while the page is looked at (3 minutes).
+// An address with no such name gets its reverse record (PTR) in the background, marked as such: it names the server
+// ("...cloudfront.net"), not the site.
 'use strict';
 
 import * as fs from 'fs';
 import * as uloop from 'uloop';
 import * as core from 'detour.core';
 import * as traffic from 'detour.traffic';
+import { cursor } from 'uci';
 
 const DIR = core.RUN + '/dnsnames';
-const IDLE = 180, MAXN = 10000, MAXFILE = 2 * 1048576;
+const IDLE = 180, MAXN = 5000, MAXFILE = 2 * 1048576;
 
 let cap = null;          // { procs: [], files: { path: offset }, timer }
 let used = 0;            // the last look at the page
@@ -19,37 +23,16 @@ let names = {}, n = 0;   // address -> { name, t }
 let rev = {}, rev_busy = false;   // address -> { name ('' = none), t }
 
 export function available() { return !!fs.access('/usr/bin/tcpdump') || !!fs.access('/usr/sbin/tcpdump'); };
+// 'always' (default) | 'page' | 'off'
+function mode() { const m = cursor().get('detour', 'main', 'conn_names'); return m == 'page' || m == 'off' ? m : 'always'; }
 
 export function stop() {
 	if (!cap) return;
 	if (cap.timer) cap.timer.cancel();
 	for (let p in cap.procs) { const pid = p.pid(); if (pid) core.run('kill ' + pid + ' 2>/dev/null'); }
-	for (let f in keys(cap.files)) fs.unlink(f);
+	for (let f in keys(cap.files)) { fs.unlink(f); fs.unlink(f + '.pid'); }
 	cap = null;
 };
-
-function start() {
-	if (cap || !available()) return;
-	const devs = keys(traffic.home_devs() ?? {});
-	fs.mkdir(core.RUN); fs.mkdir(DIR);
-	cap = { procs: [], files: {} };
-	for (let d in devs) {
-		// a bridge port carries the bridge's traffic too: only the top devices
-		if (fs.access('/sys/class/net/' + d + '/brport')) continue;
-		const f = sprintf('%s/%s.txt', DIR, d);
-		fs.writefile(f, '');
-		cap.files[f] = 0;
-		// the answers of any DNS server to the devices (the router's, or one they ask past it)
-		const p = uloop.process('/bin/sh', [ '-c', sprintf("exec tcpdump -i %s -n -l -v -s 1500 'udp src port 53' > %s 2>/dev/null", core.shq(d), f) ], {}, function() { });
-		if (p) push(cap.procs, p);
-	}
-	if (!length(cap.procs)) { cap = null; return; }
-	cap.timer = uloop.timer(30000, function() {
-		if (!cap) return;
-		if (time() - used > IDLE) { stop(); return; }
-		cap.timer.set(30000);
-	});
-}
 
 function remember(ip, name) {
 	if (!names[ip]) n++;
@@ -62,7 +45,8 @@ function remember(ip, name) {
 	}
 }
 
-// what tcpdump wrote since the last read; a file grown past 2 MB is started anew
+// what tcpdump wrote since the last read; true: a file grew past 2 MB (only if it is never found read to its end) - the caller starts the reading anew (start() is
+// below: a function called before its definition fails in ucode)
 function read() {
 	if (!cap) return;
 	let big = false;
@@ -73,25 +57,68 @@ function read() {
 		let l;
 		while ((l = fh.read('line')) != null && length(l)) {
 			// "192.168.1.1.53 > 192.168.1.145.54734: 64119 2/0/0 www.github.com. CNAME github.com., github.com. A 140.82.121.3 (62)"
-			const m = match(l, /\.53 > [0-9.]+: [0-9]+[^ ]* [0-9]+\/[0-9]+\/[0-9]+ ([^ ]+)\. (.*)$/);
+			// over IPv6 (-v): "fd5e::1.53 > fd5e::26e.52211: [bad udp cksum 0x2547 -> 0x648a!] 30955 4/0/0 dl.acronis.com. CNAME ..."
+			// (the checksum the network card fills in later); some versions put the question in: "q: A? name."
+			const m = match(l, /\.53 > [0-9a-fA-F.:]+: (\[[^\]]*\] )?[0-9]+[^ ]* (q: [^ ]+ [^ ]+ )?[0-9]+\/[0-9]+\/[0-9]+ ([^ ]+)\. (.*)$/);
 			if (!m) continue;
-			const name = lc(m[1]);
-			// every A of the answer (the first follows the owner's name directly: a space put before it)
-			for (let a in match(' ' + m[2], /[ ,]A ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/g) ?? []) remember(a[1], name);
+			const name = lc(m[3]);
+			// every A and AAAA of the answer (the first follows the owner's name directly: a space put before it)
+			for (let a in match(' ' + m[4], /[ ,]A ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/g) ?? []) remember(a[1], name);
+			for (let a in match(' ' + m[4], /[ ,]AAAA ([0-9a-fA-F:]+)/g) ?? []) remember(lc(a[1]), name);
 		}
 		cap.files[f] = fh.tell();
 		fh.close();
+		// all read and nothing new: the file is emptied (tcpdump appends - ">>" - so it goes on at the new end);
+		// what is read lives in memory, the file holds at most the last 30 s
+		if (fs.stat(f)?.size == cap.files[f]) { fs.writefile(f, ''); cap.files[f] = 0; }
 		if (cap.files[f] > MAXFILE) big = true;
 	}
-	if (big) { stop(); start(); }
+	return big;
+}
+
+function start() {
+	if (cap || !available() || mode() == 'off') return;
+	const devs = keys(traffic.home_devs() ?? {});
+	fs.mkdir(core.RUN); fs.mkdir(DIR);
+	// a reading left by a daemon that did not end cleanly (a crash, kill -9) would run on beside this one
+	for (let pf in fs.glob(DIR + '/*.pid') ?? []) {
+		const pid = int(trim(fs.readfile(pf) ?? ''));
+		if (pid > 1 && index(fs.readfile('/proc/' + pid + '/cmdline') ?? '', 'tcpdump') >= 0) core.run('kill ' + pid + ' 2>/dev/null');
+		fs.unlink(pf);
+	}
+	cap = { procs: [], files: {} };
+	for (let d in devs) {
+		// a bridge port carries the bridge's traffic too: only the top devices
+		if (fs.access('/sys/class/net/' + d + '/brport')) continue;
+		const f = sprintf('%s/%s.txt', DIR, d);
+		fs.writefile(f, '');
+		cap.files[f] = 0;
+		// the answers of any DNS server to the devices (the router's, or one they ask past it)
+		const p = uloop.process('/bin/sh', [ '-c', sprintf("echo $$ > %s.pid; exec tcpdump -i %s -n -l -v -s 1500 -B 256 'udp src port 53' >> %s 2>/dev/null", f, core.shq(d), f) ], {}, function() { });
+		if (p) push(cap.procs, p);
+	}
+	if (!length(cap.procs)) { cap = null; return; }
+	cap.timer = uloop.timer(30000, function() {
+		if (!cap) return;
+		if (mode() != 'always' && time() - used > IDLE) { stop(); return; }
+		if (read()) { stop(); start(); return; }
+		if (cap) cap.timer.set(30000);
+	});
 }
 
 // the page is looked at: the capture runs (or starts), what came is read
 export function touch() {
 	used = time();
 	start();
-	read();
-	return { capturing: !!cap, available: available() };
+	if (read()) { stop(); start(); }
+	return { capturing: !!cap, available: available(), mode: mode() };
+};
+
+// at the start of the daemon and after a reload: the reading runs all the time (conn_names 'always'), or stops
+export function boot() {
+	// (anew: the home networks may have changed; what was read stays)
+	if (cap) { read(); stop(); }
+	if (mode() == 'always') start();
 };
 
 // reverse records of addresses that have no name, a few at a time in the background (dnsmasq answers them)

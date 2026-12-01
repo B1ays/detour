@@ -117,7 +117,7 @@ flowchart LR
 | `dnsproxy` | only for encrypted DNS | DoH/DoT/DoQ resolver. DNS through the tunnel works on dnsmasq alone; dnsproxy only encrypts its fallback while the exits are down. |
 | `ucode-mod-zlib` | for `vpn://` keys | Key decompression. |
 | `qrencode` | for QR codes | QR code in "Share". |
-| `tcpdump-mini` | for the DNS log | Capturing a device's DNS queries. |
+| `tcpdump-mini` | for the DNS log and the site names of Connections | Capturing a device's DNS queries; the names behind the addresses on the Connections page: the DNS answers the devices get, read all the time into memory (`conn_names 'page'`: only while the page is open, `'off'`: never). |
 | `luci-plugin-2fa` | optional | Two-factor LuCI login. |
 
 If your firmware's repositories lack `xray-core` or `dnsproxy`, they can be built from this repository: the packages contain the official release binaries for `aarch64_cortex-a73`, verified by checksum.

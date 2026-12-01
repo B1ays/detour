@@ -34,6 +34,17 @@ CP=$!
 waitfor example.org "c | jsonfilter -e '@.items[@.name=\"example.org\"].name' | head -n1" 15 && ok "example.org: the name the device asked for ($(c | jsonfilter -e '@.items[@.name="example.org"].dst' | head -n1))" || bad "no name: $(c | jsonfilter -e '@.items[*]' | head -3)"
 [ "$(c | jsonfilter -e '@.names.capturing')" = true ] && ok "capturing while the page is looked at" || bad "names: $(c | jsonfilter -e '@.names')"
 kill $CP 2>/dev/null; wait $CP 2>/dev/null
+# read all the time (conn_names 'always', the default): a name asked over IPv6 (the answer as tcpdump writes it:
+# "[bad udp cksum ...]" before the id), with nobody looking at the page, is known when it is looked at
+V6=$(ip -6 addr show br-lan | grep -o 'fd[0-9a-f:]*::1' | head -n1)
+sleep 200   # longer than the 3 minutes a page reading lasts
+IP=$(nslookup example.net 127.0.0.1 2>/dev/null | awk '/^Address: [0-9.]+$/{print $2; exit}')
+cl "nslookup example.net $V6" >/dev/null
+cl "curl -s -m 60 --limit-rate 100 -o /dev/null http://$IP/" &
+CP=$!
+sleep 35
+[ "$(c | jsonfilter -e "@.items[@.dst=\"$IP\"].name" | head -n1)" = example.net ] && ok "asked over IPv6 before the page was looked at: example.net ($IP)" || bad "no name for $IP: $(c | jsonfilter -e "@.items[@.dst=\"$IP\"]" | head -n1)"
+kill $CP 2>/dev/null; wait $CP 2>/dev/null
 
 echo "== the system check"
 K=$(ubus call detour syscheck)

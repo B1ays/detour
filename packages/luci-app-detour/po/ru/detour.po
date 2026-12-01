@@ -98,7 +98,7 @@ msgstr "%d мин"
 msgid "%d min ago"
 msgstr "%d мин назад"
 
-#: root/www/luci-static/resources/view/detour/exits.js:494 root/www/luci-static/resources/view/detour/exits.js:522 root/www/luci-static/resources/view/detour/exits.js:528 root/www/luci-static/resources/detour/probeui.js:69 root/www/luci-static/resources/detour/probeui.js:78 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:120
+#: root/www/luci-static/resources/view/detour/exits.js:494 root/www/luci-static/resources/view/detour/exits.js:522 root/www/luci-static/resources/view/detour/exits.js:528 root/www/luci-static/resources/detour/probeui.js:71 root/www/luci-static/resources/detour/probeui.js:87 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:120
 msgid "%d ms"
 msgstr "%d мс"
 
@@ -180,7 +180,7 @@ msgstr "%s из %s"
 msgid "%s refused the configuration: %s"
 msgstr "%s не принял настройки: %s"
 
-#: root/www/luci-static/resources/view/detour/connections.js:111
+#: root/www/luci-static/resources/view/detour/connections.js:113
 msgid "%s → %s"
 msgstr "%s → %s"
 
@@ -796,7 +796,7 @@ msgstr "Проверяю…"
 msgid "Checks of the exits"
 msgstr "Проверки выходов"
 
-#: root/www/luci-static/resources/detour/probeui.js:83
+#: root/www/luci-static/resources/detour/probeui.js:92
 msgid "Checks: %d, failed: %d"
 msgstr "Проверок: %d, неудачных: %d"
 
@@ -824,7 +824,7 @@ msgstr "Закрыть все соединения устройства"
 msgid "Close every connection of %s?"
 msgstr "Закрыть все соединения %s?"
 
-#: root/www/luci-static/resources/view/detour/connections.js:119 root/www/luci-static/resources/view/detour/connections.js:119
+#: root/www/luci-static/resources/view/detour/connections.js:121 root/www/luci-static/resources/view/detour/connections.js:121
 msgid "Close this connection"
 msgstr "Закрыть это соединение"
 
@@ -1004,7 +1004,7 @@ msgstr "Правила Detour загружены"
 msgid "Detour's rules are not loaded in the kernel: the policies do not work. Restart Detour; the system log says why."
 msgstr "Правила Detour не загружены в ядро: политики не работают. Перезапустите Detour; причина — в системном журнале."
 
-#: root/www/luci-static/resources/view/detour/connections.js:74 root/www/luci-static/resources/view/detour/connections.js:108 root/www/luci-static/resources/view/detour/connections.js:113 root/www/luci-static/resources/view/detour/overview.js:279 root/www/luci-static/resources/view/detour/overview.js:287
+#: root/www/luci-static/resources/view/detour/connections.js:74 root/www/luci-static/resources/view/detour/connections.js:110 root/www/luci-static/resources/view/detour/connections.js:115 root/www/luci-static/resources/view/detour/overview.js:279 root/www/luci-static/resources/view/detour/overview.js:287
 msgid "Device"
 msgstr "Устройство"
 
@@ -1544,7 +1544,7 @@ msgstr "Последняя проверка: ни один адрес не от�
 msgid "Last good probe"
 msgstr "Последняя удачная проверка"
 
-#: root/www/luci-static/resources/detour/probeui.js:85
+#: root/www/luci-static/resources/detour/probeui.js:94
 msgid "Last handshake: %s"
 msgstr "Последнее рукопожатие: %s"
 
@@ -1787,15 +1787,15 @@ msgstr "Роутер не ответил"
 msgid "No answer through this exit (%s)."
 msgstr "Через этот выход нет ответа (%s)."
 
-#: root/www/luci-static/resources/detour/probeui.js:83
+#: root/www/luci-static/resources/detour/probeui.js:92
 msgid "No checks in this period"
 msgstr "За этот период проверок не было"
 
-#: root/www/luci-static/resources/detour/probeui.js:74
+#: root/www/luci-static/resources/detour/probeui.js:83
 msgid "No checks yet"
 msgstr "Проверок ещё не было"
 
-#: root/www/luci-static/resources/view/detour/connections.js:91
+#: root/www/luci-static/resources/view/detour/connections.js:93
 msgid "No connections."
 msgstr "Соединений нет."
 
@@ -1839,7 +1839,7 @@ msgstr "Фильтров нет: любая точка."
 msgid "No free policy id: 250 policies is the limit"
 msgstr "Нет свободного номера политики: не больше 250 политик"
 
-#: root/www/luci-static/resources/detour/probeui.js:85
+#: root/www/luci-static/resources/detour/probeui.js:94
 msgid "No handshake yet"
 msgstr "Рукопожатия ещё не было"
 
@@ -2215,7 +2215,7 @@ msgstr "Политика %s: переключение не удалось (%s)"
 msgid "Policy %s: the exit is chosen automatically again"
 msgstr "Политика %s: выход снова выбирается автоматически"
 
-#: root/www/luci-static/resources/view/detour/connections.js:108 root/www/luci-static/resources/view/detour/connections.js:117
+#: root/www/luci-static/resources/view/detour/connections.js:110 root/www/luci-static/resources/view/detour/connections.js:119
 msgid "Policy and exit"
 msgstr "Политика и выход"
 
@@ -2550,7 +2550,7 @@ msgstr "Отправлять в ntfy"
 msgid "Sent"
 msgstr "Отправлено"
 
-#: root/www/luci-static/resources/view/detour/connections.js:109 root/www/luci-static/resources/view/detour/connections.js:118
+#: root/www/luci-static/resources/view/detour/connections.js:111 root/www/luci-static/resources/view/detour/connections.js:120
 msgid "Sent / received"
 msgstr "Отправлено / получено"
 
@@ -2954,7 +2954,11 @@ msgstr "Имя даёт адреса: %s"
 msgid "The name is not found."
 msgstr "Имя не находится."
 
-#: root/www/luci-static/resources/view/detour/connections.js:90
+#: root/www/luci-static/resources/view/detour/connections.js:92
+msgid "The names are what the devices asked DNS for (the router reads the answers since it started); an address asked past the router's DNS (DoH in a browser) has the reverse record of the address (marked *) - it names the server, not always the site."
+msgstr "Имена — это то, что устройства спрашивали у DNS (роутер читает ответы с момента запуска); для адреса, полученного в обход DNS роутера (DoH в браузере), показана обратная запись адреса (отмечена *) — она называет сервер, а не всегда сайт."
+
+#: root/www/luci-static/resources/view/detour/connections.js:91
 msgid "The names are what the devices asked DNS for while this page is open; for connections opened before, the reverse record of the address (marked *) - it names the server, not always the site."
 msgstr "Имена — это то, что устройства спрашивали у DNS, пока открыта эта страница; для соединений, открытых раньше, — обратная запись адреса (отмечена *): она называет сервер, а не всегда сайт."
 
@@ -3018,7 +3022,7 @@ msgstr "Провайдер даёт IPv6, а он не идёт через ту�
 msgid "The provider's DNS, as without Detour. The provider sees the queries and may answer blocked sites falsely - then they do not open through VPN either."
 msgstr "DNS провайдера, как без Detour. Провайдер видит запросы и может подменять ответы для заблокированных сайтов — тогда они не откроются и через VPN."
 
-#: root/www/luci-static/resources/view/detour/connections.js:115
+#: root/www/luci-static/resources/view/detour/connections.js:117
 msgid "The reverse record of the address: it names the server, not always the site"
 msgstr "Обратная запись адреса: называет сервер, а не всегда сайт"
 
@@ -3606,7 +3610,7 @@ msgstr "Откуда роутер и устройства сети узнают 
 msgid "Where the router learns the addresses of sites."
 msgstr "Откуда роутер узнаёт адреса сайтов."
 
-#: root/www/luci-static/resources/view/detour/connections.js:108 root/www/luci-static/resources/view/detour/connections.js:114
+#: root/www/luci-static/resources/view/detour/connections.js:110 root/www/luci-static/resources/view/detour/connections.js:116
 msgid "Where to"
 msgstr "Куда"
 
@@ -3818,7 +3822,7 @@ msgstr "как настроено (по сайтам и спискам)"
 msgid "automatically"
 msgstr "автоматически"
 
-#: root/www/luci-static/resources/detour/probeui.js:83
+#: root/www/luci-static/resources/detour/probeui.js:92
 msgid "average %d ms"
 msgstr "в среднем %d мс"
 
@@ -3934,7 +3938,7 @@ msgstr "только состояние устройства"
 msgid "did not answer"
 msgstr "не ответил"
 
-#: root/www/luci-static/resources/view/detour/connections.js:111 root/www/luci-static/resources/view/detour/devices.js:81 root/www/luci-static/resources/view/detour/devices.js:148 root/www/luci-static/resources/view/detour/exits.js:327 root/www/luci-static/resources/detour/addexit.js:172
+#: root/www/luci-static/resources/view/detour/connections.js:113 root/www/luci-static/resources/view/detour/devices.js:81 root/www/luci-static/resources/view/detour/devices.js:148 root/www/luci-static/resources/view/detour/exits.js:327 root/www/luci-static/resources/detour/addexit.js:172
 msgid "directly"
 msgstr "напрямую"
 
@@ -4046,7 +4050,7 @@ msgstr "выход «%s»"
 msgid "failed"
 msgstr "не удалось"
 
-#: root/www/luci-static/resources/detour/probeui.js:79
+#: root/www/luci-static/resources/detour/probeui.js:88
 msgid "failed: %d"
 msgstr "неудачных: %d"
 
@@ -4186,7 +4190,7 @@ msgstr "адреса сейчас нет"
 msgid "no answer"
 msgstr "нет ответа"
 
-#: root/www/luci-static/resources/detour/probeui.js:78
+#: root/www/luci-static/resources/detour/probeui.js:87
 msgid "no checks"
 msgstr "проверок не было"
 
@@ -4242,7 +4246,7 @@ msgstr "не отвечает с %s"
 msgid "not applied yet"
 msgstr "ещё не применено"
 
-#: root/www/luci-static/resources/view/detour/connections.js:111
+#: root/www/luci-static/resources/view/detour/connections.js:113
 msgid "not classified"
 msgstr "не распознано"
 

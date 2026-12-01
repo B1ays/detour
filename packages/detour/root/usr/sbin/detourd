@@ -474,6 +474,7 @@ function load_all(reason) {
 	// its direct flows would stay direct (pinned by podirect), so they are dropped
 	for (let n, id in opened) net.flush_conntrack_policy(id, 0);
 	opened = {};
+	try { dnsnames.boot(); } catch (x) { core.log('dns names: ' + x); }
 	// the rules were rendered with a balanced policy on one exit: evaluate() spreads it again
 	bal = {}; bkey = {}; bshare = {};
 	// the weights from the speed stay (a save in LuCI must not undo them for a while): only those of a policy that is

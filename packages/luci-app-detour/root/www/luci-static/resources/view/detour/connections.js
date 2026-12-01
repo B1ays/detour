@@ -84,10 +84,12 @@ return view.extend({
 			E('span', { 'class': 'detour-muted' }, ' ' + (d.error ? d.error : (d.shown < d.total
 			? _('%d of %d connections of the home network: those with the most traffic').format(d.shown || 0, d.total || 0)
 			: N_(d.total || 0, '%d connection of the home network', '%d connections of the home network').format(d.total || 0)))) ]);
-		// where the names come from: the DNS answers the devices get while this page is open (tcpdump), else reverse records
+		// where the names come from: the DNS answers the devices get (tcpdump, all the time or while this page is open), else reverse records
 		const nm = d.names || {};
 		const how = nm.available === false ? pkg.offer('tcpdump', _('The names of the sites need tcpdump: without it only the reverse records of the addresses are shown (marked *).'))
-			: E('div', { 'class': 'cbi-value-description' }, _('The names are what the devices asked DNS for while this page is open; for connections opened before, the reverse record of the address (marked *) - it names the server, not always the site.'));
+			: E('div', { 'class': 'cbi-value-description' }, nm.mode == 'page'
+				? _('The names are what the devices asked DNS for while this page is open; for connections opened before, the reverse record of the address (marked *) - it names the server, not always the site.')
+				: _('The names are what the devices asked DNS for (the router reads the answers since it started); an address asked past the router\'s DNS (DoH in a browser) has the reverse record of the address (marked *) - it names the server, not always the site.'));
 		if (!items.length) return dom.content(this.body, [ how, E('em', { 'class': 'detour-muted' }, _('No connections.')) ]);
 		const s = this.sort, key = SORT[s.key];
 		const list = items.slice().sort(function(a, b) {
