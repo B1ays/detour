@@ -167,7 +167,8 @@ return view.extend({
 			return E('div', { 'class': 'detour-check-line ' + c.level }, [ E('span', { 'class': 'detour-check-icon', 'aria-hidden': 'true' }, icon[c.level]), E('span', {}, self.checkText(c)) ]);
 		});
 		const oks = list.filter(function(c) { return c.level == 'ok'; });
-		const more = oks.length ? E('details', { 'class': 'detour-details' }, [ E('summary', {}, _('Fine: %d').format(oks.length)),
+		// how many checks are fine of how many (a note - "info" - is not a problem)
+		const more = oks.length ? E('details', { 'class': 'detour-details' }, [ E('summary', {}, _('Fine: %d/%d').format(all.length - bad.length, all.length)),
 			E('div', {}, oks.map(function(c) { return E('div', { 'class': 'detour-check-line ok' }, [ E('span', { 'class': 'detour-check-icon', 'aria-hidden': 'true' }, '✓'), E('span', {}, self.checkText(c)) ]); })) ]) : '';
 		return E('div', { 'id': 'detour-checks' }, [
 			E('h3', {}, bad.length ? _('System check · %d to look at').format(bad.length) : _('System check')),
