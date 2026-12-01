@@ -199,7 +199,12 @@ export function tick(cfg, via_of) {
 	}
 	core.write_json(STATE, { d: cur.d ?? last?.d ?? {}, x: cur.x, home: cur.home, at: now });
 	core.write_json(RAMDIR + '/' + m + '.json', data);
-	if (now - saved_at >= 1800 || !fs.access(DISK + '/' + m + '.json')) save_disk();
+	// to flash every main.traffic_save minutes (30 by default; 5..1440): fewer writes wear the flash less, a power
+	// cut loses more (a stop or a reboot always saves)
+	let every = int(cursor().get('detour', 'main', 'traffic_save') ?? 30);
+	if (!(every >= 5)) every = 30;
+	if (every > 1440) every = 1440;
+	if (now - saved_at >= every * 60 || !fs.access(DISK + '/' + m + '.json')) save_disk();
 };
 
 // the daemon stops (reboot, upgrade): today so far goes to flash

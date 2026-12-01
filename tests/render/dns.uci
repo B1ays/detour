@@ -1,0 +1,15 @@
+config main 'main'
+	option enabled '1'
+	option lan_dev 'br-lan'
+	option dns 'encrypted'
+	list dns_upstream 'quad9:https'
+	list dns_upstream 'cloudflare:tls'
+
+config exit 'pl'
+	option id '1'
+	option iface 'wg_pl'
+
+config policy 'vpn'
+	option id '1'
+	list exit 'pl'
+	list domain 'example.org'

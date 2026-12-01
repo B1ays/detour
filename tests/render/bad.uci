@@ -1,0 +1,25 @@
+config main 'main'
+	option enabled '1'
+	option lan_dev 'br-lan'
+	option dom_timeout '6x'
+
+config exit 'pl'
+	option id '1'
+	option iface 'wg_pl'
+
+config exit 'dup'
+	option id '1'
+	option iface 'wg_dup'
+
+config policy 'vpn'
+	option id '1'
+	list exit 'pl'
+	list exit 'nosuch'
+	list dst '999.1.1.1'
+	list dst '10.0.0.0/40'
+	list domain 'bad domain'
+	list port 'tcp/70000'
+
+config policy 'empty'
+	option id '2'
+	list dst '198.51.100.0/24'

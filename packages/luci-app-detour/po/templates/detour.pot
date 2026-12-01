@@ -233,11 +233,15 @@ msgstr ""
 msgid "1 day"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/settings.js:419
+#: root/www/luci-static/resources/view/detour/settings.js:419 root/www/luci-static/resources/view/detour/settings.js:570
 msgid "1 hour"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:566
+#: root/www/luci-static/resources/view/detour/settings.js:570
+msgid "10 minutes"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:566 root/www/luci-static/resources/view/detour/settings.js:570
 msgid "12 hours"
 msgstr ""
 
@@ -249,11 +253,15 @@ msgstr ""
 msgid "3 days"
 msgstr ""
 
+#: root/www/luci-static/resources/view/detour/settings.js:570
+msgid "3 hours"
+msgstr ""
+
 #: root/www/luci-static/resources/detour/trafficui.js:23
 msgid "30 days"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/settings.js:419
+#: root/www/luci-static/resources/view/detour/settings.js:419 root/www/luci-static/resources/view/detour/settings.js:570
 msgid "30 minutes"
 msgstr ""
 
@@ -1543,7 +1551,7 @@ msgstr ""
 msgid "Lower: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/settings.js:584
+#: root/www/luci-static/resources/view/detour/settings.js:591
 msgid "Maintenance"
 msgstr ""
 
@@ -1843,7 +1851,7 @@ msgstr ""
 msgid "Nothing yet. Use the device - open an app or a site."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/settings.js:583
+#: root/www/luci-static/resources/view/detour/settings.js:590
 msgid "Notifications"
 msgstr ""
 
@@ -2281,7 +2289,7 @@ msgstr ""
 msgid "Router DNS: the policy's exits are down - encrypted DNS directly"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/policies.js:215 root/www/luci-static/resources/view/detour/policy.js:428 root/www/luci-static/resources/view/detour/settings.js:582 root/usr/share/luci/menu.d/luci-app-detour.json:37
+#: root/www/luci-static/resources/view/detour/policies.js:215 root/www/luci-static/resources/view/detour/policy.js:428 root/www/luci-static/resources/view/detour/settings.js:589 root/usr/share/luci/menu.d/luci-app-detour.json:37
 msgid "Routing"
 msgstr ""
 
@@ -2323,6 +2331,10 @@ msgstr ""
 
 #: root/www/luci-static/resources/detour/backupui.js:132
 msgid "Save the settings"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/settings.js:568
+msgid "Save the traffic statistics every"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:446
@@ -2935,6 +2947,10 @@ msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:404
 msgid "There is no policy «%s»"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/settings.js:569
+msgid "They are counted in memory and written to flash this often, and always when the router restarts. Less often wears the flash less; a power cut loses what was counted since the last save."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:362

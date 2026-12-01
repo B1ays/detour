@@ -70,7 +70,7 @@ jobs:
             mkdir "$1"
             cp out/*.apk out/packages.adb "$1/"
             cp out/detour.pem "$1/detour.pem"
-            sed "s#@FEED_URL@#$2#g" install.sh > "$1/install.sh"
+            sed -e "s#@FEED_URL@#$2#g" -e "s#@REPO_URL@#$GITHUB_SERVER_URL/$GITHUB_REPOSITORY#g" install.sh > "$1/install.sh"
             sed -e "s#@FEED_URL@#$2#g" -e "s#@VERSION@#${{ steps.ver.outputs.version }}#g" \
                 -e "s#@REPO_URL@#$GITHUB_SERVER_URL/$GITHUB_REPOSITORY#g" tools/pages/index.html > "$1/index.html"
             ls -l "$1"

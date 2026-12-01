@@ -1,0 +1,6 @@
+# the router's DNS encrypted: dnsmasq asks only Detour's servers-file, nothing in /etc/config/dhcp
+1 exits, 1 policies, 0 errors
+no-resolv
+servers-file=/tmp/dnsmasq.
+/.detour.servers
+nftset=/example.org/4#inet#detour#dom4_p1,6#inet#detour#dom6_p1

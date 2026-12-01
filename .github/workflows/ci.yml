@@ -1,5 +1,6 @@
 # Checks on every push and pull request: shell and JavaScript syntax, translations in sync with the code,
-# and a test build of the packages (apk-tools 3 from an Alpine container, signed with a throwaway key).
+# a test build of the packages (apk-tools 3 from an Alpine container, signed with a throwaway key), and the rules
+# Detour makes from sample configurations (tests/render, in an OpenWrt container: ucode, uci, nft -c).
 # The acceptance tests need a router (tests/lab) and do not run here.
 name: CI
 
@@ -47,3 +48,12 @@ jobs:
             apk add -q build-base curl openssl
             KEY=/tmp/ci/detour.key OUT=/tmp/feed PKGS="detour luci-app-detour" sh tools/build-feed.sh
             ls -l /tmp/feed'
+
+      # the same OpenWrt release the lab runs; NET_ADMIN: nft -c checks the rules against the kernel (loads nothing)
+      - name: Rules from sample configurations (tests/render)
+        run: |
+          docker run --rm --cap-add NET_ADMIN -v "$PWD:/w:ro" openwrt/rootfs:x86-64-25.12.6 sh -euc '
+            mkdir -p /var/lock /tmp
+            apk update >/dev/null
+            apk add ucode ucode-mod-ubus ucode-mod-uloop ucode-mod-uci ucode-mod-fs nftables-json >/dev/null
+            DETOUR_ROOT=/w/packages/detour/root sh /w/tests/render/run.sh'

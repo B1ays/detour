@@ -1,0 +1,17 @@
+# what cannot be read is reported and left out; the rest still makes rules nft accepts
+main: bad dom_timeout "6x" (like 6h, 30m, 1d), 6h is used
+exit dup: id 1 already used by pl
+policy vpn: unknown exit "nosuch"
+policy vpn: bad address "999.1.1.1"
+policy vpn: bad address "10.0.0.0/40"
+policy vpn: bad domain "bad domain"
+policy vpn: bad port "tcp/70000"
+policy empty: no valid exit
+1 exits, 2 policies, 8 errors
+# none of the bad addresses reaches nft (the policy has no address left)
+! add element inet detour dst4_p1
+! "wg_dup"
+# a policy left without an exit blocks its traffic (fail-closed), it does not vanish
+add element inet detour dst4_p2 { 198.51.100.0/24 }
+add rule inet detour pol2 drop
+timeout 6h

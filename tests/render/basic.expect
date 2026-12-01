@@ -1,0 +1,22 @@
+# a VPN policy with two exits: sites, addresses (v4 and v6), a device, a port
+2 exits, 1 policies, 0 errors
+add element inet detour dst4_p1 { 91.108.4.0/22 }
+add element inet detour dst6_p1 { 2001:67c:4e8::/48 }
+add element inet detour dev_p1 { aa:bb:cc:dd:ee:01 }
+# the policy goes through its first exit; switching rewrites chain pol1
+add element inet detour pol2exit { 0x00000100 : jump pol1 }
+add rule inet detour pol1 jump exit1
+add rule inet detour classify meta l4proto udp th dport { 443 } meta mark set meta mark & 0xffff00ff | 0x00000100 return
+# the kill-switch: each exit's traffic only through its device
+add rule inet detour ks1 oifname != "wg_pl" counter drop
+add rule inet detour ks2 oifname != "wg_nl" counter drop
+# IPv6 of the policy is refused (not tunnelled)
+add rule inet detour v6block iifname @lan_ifs ip6 daddr @dst6_p1 counter reject
+# sites: the interception is on by itself (the policy has sites), DoH of the public servers is not
+add rule inet detour dnsredir iifname @lan_ifs meta l4proto { tcp, udp } th dport 53 counter redirect to :53
+add rule inet detour dnsredir fib daddr oifname @lan_ifs return
+! @doh4 tcp dport 443
+nftset=/youtube.com/4#inet#detour#dom4_p1,6#inet#detour#dom6_p1
+address=/youtube.com/100::
+# DNS not managed: dnsmasq keeps its own upstreams
+! no-resolv

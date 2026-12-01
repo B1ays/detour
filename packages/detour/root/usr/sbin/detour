@@ -58,7 +58,8 @@ case 'render': {
 	const cfg = core.load();
 	dns.prepare(cfg);
 	print(nft.render(cfg, fw.active_map(cfg), { skip_uid: fw.skip_uid(cfg), doh: cfg.main.doh_block ? dns.doh_list() : null }));
-	print('# --- dnsmasq\n', dns.render_conf(cfg));
+	// as written into the first dnsmasq instance's conf-dir (its servers-file is named by that directory)
+	print('# --- dnsmasq\n', dns.render_conf(cfg, dns.confdirs()[0]));
 	exit(0);
 }
 case 'check': {

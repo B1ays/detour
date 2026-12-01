@@ -134,6 +134,12 @@ wget -qO- https://b1ays.github.io/detour/install.sh | sh
 
 Скрипт добавляет фид Detour и его ключ подписи, заменяет `dnsmasq` на `dnsmasq-full` (на время замены роутер спрашивает DNS-серверы провайдера напрямую: пока dnsmasq удалён, своего DNS у него нет) и ставит `detour` и `luci-app-detour`. Повторный запуск обновляет. `DETOUR_NO_LUCI=1` ставит без веб-интерфейса.
 
+Вернуться к прежнему релизу (если новый оказался неудачным): `DETOUR_VERSION` берёт пакеты этого релиза и его подписанный индекс из релиза GitHub, и apk держит эту версию, пока скрипт не запустят снова без неё.
+
+```sh
+wget -qO- https://b1ays.github.io/detour/install.sh | DETOUR_VERSION=0.5.1 sh
+```
+
 ### Вручную
 
 ```sh
@@ -202,6 +208,7 @@ config main 'main'
 	option dns_provider 'quad9'   # шифрованный DNS: adguard | cloudflare | google | quad9 | opendns; без него — list dns_fallback
 	option dns_proto 'tls'        # его протокол: https | tls | quic | dnscrypt (из тех, что у него есть; по умолчанию первый)
 	list dns_fallback 'quic://dns.adguard-dns.com'  # без провайдера: свои адреса (quic/tls/https/sdns)
+	option traffic_save '60'      # статистика трафика на флеш каждые столько минут (5..1440, по умолчанию 30; при перезапуске — всегда)
 	option engine_mem '64'        # мягкий предел памяти каждого движка sing-box / Xray, МиБ (по умолчанию восьмая часть ОЗУ, не меньше 40; 0 — без предела)
 	option fw_mask '0x00ffff00'   # биты метки пакетов (политика + выход); менять, если их занимает pbr или mwan3
 	list bypass_user 'myapp'      # системные пользователи, чей трафик не берёт ни одна политика (их добавляют другие пакеты)
@@ -396,7 +403,7 @@ sh tools/build-feed.sh
 
 ### Релизы
 
-GitHub Actions проверяет каждый push (`.github/workflows/ci.yml`: синтаксис shell и JavaScript, актуальность переводов, пробная сборка). Тег `v<версия>` публикует релиз (`release.yml`): пакеты получают эту версию (`v0.2.0` → `0.2.0-r1`) и подписываются ключом релизов, фид с `install.sh` и страницей уходит на GitHub Pages, те же файлы — в релиз GitHub.
+GitHub Actions проверяет каждый push (`.github/workflows/ci.yml`: синтаксис shell и JavaScript, актуальность переводов, пробная сборка и правила по образцам конфигураций из `tests/render/` в контейнере OpenWrt: `detour check`, `detour render`, `nft -c` и то, что по каждому `.expect` должно и не должно в них быть; `sh tests/render/run.sh` запускает их и на роутере). Тег `v<версия>` публикует релиз (`release.yml`): пакеты получают эту версию (`v0.2.0` → `0.2.0-r1`) и подписываются ключом релизов, фид с `install.sh` и страницей уходит на GitHub Pages, те же файлы — в релиз GitHub.
 
 Один раз для репозитория:
 

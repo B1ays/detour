@@ -134,6 +134,12 @@ wget -qO- https://b1ays.github.io/detour/install.sh | sh
 
 The script adds the Detour feed and its signing key, replaces `dnsmasq` with `dnsmasq-full` (for the swap the router asks the provider's DNS servers directly, since it has no DNS of its own while dnsmasq is away) and installs `detour` and `luci-app-detour`. Run it again to upgrade. `DETOUR_NO_LUCI=1` installs without the web interface.
 
+Back to an earlier release (when a new one went wrong): `DETOUR_VERSION` takes that release's packages and its signed index from the GitHub release, and apk keeps that version until the script runs again without it.
+
+```sh
+wget -qO- https://b1ays.github.io/detour/install.sh | DETOUR_VERSION=0.5.1 sh
+```
+
 ### By hand
 
 ```sh
@@ -202,6 +208,7 @@ config main 'main'
 	option dns_provider 'quad9'   # encrypted resolver: adguard | cloudflare | google | quad9 | opendns; none = list dns_fallback
 	option dns_proto 'tls'        # its protocol: https | tls | quic | dnscrypt (those it has; default its first)
 	list dns_fallback 'quic://dns.adguard-dns.com'  # without a provider: your own addresses (quic/tls/https/sdns)
+	option traffic_save '60'      # traffic statistics to flash every this many minutes (5..1440, default 30; always on a restart)
 	option engine_mem '64'        # soft memory limit of each sing-box / Xray engine, MiB (default an eighth of the RAM, at least 40; 0 = none)
 	option fw_mask '0x00ffff00'   # packet mark bits (policy + exit); change when pbr or mwan3 uses them
 	list bypass_user 'myapp'      # system users whose traffic no policy takes (other packages add their own)
@@ -397,7 +404,7 @@ The result is in `feed/`: the signed index `packages.adb`, the `*.apk` packages 
 
 ### Releases
 
-GitHub Actions checks every push (`.github/workflows/ci.yml`: shell and JavaScript syntax, translations in sync, a test build). A tag `v<version>` publishes a release (`release.yml`): the packages get that version (`v0.2.0` → `0.2.0-r1`), are signed with the release key, the feed with `install.sh` and a page goes to GitHub Pages, the same files to a GitHub release.
+GitHub Actions checks every push (`.github/workflows/ci.yml`: shell and JavaScript syntax, translations in sync, a test build, and the rules made from the sample configurations of `tests/render/` in an OpenWrt container: `detour check`, `detour render`, `nft -c`, and what each `.expect` says must and must not be in them; `sh tests/render/run.sh` runs them on a router too). A tag `v<version>` publishes a release (`release.yml`): the packages get that version (`v0.2.0` → `0.2.0-r1`), are signed with the release key, the feed with `install.sh` and a page goes to GitHub Pages, the same files to a GitHub release.
 
 Once per repository:
 

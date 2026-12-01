@@ -1,0 +1,17 @@
+# Directly, Block and a full tunnel with on_down direct; interception on more interfaces, DoH closed
+1 exits, 3 policies, 0 errors
+add rule inet detour classify ip daddr @dst4_p2 return comment "direct: directly"
+add rule inet detour lv6_p2 accept
+add element inet detour pol2exit { 0x00000300 : jump pol3 }
+add rule inet detour pol3 jump blockrej
+add rule inet detour pol4 jump exit1
+add rule inet detour v6block iifname @lan_ifs meta nfproto ipv6 counter reject comment "full tunnel: no IPv6 past it"
+add rule inet detour dnsredir iifname "tailscale0" meta l4proto { tcp, udp } th dport 53 counter redirect to :53
+add rule inet detour dotblock iifname "zt*" meta l4proto { tcp, udp } th dport 853 counter reject
+add rule inet detour dotblock iifname @lan_ifs ip daddr @doh4 tcp dport 443 counter reject with tcp reset
+add rule inet detour dotblock iifname @lan_ifs ip6 daddr @doh6 udp dport 443 counter reject
+add element inet detour doh4 { 1.1.1.1,
+address=/use-application-dns.net/
+nftset=/gosuslugi.ru/4#inet#detour#dom4_p2
+! nftset=/gosuslugi.ru/4#inet#detour#dom4_p2,6
+address=/ads.example.com/

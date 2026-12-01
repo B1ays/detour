@@ -564,6 +564,13 @@ return view.extend({
 		o = s.option(form.DummyValue, '_log', _('Detour log level'));
 		o.renderWidget = function() { return self.logInfo((data.status || {}).log); };
 
+		// how often the traffic statistics go to flash (the daemon keeps them in memory meanwhile)
+		o = s.option(form.ListValue, 'traffic_save', _('Save the traffic statistics every'),
+			_('They are counted in memory and written to flash this often, and always when the router restarts. Less often wears the flash less; a power cut loses what was counted since the last save.'));
+		[ [ '10', _('10 minutes') ], [ '30', _('30 minutes') ], [ '60', _('1 hour') ], [ '180', _('3 hours') ], [ '720', _('12 hours') ] ].forEach(function(x) { o.value(x[0], x[1]); });
+		o.default = '30';
+		o.write = function(sid, v) { if (v == '30') uci.unset('detour', sid, 'traffic_save'); else uci.set('detour', sid, 'traffic_save', v); };
+
 		// detour.css: the last field of a card must not touch its bottom (Argon gives the node no padding)
 		return m.render().then(function(node) {
 			node.insertBefore(E('link', { 'rel': 'stylesheet', 'href': L.resource('detour/detour.css') + '?v=' + encodeURIComponent(L.env.resource_version || '') }), node.firstChild);

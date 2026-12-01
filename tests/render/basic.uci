@@ -1,0 +1,22 @@
+config main 'main'
+	option enabled '1'
+	option lan_dev 'br-lan'
+
+config exit 'pl'
+	option id '1'
+	option iface 'wg_pl'
+	option probe '10.0.0.1'
+
+config exit 'nl'
+	option id '2'
+	option iface 'wg_nl'
+
+config policy 'vpn'
+	option id '1'
+	list exit 'pl'
+	list exit 'nl'
+	list domain 'youtube.com'
+	list dst '91.108.4.0/22'
+	list dst '2001:67c:4e8::/48'
+	list device 'aa:bb:cc:dd:ee:01'
+	list port 'udp/443'
