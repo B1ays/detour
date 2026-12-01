@@ -475,6 +475,20 @@ export function load(conf) {
 		// balance: every working exit takes a share - each site (its address) goes through one of them, the same
 		// one every time while the set does not change; a pin still puts all on one exit
 		const balance = s.balance == '1' && !block && !direct;
+		// what decides the exit of a packet: the device and the site (default), the site, the device, the connection
+		const balance_key = index([ 'dst', 'src', 'src_dst', 'conn' ], s.balance_key) >= 0 ? s.balance_key : 'src_dst';
+		// the share of each exit: "<exit>=<1..10>" (1 by default)
+		const weights = {};
+		for (let w in as_list(s.exit_weight)) {
+			const m = match(trim(w), /^([A-Za-z0-9_]+)=([0-9]+)$/);
+			if (m && int(m[2]) >= 1 && int(m[2]) <= 10) weights[m[1]] = int(m[2]);
+			else push(errors, sprintf('policy %s: bad exit_weight "%s" (exit=1..10)', n, w));
+		}
+		// the shares follow the speed each exit has shown (times its weight), see detourd adapt_check
+		const balance_adapt = balance && s.balance_adapt == '1';
+		// a speed test through each exit this often (minutes; 0: never - the traffic alone tells)
+		let balance_test = int(s.balance_test ?? 0) || 0;
+		if (balance_test < 0 || balance_test > 10080) { push(errors, sprintf('policy %s: bad balance_test "%s" (minutes, 0..10080)', n, s.balance_test)); balance_test = 0; }
 		const a = split_addrs(as_list(s.dst), errors, 'policy ' + n);
 		const doms = [];
 		for (let d in as_list(s.domain)) {
@@ -507,7 +521,7 @@ export function load(conf) {
 		}
 		pids[id] = n;
 		push(policies, {
-			name: n, id, exits: ex, block, direct, on_down, failback, balance: balance && length(ex) > 1,
+			name: n, id, exits: ex, block, direct, on_down, failback, balance: balance && length(ex) > 1, balance_key, weights, balance_adapt, balance_test: balance_adapt ? balance_test : 0,
 			enabled: bool(s.enabled, true),
 			dst4: a.v4, dst6: a.v6, domains: doms, devices: devs, ports,
 			src4: src.v4, src6: src.v6, networks: nets, ifdevs: [],

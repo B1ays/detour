@@ -46,6 +46,10 @@ let switches = 0, last_switch = null, auth_state = 'ok';
 let down_noted = {};
 let opened = {};          // policies with on_down 'direct' that go directly now (all their exits down): name -> id
 let bal = {};             // policies spread over several exits (balance): policy id -> [ exit ids ] as set in nft now
+let bkey = {}, bshare = {};   // ... what the chain was written from; how many buckets each exit has
+let aw = {}, aw_at = {};  // balance_adapt: policy name -> { exit name: weight } from the speed of the exits; when set
+let cap = {};             // exit name -> { mbps, at, src: 'traffic' | 'test' }: the most the exit has been seen to carry
+let tested = {};          // exit name -> when its last automatic speed test ran (balance_test)
 let lists_busy = false, subs_busy = false;
 let apply_errors = [];    // the last apply's errors and warnings (config + nft + setup), shown in LuCI
 let pol_keys = null;      // what put flows under a policy at the last load (dst / device), see load_all
@@ -231,28 +235,37 @@ function dns_probe() {
 	});
 }
 
-// a balanced policy's set of exits changed (or it comes back from "directly"): the chain rewritten; the flows of an
-// exit that left the set are dropped (they would hang on a dead exit), those of the exits that stay keep going
+// a balanced policy's set of exits changed (or it comes back from "directly"): the buckets given out again (only those
+// of an exit that left move, see nft.buckets), the chain rewritten; the flows of an exit that left are dropped (they
+// would hang on a dead exit), those of the exits that stay keep going
 function spread_apply(p, cur) {
 	const ids = spread(p), had = bal['' + p.id];
-	const key = join(',', ids);
-	if (had && join(',', had) == key && !opened[p.name]) return false;
+	// the weights: from the exits' speed when the policy follows it (adapt_check), else as set
+	const ws = map(ids, (id) => { const nm = core.exit_by_id(cfg, id)?.name; return { id, name: nm, weight: (p.balance_adapt && aw[p.name]?.[nm]) || (p.weights?.[nm] ?? 1) }; });
+	// (the buckets only when something changed: 256 x the weights of hashes is not for every tick)
+	const key = join(',', map(ws, (w) => w.id + ':' + w.weight)) + '|' + p.balance_key;
+	if (had && bkey['' + p.id] == key && !opened[p.name]) return false;
+	const owners = nft.buckets(ws);
 	const was_open = !!opened[p.name];
 	if (was_open) { delete opened[p.name]; ev(sprintf('policy %s: an exit works again - through it', p.name)); }
-	const r = nft.set_policy_balance(p.id, ids);
+	const r = nft.set_policy_balance(p.id, owners, ids[0], p.balance_key);
 	if (r.code != 0) { ev(sprintf('policy %s: switch failed: %s', p.name, trim(r.out))); return false; }
 	if (was_open) net.flush_conntrack_policy(p.id, 0);
 	const before = had ?? (cur ? [ cur ] : []);
 	const gone = filter(before, (id) => index(ids, id) < 0), came = filter(ids, (id) => index(before, id) < 0);
 	for (let id in gone) net.flush_conntrack_policy(p.id, id);
 	bal['' + p.id] = ids;
+	bkey['' + p.id] = key;
+	const n = {};
+	for (let o in owners) n['' + o] = (n['' + o] ?? 0) + 1;
+	bshare['' + p.id] = n;
 	active['' + p.id] = ids[0];
-	const names = (l) => join(', ', map(l, exit_name));
-	ev(sprintf('policy %s: spread over %s%s', p.name, names(ids), pins[p.name] ? ' (pinned ' + pins[p.name] + ')' : ''));
-	if (had) {
+	const names = (l) => join(', ', map(l, (id) => sprintf('%s %d%%', exit_name(id), int((n['' + id] ?? 0) * 100 / nft.BUCKETS + 0.5))));
+	ev(sprintf('policy %s: spread over %s (by %s)%s', p.name, names(ids), p.balance_key, pins[p.name] ? ' (pinned ' + pins[p.name] + ')' : ''));
+	if (had && (length(gone) || length(came))) {
 		switches++; last_switch = time();
 		if (length(gone)) tell('switch', 'switch:' + p.name, sprintf(_('Policy %s: %s left the exits that share its traffic, now: %s'), pl(p), join(', ', map(gone, xl)), join(', ', map(ids, xl))));
-		else if (length(came)) tell('switch', 'switch:' + p.name, sprintf(_('Policy %s: %s shares its traffic again, now: %s'), pl(p), join(', ', map(came, xl)), join(', ', map(ids, xl))));
+		else tell('switch', 'switch:' + p.name, sprintf(_('Policy %s: %s shares its traffic again, now: %s'), pl(p), join(', ', map(came, xl)), join(', ', map(ids, xl))));
 	}
 	return true;
 }
@@ -462,7 +475,13 @@ function load_all(reason) {
 	for (let n, id in opened) net.flush_conntrack_policy(id, 0);
 	opened = {};
 	// the rules were rendered with a balanced policy on one exit: evaluate() spreads it again
-	bal = {};
+	bal = {}; bkey = {}; bshare = {};
+	// the weights from the speed stay (a save in LuCI must not undo them for a while): only those of a policy that is
+	// gone, no longer follows the speed, or has other exits now are dropped
+	for (let k in keys(aw)) {
+		const p = filter(cfg.policies, (x) => x.name == k)[0];
+		if (!p || !p.balance_adapt || join(',', sort(keys(aw[k]))) != join(',', sort([ ...p.exits ]))) { delete aw[k]; delete aw_at[k]; }
+	}
 	// A flow keeps the way it was given when it opened (its ct mark), so what changed hands in the rules has the
 	// flows of its old way dropped and the next packets meet the new rules (offloaded flows would never be
 	// re-classified otherwise). Destinations, devices, sources, networks, ports: the first enabled policy that has
@@ -585,7 +604,8 @@ function status() {
 	for (let e in cfg.exits) {
 		const h = health[e.name] ?? {};
 		push(ex, { name: e.name, id: e.id, device: e.device, enabled: e.enabled, idle: e.idle, warm: e.warm, up: net.dev_up(e.device),
-			healthy: healthy(e), probe: e.probe, fails: h.fails ?? 0, last_ok: h.last_ok, ms: h.ms, drops: nft.counter_drops(e.id),
+			healthy: healthy(e), probe: e.probe, fails: h.fails ?? 0,
+			speed: cap[e.name] ? { mbps: int(cap[e.name].mbps * 10 + 0.5) / 10.0, src: cap[e.name].src, at: cap[e.name].at } : null, last_ok: h.last_ok, ms: h.ms, drops: nft.counter_drops(e.id),
 			trust_left: healthy(e) ? trust_left(e) : null,
 			colo: warp_colo(e.name)[0], colo_country: warp_colo(e.name)[1],
 			rx: int(fs.readfile(sprintf('/sys/class/net/%s/statistics/rx_bytes', e.device)) ?? 0),
@@ -596,7 +616,11 @@ function status() {
 		push(pol, { name: p.name, id: p.id, enabled: p.enabled, exits: p.exits,
 			active: active['' + p.id] ? exit_name(active['' + p.id]) : null, pinned: pins[p.name],
 			block: p.block, action: p.block ? 'block' : (p.direct ? 'direct' : 'vpn'), on_down: p.on_down, failback: p.failback, direct: !!opened[p.name],
-			balance: !!p.balance, spread: (p.balance && bal['' + p.id] && !opened[p.name]) ? map(bal['' + p.id], exit_name) : null });
+			balance: !!p.balance, balance_key: p.balance ? p.balance_key : null,
+			adapt: !!p.balance_adapt, adapt_weights: p.balance_adapt ? aw[p.name] : null,
+			spread: (p.balance && bal['' + p.id] && !opened[p.name]) ? map(bal['' + p.id], exit_name) : null,
+			// each exit's share, percent of the buckets
+			shares: (p.balance && bshare['' + p.id] && !opened[p.name]) ? (function() { const o = {}; for (let id, k in bshare['' + p.id]) o[exit_name(int(id))] = int(k * 100 / nft.BUCKETS + 0.5); return o; })() : null });
 	return { version: core.VERSION, uptime: time() - t0, exits: ex, policies: pol, blocked: nft.counter_blocked(), dns: dns_mode ?? cfg.main.dns, dns_plain,
 		dnsproxy: !!core.dnsproxy_bin(), socks: socks.info(cfg),
 		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, events, extip, log: log_state() };
@@ -902,26 +926,41 @@ function speed_result(f, url) {
 	const bytes = +(w[2] ?? 0);
 	// a download cut at 14 s still tells the speed; too little data says nothing
 	if (bytes < 500000) return { ok: false, error: 'too little came through (' + int(bytes / 1024) + ' KB)', host };
-	return { ok: true, mbps: int(+w[1] * 8 / 100000) / 10, mb: int(bytes / 104857.6) / 10, s: int(+w[3] * 10) / 10, host };
+	return { ok: true, mbps: int(+w[1] * 8 / 100000) / 10.0, mb: int(bytes / 104857.6) / 10.0, s: int(+w[3] * 10) / 10.0, host };
 }
 
-// "Speed": a download of up to 25 MB through the exit (or directly, to compare), at most 14 s
+// "Speed": a download of up to 25 MB through the exit (or directly, to compare), at most 14 s. Through an exit the
+// device's counter is read too: what the exit carried meanwhile (the test and everything else) - its speed even when
+// the network was using it - is what it can carry (cap, the balanced policies that follow the speed use it)
 let speed_busy = false;
+function dev_rx(d) { return +(fs.readfile('/sys/class/net/' + d + '/statistics/rx_bytes') ?? 0); }
+function mono() { const c = clock(true); return c[0] + c[1] / 1000000000.0; }
+function speed_run(dev, direct, name, done) {
+	speed_busy = true;
+	const f = core.RUN + '/speed';
+	const url = cursor().get('detour', 'main', 'speed_url') ?? 'https://speed.cloudflare.com/__down?bytes=25000000';
+	const rx0 = dev_rx(dev), t1 = mono();
+	uloop.process('/bin/sh', [ '-c', sprintf("%s -s -m 14 --interface %s -o /dev/null -w '%%{http_code} %%{speed_download} %%{size_download} %%{time_total}' %s > %s 2>/dev/null",
+		direct ? direct_curl() : 'curl', core.shq(dev), core.shq(url), f) ], {}, function() {
+		speed_busy = false;
+		const r = speed_result(f, url);
+		if (r.ok && !direct && name) {
+			const dt = mono() - t1;
+			const line = dt > 0.5 ? (dev_rx(dev) - rx0) * 8.0 / dt / 1000000 : 0;
+			r.line_mbps = int(line * 10) / 10.0;
+			cap[name] = { mbps: line > r.mbps ? line : r.mbps, at: time(), src: 'test' };
+		}
+		done(r);
+	});
+}
 function exit_speed(req) {
 	if (speed_busy) return { error: 'a speed test is running' };
 	let dev;
 	if (req.args.direct) dev = wan_dev();
 	else dev = filter(cfg.exits, (x) => x.name == req.args.name)[0]?.device;
 	if (!dev) return { error: req.args.direct ? 'no provider line' : 'no exit ' + (req.args.name ?? '') };
-	speed_busy = true;
 	req.defer();
-	const f = core.RUN + '/speed';
-	const url = cursor().get('detour', 'main', 'speed_url') ?? 'https://speed.cloudflare.com/__down?bytes=25000000';
-	uloop.process('/bin/sh', [ '-c', sprintf("%s -s -m 14 --interface %s -o /dev/null -w '%%{http_code} %%{speed_download} %%{size_download} %%{time_total}' %s > %s 2>/dev/null",
-		req.args.direct ? direct_curl() : 'curl', core.shq(dev), core.shq(url), f) ], {}, function() {
-		speed_busy = false;
-		req.reply(speed_result(f, url));
-	});
+	speed_run(dev, req.args.direct, req.args.direct ? null : req.args.name, (r) => req.reply(r));
 }
 
 // "Speed" of one server of a subscription: the same download through its group's check inbound as user sN
@@ -1214,8 +1253,93 @@ function rates() {
 const RATE_STEP = 5, RATE_KEEP = 121;
 let rate_hist = [];
 let rate_timer;
+
+// --- a balanced policy that follows the speed of its exits (balance_adapt) ---------------------------------------
+// What an exit can carry (cap) is the most it has been seen to carry: the counters of its device every RATE_STEP s,
+// and the speed tests. Not what it carries now - that would give the busy exit more and starve an idle one. The
+// highest moment fades (half in 12 h), so an exit that got slower is noticed; a test sets it outright.
+const CAP_FADE = 0.99991978;   // per RATE_STEP
+const CAP_MIN = 1;            // Mbit/s: less says nothing about the exit
+const ADAPT_REPS = 20;        // the weights of a policy add up to about this many (rendezvous replicas, see nft.buckets)
+const CAP_FILE = core.RUN + '/caps.json';
+function mx(a, b) { return a > b ? a : b; }
+function cap_sample() {
+	const n = length(rate_hist);
+	if (n < 2) return;
+	const a = rate_hist[n - 2], b = rate_hist[n - 1], dt = (b.t - a.t) / 1000.0;
+	if (dt <= 0 || dt > 30) return;
+	for (let name, v in b.exits) {
+		const u = a.exits[name], c = cap[name];
+		if (c) c.mbps *= CAP_FADE;
+		if (!u) continue;
+		const r = mx(v[0] - u[0], v[1] - u[1]) * 8.0 / dt / 1000000;
+		if (r >= CAP_MIN && (!c || r > c.mbps)) cap[name] = { mbps: r, at: time(), src: 'traffic' };
+	}
+}
+try { cap = json(fs.readfile(CAP_FILE) ?? '{}') ?? {}; } catch (e) { cap = {}; }   // a restart of the daemon keeps them
+
+// the weights from the speed: exit name -> weight (manual weight x cap, as ADAPT_REPS replicas); an exit not seen
+// yet counts as the fastest (it gets traffic, and so a speed); each keeps at least a tenth (else it would never carry
+// enough to show its speed again). null: fewer than two exits have shown a speed - the weights stay as set
+function adapt_weights(p) {
+	const known = filter(p.exits, (n) => (cap[n]?.mbps ?? 0) >= CAP_MIN);
+	if (length(known) < 2) return null;
+	let top = 0, sum = 0;
+	for (let n in known) top = mx(top, cap[n].mbps);
+	const eff = {};
+	for (let n in p.exits) { eff[n] = (p.weights?.[n] ?? 1) * ((cap[n]?.mbps ?? 0) >= CAP_MIN ? cap[n].mbps : top); sum += eff[n]; }
+	const floor = 0.5 / length(p.exits) < 0.1 ? 0.5 / length(p.exits) : 0.1;
+	const out = {};
+	// (* 1.0: two integers divide to an integer in ucode)
+	for (let n in p.exits) { const s = eff[n] * 1.0 / sum; out[n] = mx(1, int((s < floor ? floor : s) * ADAPT_REPS + 0.5)); }
+	return out;
+}
+function rep_share(w, names) {
+	let s = 0;
+	for (let n in names) s += w[n] ?? 1;
+	const o = {};
+	for (let n in names) o[n] = (w[n] ?? 1) * 1.0 / s;
+	return o;
+}
+// every 30 s: a policy's shares move when the speed says another split by 10 points or more, and at most every
+// main.adapt_hold s (300): only new connections take the new split, open ones stay where they are
+function adapt_check() {
+	if (off || !ready()) return;
+	const hold = int(cursor().get('detour', 'main', 'adapt_hold') ?? 300);
+	let any = false;
+	for (let p in cfg.policies) {
+		if (!p.enabled || !p.balance || !p.balance_adapt || opened[p.name]) continue;
+		any = true;
+		const pid = '' + p.id, ids = bal[pid];
+		if (!ids || length(ids) < 2) continue;
+		const want = adapt_weights(p);
+		if (!want) continue;
+		const live = map(ids, exit_name);
+		const a = rep_share(aw[p.name] ?? p.weights ?? {}, live), b = rep_share(want, live);
+		let d = 0;
+		for (let n in live) d = mx(d, b[n] > a[n] ? b[n] - a[n] : a[n] - b[n]);
+		if (d < 0.1 || (aw_at[p.name] && time() - aw_at[p.name] < hold)) continue;
+		aw[p.name] = want; aw_at[p.name] = time();
+		ev(sprintf('policy %s: the shares follow the speed of the exits: %s', p.name, join(', ', map(live, (n) => sprintf('%s %d Mbit/s', n, int((cap[n]?.mbps ?? 0) + 0.5))))));
+		spread_apply(p, null);
+	}
+	if (!any) return;
+	fs.writefile(CAP_FILE, sprintf('%J', cap));
+	// the automatic speed tests (balance_test): one at a time, a working exit whose last one is old enough
+	if (speed_busy || time() - t0 < 120) return;
+	for (let p in cfg.policies) {
+		if (!p.enabled || !p.balance_adapt || !p.balance_test) continue;
+		for (let n in p.exits) {
+			const e = cfg.by_name[n];
+			if (!e || !healthy(e) || (tested[n] && time() - tested[n] < p.balance_test * 60)) continue;
+			tested[n] = time();
+			speed_run(e.device, false, n, (r) => ev(sprintf('speed test of %s: %s', n, r.ok ? sprintf('%s Mbit/s', '' + int((cap[n]?.mbps ?? 0) * 10) / 10.0) : r.error)));
+			return;
+		}
+	}
+}
 rate_timer = uloop.timer(RATE_STEP * 1000, function() {
-	try { push(rate_hist, rates()); } catch (e) { }
+	try { push(rate_hist, rates()); cap_sample(); } catch (e) { }
 	while (length(rate_hist) > RATE_KEEP) shift(rate_hist);
 	rate_timer.set(RATE_STEP * 1000);
 });
@@ -1552,6 +1676,7 @@ iptick = uloop.timer(20000, function() {
 	try { ip_watch(); } catch (x) { core.log('ip watch: ' + x); }
 	try { update_check(); } catch (x) { core.log('update check: ' + x); }
 	try { dns_probe(); } catch (x) { core.log('dns probe: ' + x); }
+	try { adapt_check(); } catch (x) { core.log('adapt: ' + x); }
 	try { log_sync(); } catch (x) { core.log('log: ' + x); }
 	iptick.set(30000);
 });

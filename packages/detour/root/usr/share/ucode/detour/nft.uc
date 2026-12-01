@@ -356,15 +356,52 @@ function set_policy_target(pid, target) {
 
 export function set_policy_exit(pid, eid) { return set_policy_target(pid, sprintf('jump exit%d', eid)); };
 
-// a policy spread over several exits: the site's address picks one (a hash of it, so a site keeps its exit while the
-// set stays the same; a connection keeps its exit anyway - its ct mark), the first exit takes what is not IPv4.
-// goto, not jump: after a jump the next rule (the fallback) would run too and put everything on the first exit.
-// A fixed seed: without one the kernel picks a random one at every rewrite, and every site would change its exit
-export function set_policy_balance(pid, eids) {
-	if (length(eids) == 1) return set_policy_exit(pid, eids[0]);
+// A policy spread over several exits (balance). The packet's key (balance_key) is hashed into one of 256 buckets, and
+// every bucket belongs to one exit - so the shares follow the weights, and a change of the set moves only what it must:
+// a bucket's owner is the exit that ranks it highest (rendezvous hashing, an exit of weight w ranks it w times), so
+// when an exit fails only its buckets go to the others, and when it comes back it takes exactly those again.
+// A connection keeps its exit anyway (its ct mark); the first exit takes what has no key (not IPv4; ICMP for "conn").
+// goto, not jump: after a jump the next rule (the fallback) would run too. A fixed seed: without one the kernel picks a
+// new one at every rewrite, and everything would move.
+export const BUCKETS = 256;
+const KEYS = {
+	dst: 'ip daddr',                                       // a site always through one exit, whoever opens it
+	src: 'ip saddr',                                       // a device always through one exit
+	src_dst: 'ip saddr . ip daddr',                        // a site through one exit for a device (the default)
+	conn: 'ip saddr . ip daddr . th sport . th dport'      // every connection on its own
+};
+export function balance_keys() { return keys(KEYS); };
+
+function mul32(a, b) { return ((a * (b & 0xffff)) + (((a * (b >> 16)) & 0xffff) << 16)) & 0xffffffff; }
+// FNV-1a of the text, mixed (murmur3's finaliser): a 32-bit number, the same on every router
+function hash32(s) {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < length(s); i++) h = mul32(h ^ ord(s, i), 0x01000193);
+	h ^= h >> 16; h = mul32(h, 0x85ebca6b); h ^= h >> 13; h = mul32(h, 0xc2b2ae35); h ^= h >> 16;
+	return h;
+}
+// exits: [ { id, name, weight } ] -> the owner (exit id) of every bucket
+export function buckets(exits) {
+	const out = [];
+	for (let b = 0; b < BUCKETS; b++) {
+		let best = -1, who = exits[0]?.id;
+		for (let e in exits)
+			for (let k = 0; k < (e.weight ?? 1); k++) {
+				const s = hash32(sprintf('%d/%s/%d', b, e.name, k));
+				if (s > best) { best = s; who = e.id; }
+			}
+		push(out, who);
+	}
+	return out;
+};
+
+// owners: the exit of every bucket (buckets()); first: the exit for what has no key
+export function set_policy_balance(pid, owners, first, key) {
+	const ids = uniq(owners);
+	if (length(ids) == 1) return set_policy_exit(pid, ids[0]);
 	const f = RUN + '/switch.nft';
-	fs.writefile(f, sprintf('flush chain %s pol%d\nadd rule %s pol%d meta nfproto ipv4 jhash ip daddr mod %d seed 0x6465746f vmap { %s }\nadd rule %s pol%d jump exit%d\n',
-		T, pid, T, pid, length(eids), join(', ', map(eids, (e, i) => sprintf('%d : goto exit%d', i, e))), T, pid, eids[0]));
+	fs.writefile(f, sprintf('flush chain %s pol%d\nadd rule %s pol%d meta nfproto ipv4 jhash %s mod %d seed 0x6465746f vmap { %s }\nadd rule %s pol%d jump exit%d\n',
+		T, pid, T, pid, KEYS[key] ?? KEYS.src_dst, BUCKETS, join(', ', map(owners, (e, i) => sprintf('%d : goto exit%d', i, e))), T, pid, first));
 	return run('nft -f ' + f);
 };
 

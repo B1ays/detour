@@ -208,9 +208,22 @@ return view.extend({
 		const st = {};
 		(this.st.exits || []).forEach(function(e) { st[e.name] = e; });
 		const lv = (this.st.policies || []).filter(function(x) { return x.name == name; })[0];
-		const box = E('div', { 'class': 'detour-exits' });
+		const box = E('div', { 'class': 'detour-exits' + (uci.get('detour', name, 'balance') == '1' ? ' balance' : ''), 'id': 'pol-exits' });
+		// the share of each exit when the policy uses them all at once: exit_weight "<exit>=<n>", 1 when not given
+		const weights = function() {
+			const w = {};
+			pu.arr(uci.get('detour', name, 'exit_weight')).forEach(function(x) { const m = /^([A-Za-z0-9_]+)=(\d+)$/.exec(x); if (m) w[m[1]] = +m[2]; });
+			return w;
+		};
+		const setWeight = function(n, v) {
+			const w = weights(); w[n] = v;
+			const list = Object.keys(w).filter(function(k) { return w[k] != 1 && pu.arr(uci.get('detour', name, 'exit')).indexOf(k) >= 0; }).map(function(k) { return k + '=' + w[k]; });
+			if (list.length) uci.set('detour', name, 'exit_weight', list); else uci.unset('detour', name, 'exit_weight');
+			self.changed();
+		};
 		const draw = function() {
 			const cur = pu.arr(uci.get('detour', name, 'exit'));
+			const w = weights();
 			// the list changed: staged in UCI, the row list drawn again (the rows' buttons and the "add" select use it)
 			const set = function(list) { uci.set('detour', name, 'exit', list); if (self.pinWant && list.indexOf(self.pinWant) < 0) self.pinWant = ''; self.changed(); draw(); };
 			const rows = cur.map(function(n, i) {
@@ -229,8 +242,15 @@ return view.extend({
 					E('div', { 'class': 'detour-exit-main' }, [
 						E('div', {}, [ E('strong', {}, pu.exitLabel(n)),
 							lv && (lv.spread ? lv.spread.indexOf(n) >= 0 : lv.active == n) ? E('span', { 'class': 'detour-chip now' }, _('now')) : '',
-							pinned ? E('span', { 'class': 'detour-chip pin' }, _('pinned')) : '' ]),
+							pinned ? E('span', { 'class': 'detour-chip pin' }, _('pinned')) : '',
+							(lv && lv.shares && lv.shares[n] != null) ? E('span', { 'class': 'detour-chip detour-exit-share' }, _('share %d%%').format(lv.shares[n])) : '',
+							// what the exit has shown it can carry (a policy that follows the speed shares by it)
+							(lv && lv.adapt && s && s.speed) ? E('span', { 'class': 'detour-chip detour-exit-share', 'title': s.speed.src == 'test' ? _('measured by a speed test') : _('the fastest the traffic went through it lately') },
+								_('%s Mbit/s').format(s.speed.mbps)) : '' ]),
 						E('div', { 'class': 'detour-health ' + health.c }, [ E('span', { 'class': 'detour-dot sm ' + (health.c || 'off'), 'aria-hidden': 'true' }), health.t ]) ]),
+					E('label', { 'class': 'detour-weight' }, [ E('span', { 'class': 'detour-muted' }, _('weight')),
+						E('select', { 'class': 'cbi-input-select', 'aria-label': _('Weight of %s').format(pu.exitLabel(n)), 'change': function(ev) { setWeight(n, +ev.target.value); } },
+							[ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ].map(function(k) { return E('option', { 'value': String(k), 'selected': (w[n] || 1) == k ? '' : null }, '×' + k); })) ]),
 					E('button', { 'class': 'btn', 'aria-pressed': pinned ? 'true' : 'false', 'click': function(ev) { ev.preventDefault(); self.pinWant = pinned ? '' : n; self.changed(); draw(); } },
 						pinned ? _('Unpin') : _('Pin')),
 					E('button', { 'class': 'btn', 'aria-label': _('Higher: %s').format(pu.exitLabel(n)), 'disabled': i == 0 ? '' : null, 'click': function(ev) {
@@ -265,10 +285,21 @@ return view.extend({
 			} }, [ E('option', { 'value': 'block', 'selected': p.on_down != 'direct' ? '' : null }, _('block it (nothing leaks)')),
 				E('option', { 'value': 'direct', 'selected': p.on_down == 'direct' ? '' : null }, _('let it go directly through the provider')) ]);
 			// how the exits are used: in order (the next ones are spares) or all at once (each site through one of them)
-			let backField = null;
+			let backField = null, keyField = null, adaptField = null, testField = null;
+			const key = E('select', { 'class': 'cbi-input-select', 'id': 'pol-key', 'change': function() {
+				if (key.value == 'src_dst') uci.unset('detour', name, 'balance_key'); else uci.set('detour', name, 'balance_key', key.value);
+				self.changed();
+			} }, [ [ 'src_dst', _('by device and site: a site goes through one exit for a device') ], [ 'dst', _('by site: a site goes through one exit for everyone') ],
+				[ 'src', _('by device: all of a device through one exit') ], [ 'conn', _('by connection: the most even, but a site may see different addresses') ] ].map(function(o) {
+				return E('option', { 'value': o[0], 'selected': (p.balance_key || 'src_dst') == o[0] ? '' : null }, o[1]); }));
 			const mode = E('select', { 'class': 'cbi-input-select', 'id': 'pol-mode', 'change': function() {
 				if (mode.value == 'balance') uci.set('detour', name, 'balance', '1'); else uci.unset('detour', name, 'balance');
 				backField.style.display = mode.value == 'balance' ? 'none' : '';
+				keyField.style.display = mode.value == 'balance' ? '' : 'none';
+				adaptField.style.display = mode.value == 'balance' ? '' : 'none';
+				testField.style.display = mode.value == 'balance' && adapt.checked ? '' : 'none';
+				const ex = document.getElementById('pol-exits');
+				if (ex) ex.classList.toggle('balance', mode.value == 'balance');
 				self.changed();
 			} }, [ E('option', { 'value': 'order', 'selected': p.balance != '1' ? '' : null }, _('in order: the next ones are spares')),
 				E('option', { 'value': 'balance', 'selected': p.balance == '1' ? '' : null }, _('all at once: the sites are shared among them')) ]);
@@ -277,11 +308,25 @@ return view.extend({
 				self.changed();
 			} }, [ E('option', { 'value': 'first', 'selected': p.failback != 'stay' ? '' : null }, _('go back to it')),
 				E('option', { 'value': 'stay', 'selected': p.failback == 'stay' ? '' : null }, _('stay on the current one')) ]);
+			// the shares follow the speed the exits have shown (times the weights)
+			const adapt = E('input', { 'type': 'checkbox', 'id': 'pol-adapt', 'checked': p.balance_adapt == '1' ? '' : null, 'change': function() {
+				if (adapt.checked) uci.set('detour', name, 'balance_adapt', '1'); else { uci.unset('detour', name, 'balance_adapt'); uci.unset('detour', name, 'balance_test'); }
+				testField.style.display = adapt.checked ? '' : 'none';
+				self.changed(); } });
+			const test = E('select', { 'class': 'cbi-input-select', 'id': 'pol-test', 'change': function() {
+				if (test.value != '0') uci.set('detour', name, 'balance_test', test.value); else uci.unset('detour', name, 'balance_test');
+				self.changed();
+			} }, [ [ '0', _('never: the traffic alone tells') ], [ '360', _('every 6 hours') ], [ '720', _('every 12 hours') ], [ '1440', _('once a day') ] ].map(function(o) {
+				return E('option', { 'value': o[0], 'selected': String(p.balance_test || '0') == o[0] ? '' : null }, o[1]); }));
 			const v6 = E('input', { 'type': 'checkbox', 'id': 'pol-v6', 'checked': p.ipv6_block == '1' ? '' : null, 'change': function() {
 				if (v6.checked) uci.set('detour', name, 'ipv6_block', '1'); else uci.unset('detour', name, 'ipv6_block'); self.changed(); } });
 			body.push(
 				field(_('Exits'), this.exitRows(), _('In order: the traffic goes through the first working exit; when it fails, through the next one, and back when it works again. A pinned exit is used while it works; when it fails, the others take over in this order.')),
-				field(_('How the exits are used'), mode, _('In order: everything goes through the first working exit, the others take over when it fails. All at once: each site goes through one of the working exits (the same one every time while they all work) - the load is shared; when one fails its sites move to the others, its connections are reset. A pinned exit takes everything.'), 'pol-mode'),
+				field(_('How the exits are used'), mode, _('In order: everything goes through the first working exit, the others take over when it fails. All at once: the traffic is split among the working exits by their weights - what decides the exit is set below; when one fails only its share moves to the others (its connections are reset) and it takes the same share back when it works. A pinned exit takes everything.'), 'pol-mode'),
+				keyField = field(_('Split by'), key, _('What decides the exit of a connection. By device and site: a device sees a site always from one address, and the sites of all devices are spread. By connection: even one big download is spread, but sites that tie a login to the address may ask to log in again. The share of each exit is its weight (next to the exits).'), 'pol-key'),
+				adaptField = field(_('Follow the speed'), E('label', {}, [ adapt, ' ', _('the faster exit takes a bigger share') ]),
+					_('Each exit\'s share is the most it has been seen to carry lately (its traffic, the speed tests) times its weight. The shares move at most every 5 minutes and only by 10 points or more; open connections stay where they are. Each exit keeps at least a tenth, so a slow one can show it got faster.'), 'pol-adapt'),
+				testField = field(_('Speed tests'), test, _('A download of up to 25 MB through each exit, at most 14 s. Without them an exit shows only the speed its traffic needed: a fast exit that carried little looks slow until it gets a big download.'), 'pol-test'),
 				backField = field(_('When an exit above works again'), back, _('Go back: once it has answered every check for the time set in Settings (1 minute by default), so an exit that keeps failing and coming back does not drag the traffic back and forth. Going back resets the connections through the current exit. Stay: the policy moves only when the current exit fails or another one is pinned.'), 'pol-back'),
 				field(_('Checks of the exits'), probeui.render(pu.arr(this.opt('exit'))), _('The delay of the checks that got through; red: checks that failed.')),
 				field(_('If no exit works'), onDown, _('Blocked is safer: nothing goes past the tunnel. Directly keeps things working without the VPN, but the provider sees this traffic.'), 'pol-down'),
@@ -289,6 +334,9 @@ return view.extend({
 					_('IPv6 does not go through the tunnel. Sites of the policy lose their IPv6 addresses anyway; addresses and lists do not know the IPv6 addresses of a service, so a device could reach it directly over IPv6. With this on, devices use IPv4 for everything (the policies below this one too).')));
 			// (style, not "hidden": a theme's display rule for .cbi-value wins over the attribute)
 			backField.style.display = p.balance == '1' ? 'none' : '';
+			keyField.style.display = p.balance == '1' ? '' : 'none';
+			adaptField.style.display = p.balance == '1' ? '' : 'none';
+			testField.style.display = p.balance == '1' && p.balance_adapt == '1' ? '' : 'none';
 		}
 		const content = E('div', { 'class': 'cbi-section-node detour-fold-body', 'id': 'pol-basic', 'hidden': this.basicOpen ? null : '' }, body);
 		this.peek = E('span', { 'class': 'detour-fold-peek' }, this.basicPeek());
