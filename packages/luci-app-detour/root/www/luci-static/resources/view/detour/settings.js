@@ -360,16 +360,9 @@ return view.extend({
 		o.write = function(section_id, v) { if (v == 'auto') uci.unset('detour', section_id, 'force_dns'); else uci.set('detour', section_id, 'force_dns', v); };
 		o.remove = function(section_id) { uci.unset('detour', section_id, 'force_dns'); };
 
-		o = s.taboption('dns', form.ListValue, 'doh_block', _('DNS over HTTPS of public servers'),
-			_('Browsers and apps with «secure DNS» ask Cloudflare, Google, Quad9, AdGuard and other public servers over HTTPS, past the router - the site policies do not see those queries. Closed: their names do not resolve and their addresses refuse HTTPS, so the browser asks the router (Firefox switches its DNS over HTTPS off by itself). Only the servers\' own addresses are closed, no sites.'));
-		o.widget = 'radio';
-		o.orientation = 'horizontal';
-		o.value('auto', _('With the interception'));
-		o.value('1', _('Always'));
-		o.value('0', _('Off'));
-		o.cfgvalue = function(section_id) { const v = uci.get('detour', section_id, 'doh_block'); return (v == '1' || v == '0') ? v : 'auto'; };
-		o.write = function(section_id, v) { if (v == 'auto') uci.unset('detour', section_id, 'doh_block'); else uci.set('detour', section_id, 'doh_block', v); };
-		o.remove = function(section_id) { uci.unset('detour', section_id, 'doh_block'); };
+		o = s.taboption('dns', form.Flag, 'doh_block', _('Close DNS over HTTPS of public servers'),
+			_('Browsers and apps with «secure DNS» ask Cloudflare, Google, Quad9, AdGuard and other public servers over HTTPS, past the router - the site policies do not see those queries. Closed: their names do not resolve and their addresses refuse HTTPS, so the browser asks the router (Firefox switches its DNS over HTTPS off by itself). Only the servers\' own addresses are closed, no sites - but https://1.1.1.1 and the like stop opening for the whole network, and a device in a strict «secure DNS» mode is left without DNS.'));
+		o.default = '0';
 
 		o = s.taboption('dnsadv', form.ListValue, 'dns_plain_fallback', _('If no encrypted server answers'),
 			_('Checked every 30 s. The provider\'s DNS keeps the internet working, but the provider sees the queries and may answer blocked sites falsely; without DNS the router and the devices open nothing until a server answers.'));

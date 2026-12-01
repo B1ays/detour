@@ -657,6 +657,11 @@ textarea.detour-code.detour-json {
 .detour-exit-main > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .detour-chip { font-size: .75em; font-weight: 600; padding: 0 .5em; border-radius: 999px; line-height: 1.6; border: 1px solid var(--dt-line); }
 .detour-chip.now { background: var(--dt-soft); }
+.detour-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .35em; margin: .15em 0 .35em; }
+/* own colours, not the policy pages' variables: the exits page has none of them */
+.detour-tags .detour-chip { font-size: .85em; font-weight: 500; line-height: 1.7; padding: 0 .7em;
+	border: 1px solid rgba(128, 128, 128, .45); background: rgba(128, 128, 128, .12); }
+.detour-tags .detour-tags-lead { margin-right: .2em; }
 .detour-chip.pin { border-color: currentColor; }
 .detour-health { display: flex; align-items: center; gap: .4rem; font-size: .85em; opacity: .9; }
 .detour-health.ok { color: var(--dt-ok); }

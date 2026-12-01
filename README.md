@@ -60,7 +60,7 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 
 **Other**
 - The router's own DNS: through a tunnel with an encrypted fallback (DoH/DoT/DoQ), or always encrypted. While none of the encrypted servers answers (checked every 30 s) the router asks the provider's DNS and goes back to them once one answers (`dns_plain_fallback '0'`: stays without DNS). Detour does not edit /etc/config/dhcp: dnsmasq gets `no-resolv` and its upstreams from Detour's own files in its conf-dir (`detour.conf`, `.detour.servers`), gone with the package.
-- Devices' DNS: port 53 is answered by the router, DoT/DoQ (853) is refused, and so is DNS over HTTPS of the known public resolvers (`/usr/share/detour/doh.txt`: their names answer "no such name", their own addresses refuse port 443; Firefox turns its DoH off by itself). A DNS server of the home network (Pi-hole on another subnet of the router) is left alone; `dns_ifs` adds interfaces such as tailscale0.
+- Devices' DNS: port 53 is answered by the router, DoT/DoQ (853) is refused, and, when `doh_block` is on (off by default), so is DNS over HTTPS of the known public resolvers (`/usr/share/detour/doh.txt`: their names answer "no such name", their own addresses refuse port 443; Firefox turns its DoH off by itself). A DNS server of the home network (Pi-hole on another subnet of the router) is left alone; `dns_ifs` adds interfaces such as tailscale0.
 - A SOCKS5 proxy on the router for apps that take one (sing-box or Xray): its traffic by the policies or all through one policy, with its failover and kill-switch; only on the home networks, an optional login.
 - Notifications through Telegram, ntfy (ntfy.sh or your own server) or both, 9 event types, in English or Russian, queued while the service is unreachable.
 - Other programs' traffic can be left out of every policy (`bypass_user`).
@@ -192,12 +192,13 @@ config main 'main'
 	option dns 'tunnel'           # router DNS: off | tunnel | encrypted
 	option dns_policy 'vpn'       # policy carrying the router's DNS (tunnel mode)
 	option force_dns '1'          # devices' DNS to the router, 853 refused (default: while a policy has sites or domain lists)
-	option doh_block '1'          # DoH of the public resolvers refused (default: with force_dns)
+	option doh_block '1'          # DoH of the public resolvers refused (default: off)
 	list dns_ifs 'tailscale0'     # intercept DNS on these interfaces too (zt* = every name starting so)
 	option dns_plain_fallback '1' # the encrypted servers all silent: the provider's DNS meanwhile (0 = stay without DNS)
 	option dns_provider 'quad9'   # encrypted resolver: adguard | cloudflare | google | quad9 | opendns; none = list dns_fallback
 	option dns_proto 'tls'        # its protocol: https | tls | quic | dnscrypt (those it has; default its first)
 	list dns_fallback 'quic://dns.adguard-dns.com'  # without a provider: your own addresses (quic/tls/https/sdns)
+	option engine_mem '64'        # soft memory limit of each sing-box / Xray engine, MiB (default an eighth of the RAM, at least 40; 0 = none)
 	option fw_mask '0x00ffff00'   # packet mark bits (policy + exit); change when pbr or mwan3 uses them
 	list bypass_user 'myapp'      # system users whose traffic no policy takes (other packages add their own)
 

@@ -4,8 +4,6 @@
 # --- the lab tests expect a policy back on its first exit as soon as it works: no wait before going back (main.rise,
 # 60 s by default) unless a test sets one itself (t44)
 if [ -z "$(uci -q get detour.main.rise)" ]; then uci set detour.main.rise=0; uci commit detour; ubus call detour reload >/dev/null 2>&1; fi
-# nor DNS over HTTPS refused to the lab client (it would refuse its https://1.1.1.1 through the policies): t3 tests it
-if [ -z "$(uci -q get detour.main.doh_block)" ]; then uci set detour.main.doh_block=0; uci commit detour; ubus call detour reload >/dev/null 2>&1; fi
 
 # --- the system log after a point: a marker line, not counts or the whole ring (logread drops old lines, and a
 # fixed text from an earlier run would match again)

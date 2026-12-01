@@ -97,7 +97,13 @@ function kindText(x) {
 }
 
 // "VLESS · Reality · TCP · Vision", the masking word translated
-function protoText(p) { return (p || '').replace(' · masking', ' · ' + _('masking')); }
+function protoText(p) { return (p || '').replace(' · masking', ' · ' + _('masking')).replace(' · pinned', ' · ' + _('pinned certificate')); }
+// the protocol as tags: "VLESS", "Reality", "TCP", "Vision"; lead (what runs it: "proxy (Xray)") as plain text before them
+function protoTags(lead, words) {
+	const out = lead ? [ E('span', { 'class': 'detour-muted detour-tags-lead' }, lead) ] : [];
+	words.forEach(function(w) { (w || '').split(' · ').forEach(function(t) { if (t) out.push(E('span', { 'class': 'detour-chip' }, t)); }); });
+	return E('div', { 'class': 'detour-tags' }, out);
+}
 
 function row(title, field, descr) {
 	return E('div', { 'class': 'cbi-value' }, [
@@ -163,7 +169,9 @@ return view.extend({
 		const what = x.warp ? [ 'Cloudflare WARP', kindText(x) ]
 			: (x.kind == 'wireguard' || x.kind == 'amneziawg') ? [ protoText(x.proto) || kindText(x) ] : [ kindText(x) ];
 		if (x.proto && x.kind != 'wireguard' && x.kind != 'amneziawg') what.push(protoText(x.proto));
-		lines.push(E('div', {}, [ E('strong', {}, what.join(' · ')) ]));
+		// a proxy: what runs it as text, then its protocol; a tunnel (and WARP) is all protocol
+		const tunnel = x.warp || x.kind == 'wireguard' || x.kind == 'amneziawg';
+		lines.push(tunnel ? protoTags(null, what) : protoTags(what[0], what.slice(1)));
 		if (x.server) lines.push(E('div', {}, _('Server: %s').format(x.server + (x.port ? ':' + x.port : ''))));
 		if (x.via) lines.push(E('div', {}, _('Connects to its server through «%s»: if that exit stops, this one stops too.').format(x.via_label || x.via)));
 		if (x.warp) lines.push(warpui.summary(x));

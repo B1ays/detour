@@ -28,6 +28,8 @@ export function summary(o) {
 		if (o.protocol != 'shadowsocks' || (ss.network && ss.network != 'tcp')) push(p, NET[ss.network ?? 'tcp'] ?? ss.network);
 		const flow = o.settings?.vnext?.[0]?.users?.[0]?.flow;
 		if (flow && index(flow, 'vision') >= 0) push(p, 'Vision');
+		if (length(ss.tlsSettings?.pinnedPeerCertSha256 ?? '')) push(p, 'pinned');
+		if (ss.finalmask) push(p, 'finalmask');
 	}
 	else {              // sing-box
 		push(p, UP[o.type] ?? o.type);
@@ -36,6 +38,7 @@ export function summary(o) {
 		else if (index([ 'vless', 'vmess', 'trojan' ], o.type) >= 0) push(p, 'TCP');
 		if (o.flow && index(o.flow, 'vision') >= 0) push(p, 'Vision');
 		if (o.type == 'hysteria2' && o.obfs?.type) push(p, 'obfs');
+		if (length(o.tls?.certificate_public_key_sha256 ?? [])) push(p, 'pinned');
 	}
 	return join(' · ', filter(p, (x) => x));
 };

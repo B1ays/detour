@@ -5,6 +5,31 @@ START=95
 STOP=10
 USE_PROCD=1
 
+# The engines are Go programs: by default a Go program lets its heap grow to twice what it holds before collecting,
+# and gives freed memory back to the system lazily. On a router of 128-512 MB that is what runs it out of memory
+# under load. GOMEMLIMIT: a soft limit the collector works to keep under (main.engine_mem, MiB; default an eighth of
+# the RAM, at least 40 MiB; 0 = none); madvdontneed: freed memory goes back at once. Each proxied connection is a
+# file of the engine: the default limit of 1024 is reached by one busy device.
+go_limits() {   # go_limits <share of the RAM: divisor> <minimum MiB>
+	local mem ram
+	config_get mem main engine_mem ''
+	ram=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
+	case "$mem" in ''|*[!0-9]*) mem=$((ram / $1)); [ "$mem" -lt "$2" ] && mem=$2 ;; esac
+	if [ "$mem" -gt 0 ]; then procd_set_param env GOMEMLIMIT="${mem}MiB" GODEBUG=madvdontneed=1
+	else procd_set_param env GODEBUG=madvdontneed=1; fi
+	procd_set_param limits nofile="65535 65535"
+}
+
+# QUIC (Hysteria2, TUIC, HTTP/3) asks for socket buffers of several MB; OpenWrt allows about 200 KB, and bursts are
+# lost. Raised to 4 MB, never lowered (another package may have set more); the default stays as it is.
+udp_buffers() {
+	local k v
+	for k in rmem_max wmem_max; do
+		v=$(cat /proc/sys/net/core/$k 2>/dev/null) || continue
+		[ "$v" -lt 4194304 ] && echo 4194304 > /proc/sys/net/core/$k
+	done
+}
+
 dnsproxy_instance() {
 	local dns port
 	config_get dns main dns off
@@ -31,6 +56,7 @@ dnsproxy_instance() {
 	for b in $bs; do procd_append_param command -b "$b"; done
 	procd_set_param user dnsproxy
 	procd_set_param group dnsproxy
+	go_limits 16 24
 	[ -f /etc/capabilities/dnsproxy.json ] && procd_set_param capabilities /etc/capabilities/dnsproxy.json
 	procd_set_param respawn 3600 5 0
 	procd_set_param stderr 1
@@ -44,6 +70,7 @@ engine_instances() {
 		[ -n "$name" ] || continue
 		procd_open_instance "engine_$name"
 		procd_set_param command $bin $args
+		go_limits 8 40
 		# restart the engine when its generated config changes
 		procd_set_param file /tmp/detour/engines/$name.json
 		procd_set_param respawn 3600 5 0
@@ -79,6 +106,7 @@ start_service() {
 	# switched on again after that: the table has to be back before the daemon and the engines
 	nft -t list table inet detour >/dev/null 2>&1 || /usr/libexec/detour/fw start
 	mkdir -p /tmp/detour
+	udp_buffers
 	procd_open_instance detourd
 	procd_set_param command /usr/sbin/detourd
 	procd_set_param respawn 3600 2 5

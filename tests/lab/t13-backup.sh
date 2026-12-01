@@ -154,7 +154,9 @@ r=$(call backup_restore); echo "$r" | grep -q '"restored"' || bad "restore of th
 /etc/init.d/detour restart; waitfor x "ubus call detour status >/dev/null 2>&1 && echo x" 60   # the daemon writes its month to flash on stop
 grep -q '02:aa:bb:cc:dd:ee' /etc/detour/traffic/2025-01.json && ok "a month this router never had is restored" || bad "2025-01 missing"
 grep -q '02:aa:bb:cc:dd:ef' /etc/detour/traffic/$M.json && ok "a day of this month this router had not counted survives the daemon's own writes" || bad "day $OD of $M lost: $(head -c 300 /etc/detour/traffic/$M.json)"
-ubus call detour traffic '{"period":"month"}' | grep -q '02:aa:bb:cc:dd:ef' && ok "and shows in the report" || bad "report: no restored device"
+# on the 1st the day put in is tomorrow: the month's report ends today and cannot show it yet
+if [ "$DAY" = 01 ]; then ok "skip: the report (the 1st of the month has no earlier day)"
+else ubus call detour traffic '{"period":"month"}' | grep -q '02:aa:bb:cc:dd:ef' && ok "and shows in the report" || bad "report: no restored device"; fi
 drop_day() { ucode -e 'let f=ARGV[0], d=json(fs.readfile(f)); delete d[ARGV[1]]; fs.writefile(f, sprintf("%J", d));' -l fs "$1" "$2"; }
 
 echo "== components: the restore installs what the router lacks"

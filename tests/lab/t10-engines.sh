@@ -58,6 +58,15 @@ expect "xray underlay mark" "$(jsonfilter -i /tmp/detour/engines/xr.json -e '@.o
 ls -l /tmp/detour/engines/sb.json | grep -q '^-rw-------' && ok "generated config mode 600" || bad "mode"
 waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"sbx\"].healthy'" 30 && ok "sbx healthy" || bad "sbx not healthy"
 waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"xrx\"].healthy'" 30 && ok "xrx healthy (xtun brought up by the daemon)" || bad "xrx not healthy"
+echo "== Go limits of the engines, UDP buffers"
+for b in sing-box xray; do
+	p=$(pgrep -f "/usr/bin/$b run -c /tmp/detour/engines" | head -n1)
+	[ -n "$p" ] || { bad "no $b engine running"; continue; }
+	tr '\0' '\n' < /proc/$p/environ | grep -q '^GOMEMLIMIT=[0-9]*MiB$' && tr '\0' '\n' < /proc/$p/environ | grep -qx 'GODEBUG=madvdontneed=1' && ok "$b: $(tr '\0' '\n' < /proc/$p/environ | grep GOMEMLIMIT)" || bad "$b env: $(tr '\0' ' ' < /proc/$p/environ)"
+	grep -q 'Max open files *65535 *65535' /proc/$p/limits && ok "$b: 65535 open files" || bad "$b limits: $(grep 'open files' /proc/$p/limits)"
+done
+[ "$(cat /proc/sys/net/core/rmem_max)" -ge 4194304 ] && [ "$(cat /proc/sys/net/core/wmem_max)" -ge 4194304 ] && ok "UDP buffers up to 4 MB" || bad "rmem_max $(cat /proc/sys/net/core/rmem_max) wmem_max $(cat /proc/sys/net/core/wmem_max)"
+
 echo "== traffic of policy px through sing-box"
 waitfor sbx act 20 || true
 conntrack -D -d 1.0.0.1 >/dev/null 2>&1

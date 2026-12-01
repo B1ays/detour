@@ -352,8 +352,8 @@ export function load(conf) {
 		schema: int(m.schema ?? 0),
 		force_dns: m.force_dns,               // null = auto (on when a policy has domains)
 		// DNS over HTTPS of the known public resolvers refused (their names and addresses, /usr/share/detour/doh.txt):
-		// null = with the interception (force_dns), '0' / '1'
-		doh_block: m.doh_block,
+		// off unless switched on - it also closes https://1.1.1.1 and the like to the whole home network
+		doh_block: bool(m.doh_block, false),
 		// more interfaces whose DNS is intercepted (a VPN on the router: tailscale0, zt*): not home networks, their
 		// traffic is not classified - only port 53 goes to the router, 853 and DoH are refused like the home network's
 		dns_ifs: words(m.dns_ifs ?? []),
@@ -553,7 +553,6 @@ export function load(conf) {
 		});
 	}
 	else main.force_dns = bool(main.force_dns, true);
-	main.doh_block = (main.doh_block == null) ? main.force_dns : bool(main.doh_block, true);
 	for (let d in main.dns_ifs)
 		if (!match(d, /^[A-Za-z0-9_.-]{1,15}\*?$/) || length(d) > 15) push(errors, sprintf('main: bad dns_ifs "%s"', d));
 	main.dns_ifs = filter(main.dns_ifs, (d) => match(d, /^[A-Za-z0-9_.-]{1,15}\*?$/) && length(d) <= 15);

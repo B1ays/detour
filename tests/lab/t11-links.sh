@@ -71,4 +71,19 @@ rm -f /tmp/t11-sb.json
 detour link "$L" /tmp/t11-sb.json && jsonfilter -i /tmp/t11-sb.json -e '@.server_port' 2>/dev/null | grep -qx 8443 || jsonfilter -i /tmp/t11-sb.json -e '@.outbounds[0].server_port' 2>/dev/null | grep -qx 8443 && ok "outbound written" || bad "write: $(head -c 200 /tmp/t11-sb.json 2>&1)"
 ls -l /tmp/t11-sb.json | grep -q '^-rw-------' && ok "outbound file mode 600" || bad "mode: $(ls -l /tmp/t11-sb.json)"
 rm -f /tmp/t11-sb.json
+echo "== pcs (a pinned certificate) and fm (finalmask): Xray only, never an unchecked certificate"
+PIN=0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+FM='%7B%22tcp%22%3A%5B%7B%22type%22%3A%22fragment%22%2C%22settings%22%3A%7B%22packets%22%3A%22tlshello%22%2C%22length%22%3A%22100-200%22%7D%7D%5D%7D'
+P="vless://11111111-2222-3333-4444-555555555555@self.example:443?type=tcp&security=tls&sni=self.example&allowInsecure=1&pcs=$PIN&fm=$FM#pinned"
+X=$(ucode -L /usr/share/ucode -e 'import * as l from "detour.links"; const r = l.parse(ARGV[0]); print(sprintf("%J", { why: l.singbox_why(r.outbound), x: l.to_xray(r.outbound), link: l.to_link(r.outbound, "p") }));' -- "$P")
+echo "$X" | jsonfilter -e '@.why' | grep -q pcs && ok "sing-box refuses it (no unchecked certificate there)" || bad "singbox_why: $(echo "$X" | jsonfilter -e '@.why')"
+[ "$(echo "$X" | jsonfilter -e '@.x.xray.streamSettings.tlsSettings.pinnedPeerCertSha256')" = $PIN ] && ok "Xray: pinnedPeerCertSha256" || bad "xray tls: $X"
+[ "$(echo "$X" | jsonfilter -e '@.x.xray.streamSettings.finalmask.tcp[0].settings.packets')" = tlshello ] && ok "Xray: finalmask" || bad "xray finalmask: $X"
+echo "$X" | jsonfilter -e '@.x.xray' > /tmp/t11x.json && ucode -e 'import * as fs from "fs"; let o = json(fs.readfile("/tmp/t11x.json")); fs.writefile("/tmp/t11x.json", sprintf("%J", { outbounds: [ o ] }));' && xray run -test -c /tmp/t11x.json >/dev/null 2>&1 && ok "xray -test accepts it" || bad "xray -test: $(xray run -test -c /tmp/t11x.json 2>&1 | tail -1)"
+rm -f /tmp/t11x.json
+L2=$(echo "$X" | jsonfilter -e '@.link'); echo "$L2" | grep -q "pcs=$PIN" && echo "$L2" | grep -q 'fm=' && ok "the link it makes keeps pcs and fm" || bad "to_link: $L2"
+R=$(ucode -L /usr/share/ucode -e 'import * as l from "detour.links"; const r = l.parse(ARGV[0]); print(sprintf("%J", l.to_xray(r.outbound)));' -- "vless://u@h.example:443?type=tcp&security=tls&allowInsecure=1#x")
+echo "$R" | grep -q 'no longer skips' && ok "insecure without a pin: still refused by Xray" || bad "insecure: $R"
+detour link "vless://u@h.example:443?type=tcp&security=tls&fm=%7Bbad" 2>&1 | grep -q 'fm: not valid JSON' && ok "a broken fm: refused, said why" || bad "bad fm: $(detour link "vless://u@h.example:443?type=tcp&security=tls&fm=%7Bbad" 2>&1)"
+
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

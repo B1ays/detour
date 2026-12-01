@@ -110,6 +110,19 @@ function vless_trojan(proto, body) {
 	const x = {};
 	if (proto == 'vless' && length(q.encryption ?? '') && q.encryption != 'none') x.encryption = q.encryption;
 	if (sec == 'reality') { if (length(q.spx ?? '')) x.spx = q.spx; if (length(q.pqv ?? '')) x.pqv = q.pqv; }
+	// Xray's own: pcs - the SHA-256 of the server's certificate it must have (pinnedPeerCertSha256: a self-signed server
+	// is checked by it, not skipped), fm - finalmask (masks of the first packets, JSON). sing-box has neither: such a
+	// server runs on Xray (singbox_why), never with the certificate unchecked
+	if (sec == 'tls' && length(q.pcs ?? '')) {
+		if (!match(q.pcs, /^[A-Za-z0-9+\/=:,_-]+$/)) return { error: 'pcs: not a certificate hash' };
+		x.pcs = q.pcs;
+	}
+	if (length(q.fm ?? '')) {
+		let fm = null;
+		try { fm = json(q.fm); } catch (e) { }
+		if (type(fm) != 'object') return { error: 'fm: not valid JSON' };
+		x.fm = fm;
+	}
 	if (length(keys(x))) o._x = x;
 	return { outbound: clean(o), remark: l.remark };
 }
@@ -229,6 +242,8 @@ function tq(o) {
 	else if (tr.type == 'httpupgrade') { q.path = tr.path; q.host = tr.host; }
 	else if (tr.type == 'xhttp') { q.path = tr.path; q.host = tr.host; q.mode = tr.mode; q.extra = tr.extra ? sprintf('%J', tr.extra) : null; }
 	if (t.reality?.enabled) { q.spx = o._x?.spx; q.pqv = o._x?.pqv; }
+	if (t.enabled && !t.reality?.enabled) q.pcs = o._x?.pcs;
+	q.fm = o._x?.fm ? sprintf('%J', o._x.fm) : null;
 	return q;
 }
 
@@ -292,6 +307,8 @@ export function singbox_why(o) {
 		return 'sing-box has no custom gRPC path';
 	if (o?._x?.encryption) return 'sing-box has no VLESS encryption';
 	if (o?._x?.pqv) return 'sing-box has no ML-DSA check of Reality';
+	if (o?._x?.pcs) return 'sing-box cannot check this certificate pin (pcs)';
+	if (o?._x?.fm) return 'sing-box has no finalmask (fm)';
 	return null;
 };
 
@@ -299,7 +316,8 @@ export function singbox_why(o) {
 export function to_xray(o) {
 	if (index(XRAY_TYPES, o?.type) < 0) return { error: 'Xray runs here only VLESS, VMess, Trojan and Shadowsocks' };
 	const t = o.tls ?? {}, tr = o.transport ?? {}, x = o._x ?? {};
-	if (t.enabled && t.insecure) return { error: 'Xray no longer skips the certificate check' };
+	// a pinned certificate (pcs) is checked by its hash instead: the "insecure" next to it is what older clients need
+	if (t.enabled && t.insecure && !x.pcs) return { error: 'Xray no longer skips the certificate check' };
 	const ss = { network: 'tcp' };
 	switch (tr.type ?? 'tcp') {
 	case 'tcp': break;
@@ -317,8 +335,9 @@ export function to_xray(o) {
 	}
 	else if (t.enabled) {
 		ss.security = 'tls';
-		ss.tlsSettings = { serverName: t.server_name, alpn: ws_alpn(o), fingerprint: t.utls?.fingerprint };
+		ss.tlsSettings = { serverName: t.server_name, alpn: ws_alpn(o), fingerprint: t.utls?.fingerprint, pinnedPeerCertSha256: x.pcs };
 	}
+	if (x.fm) ss.finalmask = x.fm;
 	let settings;
 	if (o.type == 'vless')
 		settings = { vnext: [ { address: o.server, port: o.server_port, users: [ { id: o.uuid, encryption: x.encryption ?? 'none', flow: o.flow } ] } ] };
@@ -380,7 +399,9 @@ export function from_xray(xo) {
 		const t = ss.tlsSettings ?? {};
 		o.tls = { enabled: true, server_name: t.serverName ?? o.server, alpn: t.alpn, insecure: t.allowInsecure ? true : null,
 			utls: t.fingerprint ? { enabled: true, fingerprint: t.fingerprint } : null };
+		if (length(t.pinnedPeerCertSha256 ?? '')) x.pcs = '' + t.pinnedPeerCertSha256;
 	}
+	if (type(ss.finalmask) == 'object') x.fm = ss.finalmask;
 	else if (length(ss.security ?? '') && ss.security != 'none') return { error: 'no sing-box form for the security ' + ss.security };
 	if (length(keys(x))) o._x = x;
 	return { outbound: clean(o) };
