@@ -31,6 +31,7 @@ import { parse_key as warppick_key } from 'detour.warppool';
 import { _ } from 'detour.i18n';
 import * as conns from 'detour.conns';
 import * as dnsnames from 'detour.dnsnames';
+import * as failed from 'detour.failed';
 import * as syscheck from 'detour.syscheck';
 
 const t0 = time();
@@ -475,6 +476,7 @@ function load_all(reason) {
 	for (let n, id in opened) net.flush_conntrack_policy(id, 0);
 	opened = {};
 	try { dnsnames.boot(); } catch (x) { core.log('dns names: ' + x); }
+	try { failed.boot(); } catch (x) { core.log('failed connections: ' + x); }
 	// the rules were rendered with a balanced policy on one exit: evaluate() spreads it again
 	bal = {}; bkey = {}; bshare = {};
 	// the weights from the speed stay (a save in LuCI must not undo them for a while): only those of a policy that is
@@ -1348,7 +1350,7 @@ rate_timer = uloop.timer(RATE_STEP * 1000, function() {
 const S = { ubus_rpc_session: '' };
 // every call into the verbose log (status and the other read-only polls of the pages too: a page left open
 // would fill the log with them, so those are left out)
-const QUIET = { connections: true, syscheck: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
+const QUIET = { connections: true, conn_failed: true, syscheck: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
 // (a function of its own per method: a closure made in the loop would see the loop's last name)
 function logged_call(name, call) {
 	return function(req) {
@@ -1451,6 +1453,27 @@ function connections(req) {
 		if (d) { x.mac = d.mac; x.device = d.name; }
 		if (nm[x.dst]) { x.name = nm[x.dst].name; if (nm[x.dst].reverse) x.name_reverse = true; }
 	}
+	return r;
+}
+
+// "Connections → Failed": the sites whose connections did not work, with the names of the policy, the exit and the devices
+function conn_failed() {
+	const r = failed.list();
+	const pn = {}, en = {}, dv = {};
+	for (let p in cfg.policies) pn['' + p.id] = p.label ?? p.name;
+	for (let e in cfg.exits) en['' + e.id] = e.label ?? e.name;
+	let dl = null;
+	try { dl = devices.list().devices; } catch (e) { }
+	for (let d in dl ?? []) for (let ip in d.ips ?? []) dv[ip] = d.label ?? d.name ?? d.hostname;
+	// a site known by its address only: its reverse record, when there is one (asked in the background)
+	const rv = dnsnames.names_of(map(filter(r.items, (x) => !x.name), (x) => x.ip));
+	for (let x in r.items) {
+		x.policy = x.pol ? (pn['' + x.pol] ?? ('#' + x.pol)) : null;
+		x.exit_label = x.exit ? (en['' + x.exit] ?? ('#' + x.exit)) : null;
+		x.devices = map(x.devices, (ip) => ({ ip, name: dv[ip] }));
+		if (!x.name && rv[x.ip]) { x.name = rv[x.ip].name; x.name_reverse = !!rv[x.ip].reverse; }
+	}
+	r.names = { available: dnsnames.available() };
 	return r;
 }
 
@@ -1565,6 +1588,8 @@ conn.publish('detour', logged({
 	dns_state:       { call: () => dns_state(), args: { ...S } },
 	connections:     { call: (req) => connections(req), args: { ip: '', limit: 300, ...S } },
 	conn_close:      { call: (req) => conns.close(req.args), args: { src: '', dst: '', proto: '', sport: 0, dport: 0, ...S } },
+	conn_failed:     { call: () => conn_failed(), args: { ...S } },
+	conn_failed_clear: { call: () => failed.clear(), args: { ...S } },
 	syscheck:        { call: () => ({ checks: syscheck.check(cfg, { dns_plain, lists: lists_status() }) }), args: { ...S } },
 	report:          { call: () => report(), args: { ...S } },
 	// the checks of an exit over time (the chart on the policy page) and, for a kernel tunnel, its last handshake
@@ -1694,3 +1719,4 @@ uloop.run();
 try { traffic.flush(); } catch (x) { }
 try { dnswatch.stop(); } catch (x) { }
 try { dnsnames.stop(); } catch (x) { }
+try { failed.stop(); } catch (x) { }

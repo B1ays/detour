@@ -86,7 +86,7 @@ function start() {
 		if (pid > 1 && index(fs.readfile('/proc/' + pid + '/cmdline') ?? '', 'tcpdump') >= 0) core.run('kill ' + pid + ' 2>/dev/null');
 		fs.unlink(pf);
 	}
-	cap = { procs: [], files: {} };
+	const mine = cap = { procs: [], files: {} };
 	for (let d in devs) {
 		// a bridge port carries the bridge's traffic too: only the top devices
 		if (fs.access('/sys/class/net/' + d + '/brport')) continue;
@@ -94,7 +94,13 @@ function start() {
 		fs.writefile(f, '');
 		cap.files[f] = 0;
 		// the answers of any DNS server to the devices (the router's, or one they ask past it)
-		const p = uloop.process('/bin/sh', [ '-c', sprintf("echo $$ > %s.pid; exec tcpdump -i %s -n -l -v -s 1500 -B 256 'udp src port 53' >> %s 2>/dev/null", f, core.shq(d), f) ], {}, function() { });
+		// tcpdump ended by itself (killed, the device gone): what it wrote is read, the reading starts anew in 30 s
+		const p = uloop.process('/bin/sh', [ '-c', sprintf("echo $ > %s.pid; exec tcpdump -i %s -n -l -v -s 1500 -B 256 'udp src port 53' >> %s 2>/dev/null", f, core.shq(d), f) ], {}, function() {
+			if (cap !== mine) return;
+			read();
+			stop();
+			uloop.timer(30000, function() { if (!cap) start(); });
+		});
 		if (p) push(cap.procs, p);
 	}
 	if (!length(cap.procs)) { cap = null; return; }
@@ -139,6 +145,9 @@ function reverse(list) {
 		fs.unlink(f);
 	});
 }
+
+// the name a device asked for this address, or null (no reverse records: detour.failed)
+export function name_now(ip) { return names[ip]?.name; };
 
 // address -> { name, reverse } or null; the unknown ones are asked for their reverse records
 export function names_of(ips) {

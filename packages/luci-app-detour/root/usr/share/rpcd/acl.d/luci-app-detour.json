@@ -38,6 +38,7 @@
 				"detour": [
 					"site_explain",
 					"connections",
+					"conn_failed",
 					"report",
 					"dns_log",
 					"pkg_list",
@@ -104,7 +105,8 @@
 					"logs_archive",
 					"logs_state",
 					"dns_check",
-					"conn_close"
+					"conn_close",
+					"conn_failed_clear"
 				]
 			},
 			"uci": [

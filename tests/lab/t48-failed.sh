@@ -1,0 +1,62 @@
+#!/bin/sh
+# Connections → Failed: an address that never answers ("no answer"), a site whose server answers the connection but
+# whose answers to the request are dropped on the way, as DPI does by the site's name ("cut off"); the connections that
+# worked are counted; one click (here: the UCI it writes) puts the site into a policy.
+CL=192.168.1.145
+cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
+. /tmp/lab-lib.sh
+FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
+waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
+F() { ubus call detour conn_failed; }
+dpi() {
+	nft delete table inet labdpi 2>/dev/null
+	[ -n "$1" ] && nft -f - <<EOF
+table inet labdpi {
+	chain dpi_drop {
+		# before conntrack (raw): the router never sees them, as when DPI drops them on the way
+		type filter hook prerouting priority -400
+		ip saddr $1 tcp sport 443 meta length > 200 drop
+	}
+}
+EOF
+	true
+}
+cleanup() { dpi; uci -q del_list detour.vpn.domain=example.net; uci commit detour; ubus call detour reload >/dev/null; }
+cleanup
+ubus call detour conn_failed_clear >/dev/null
+
+echo "== the router reads the ends of the connections"
+[ "$(F | jsonfilter -e '@.running')" = true ] && ok "running" || bad "not running: $(F)"
+
+echo "== no answer"
+cl "for i in 1 2 3; do curl -s -m 3 -o /dev/null http://198.51.100.7/; done"
+conntrack -D -s $CL -d 198.51.100.7 >/dev/null 2>&1
+waitfor 3 "F | jsonfilter -e '@.items[@.ip=\"198.51.100.7\"].no_answer'" 25 && ok "198.51.100.7: no answer ×3, directly" || bad "no answer: $(F | jsonfilter -e '@.items[@.ip="198.51.100.7"]')"
+[ "$(F | jsonfilter -e '@.items[@.ip="198.51.100.7"].devices[0].name')" = client ] && ok "the device: client" || bad "device"
+
+echo "== cut off at the start (the answers to the request dropped, as DPI does)"
+# the device asks for the name (the router learns it), the connections go to one of its addresses
+cl "nslookup example.net 192.168.1.1" >/dev/null
+IP=$(nslookup example.net 127.0.0.1 | awk '/^Address: [0-9.]+$/{print $2; exit}')
+cl "curl -s -m 8 -o /dev/null --resolve example.net:443:$IP https://example.net/"   # works: counted as worked
+dpi $IP
+cl "for i in 1 2; do curl -s -m 4 -o /dev/null --resolve example.net:443:$IP https://example.net/; done"
+conntrack -D -s $CL -d $IP >/dev/null 2>&1
+waitfor 2 "F | jsonfilter -e '@.items[@.name=\"example.net\"].cut'" 25 && ok "example.net: cut off ×2 (worked: $(F | jsonfilter -e '@.items[@.name="example.net"].ok'))" || bad "cut: $(F | jsonfilter -e '@.items[@.name="example.net"]') $(F | jsonfilter -e "@.items[@.ip=\"$IP\"]")"
+dpi
+
+echo "== into a policy"
+# what the button writes (msg.moveTo) and applies
+uci add_list detour.vpn.domain=example.net; uci commit detour; ubus call detour reload >/dev/null; sleep 3
+cl "nslookup example.net 192.168.1.1" >/dev/null
+cl "curl -s -m 8 -o /dev/null --resolve example.net:443:$IP https://example.net/" &
+sleep 2
+[ "$(ubus call detour connections '{"ip":"192.168.1.145"}' | jsonfilter -e "@.items[@.dst=\"$IP\"].policy" | head -n1)" = vpn ] && ok "example.net goes through vpn now" || bad "policy: $(ubus call detour connections '{"ip":"192.168.1.145"}' | jsonfilter -e "@.items[@.dst=\"$IP\"]")"
+wait
+
+echo "== cleared"
+ubus call detour conn_failed_clear >/dev/null
+[ -z "$(F | jsonfilter -e '@.items[0]')" ] && ok "the list is empty" || bad "left: $(F | jsonfilter -e '@.items[0]')"
+
+cleanup
+echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

@@ -22,6 +22,9 @@ function cidr(s) {
 	return [ a & mask, mask ];
 }
 function in_nets(nets, a) { for (let n in nets) if ((a & n[1]) == n[0]) return true; return false; }
+// the home networks (IPv4) as [ network, mask ]; is the address in them (detour.failed)
+export function home_nets() { return filter(map(net.lan_nets4(), cidr), (x) => x != null); };
+export function in_home(nets, s) { const a = ip4(s); return a != null && in_nets(nets, a); };
 
 // -> { total (flows of the home networks), items: [ { proto, state, src, sport, dst, dport, up, down, pol, exit, direct } ] }
 // opts: { ip: only this device, limit: the biggest this many (by traffic) }

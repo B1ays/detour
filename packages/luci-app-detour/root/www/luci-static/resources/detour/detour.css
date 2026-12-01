@@ -472,7 +472,7 @@ textarea.detour-code.detour-json {
 
 /* ---- Policies and a policy's page ---- */
 /* semantic colours that read on light and dark themes */
-.detour-policies-page, .detour-policy-page, .detour-kinds {
+.detour-policies-page, .detour-policy-page, .detour-kinds, .detour-conns-page {
 	--dt-ok: #2f9e55;
 	--dt-warn: #c98a00;
 	--dt-bad: #e0453a;
@@ -683,6 +683,10 @@ textarea.detour-code.detour-json {
 	border: 1px solid rgba(128, 128, 128, .45); background: rgba(128, 128, 128, .12); }
 .detour-tags .detour-tags-lead { margin-right: .2em; }
 .detour-chip.pin { border-color: currentColor; }
+/* Connections → Failed: what happened (red), the policy and its button side by side */
+.detour-chip.bad { color: var(--dt-bad); border-color: var(--dt-bad); font-size: .85em; }
+.detour-failed-act { display: inline-flex; flex-wrap: wrap; gap: var(--control-gap, .5rem); align-items: center; }
+.detour-failed-act select { width: auto; min-width: 8em; max-width: 14em; }
 .detour-health { display: flex; align-items: center; gap: .4rem; font-size: .85em; opacity: .9; }
 .detour-health.ok { color: var(--dt-ok); }
 .detour-health.bad { color: var(--dt-bad); }

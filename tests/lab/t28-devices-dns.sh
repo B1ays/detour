@@ -8,7 +8,8 @@ cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 dev() { ubus call detour devices | jsonfilter -e "@.devices[@.mac='$MAC'].$1"; }
 log() { ubus call detour dns_log "{\"mac\":\"$MAC\"}"; }
-tcpd() { pgrep -x tcpdump | wc -l; }
+# the DNS log's tcpdump (its filter names the device: "ether src"), not the one that reads the names for Connections
+tcpd() { ps w | grep '[t]cpdump' | grep -c 'ether src'; }
 
 i=0; while ! ubus call detour status >/dev/null 2>&1 && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done   # just (re)started by the test before
 apk info -e tcpdump-mini >/dev/null || apk info -e tcpdump >/dev/null || apk add -q tcpdump-mini
