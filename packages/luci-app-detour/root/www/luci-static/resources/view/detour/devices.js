@@ -1,6 +1,6 @@
 'use strict';
 'require view';
-'require detour.load as pdata';
+'require detour.data as pdata';
 'require rpc';
 'require ui';
 'require uci';

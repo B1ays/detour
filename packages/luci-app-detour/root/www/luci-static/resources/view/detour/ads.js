@@ -6,7 +6,7 @@
 'require uci';
 'require detour.msg as msg';
 'require detour.policyutil as pu';
-'require detour.load as pdata';
+'require detour.data as pdata';
 
 // "Ads": ad blocking for every device of the home network. A "Block" policy of its own (option ads '1', hidden on the
 // other pages) whose lists are ad block lists: lists-update merges them into one dnsmasq file (address=/x/ - "no such

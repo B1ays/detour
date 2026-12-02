@@ -7,7 +7,7 @@
 'require detour.pkg as pkg';
 'require uci';
 'require detour.msg as msg';
-'require detour.load as pdata';
+'require detour.data as pdata';
 
 // "Connections": what the devices of the home network have open right now - where to, through which policy and exit,
 // how much went each way. A connection (or all of a device's) can be closed: the device opens it anew, by the rules as
