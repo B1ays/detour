@@ -921,38 +921,65 @@ function wan_dev() {
 	return m ? m[1] : null;
 }
 
-// what curl's -w line in f says about a speed test (url: where it downloaded from, its host told); f is removed
-function speed_result(f, url) {
-	const host = match(url ?? '', /^[a-z]+:\/\/([^\/:?#]+)/)?.[1];
-	const w = split(trim(fs.readfile(f) ?? ''), ' ');
-	fs.unlink(f);
-	const bytes = +(w[2] ?? 0);
-	// a download cut at 14 s still tells the speed; too little data says nothing
-	if (bytes < 500000) return { ok: false, error: 'too little came through (' + int(bytes / 1024) + ' KB)', host };
-	return { ok: true, mbps: int(+w[1] * 8 / 100000) / 10.0, mb: int(bytes / 104857.6) / 10.0, s: int(+w[3] * 10) / 10.0, host };
+// "Speed": like a speed test site - SPEED_N downloads at once, again and again for SPEED_T s, of a big file over plain
+// HTTP (the router's own TLS would take the processor the exit needs: one HTTPS download measured a fast exit at a
+// quarter of what the devices get through it). The speed is what the device of the exit (or the provider's line)
+// carried after the first SPEED_WARM s (the start of TCP, the connections): the test and everything else meanwhile -
+// what it can carry (cap: the balanced policies that follow the speed use it). The first source that gives data
+// in 3 s is taken (main.speed_url: only that one).
+const SPEED_URLS = [ 'http://fsn1-speed.hetzner.com/1GB.bin', 'https://speed.cloudflare.com/__down?bytes=25000000' ];
+const SPEED_N = 4, SPEED_T = 10, SPEED_WARM = 2;
+let speed_busy = false;
+function speed_urls() { const u = cursor().get('detour', 'main', 'speed_url'); return u ? [ u ] : SPEED_URLS; }
+
+// the shell of a test: curl (with its options: the device, or a config file) into f - "url <u>", a line of bytes per
+// download, "rx <bytes> <uptime>" twice when rx names the device's counter, "t <uptime>" at the start and the end
+function speed_sh(curl, urls, f, rx) {
+	const up = "$(cut -d' ' -f1 /proc/uptime)";
+	const mark = rx ? 'echo "rx $(cat ' + core.shq(rx) + ') ' + up + '" >> ' + core.shq(f) + '; ' : '';
+	return 'U=; for u in ' + join(' ', map(urls, (u) => core.shq(u))) + '; do ' +
+		's=$(' + curl + " -s -m 3 -r 0-262143 -o /dev/null -w '%{size_download}' \"$u\" 2>/dev/null); " +
+		'[ "${s:-0}" -gt 0 ] 2>/dev/null && { U=$u; break; }; done; ' +
+		'[ -n "$U" ] || exit 0; echo "url $U" > ' + core.shq(f) + '; echo "t ' + up + '" >> ' + core.shq(f) + '; ' +
+		'end=$(( $(date +%s) + ' + SPEED_T + ' )); i=0; while [ $i -lt ' + SPEED_N + ' ]; do ' +
+		'( while r=$(( end - $(date +%s) )); [ $r -gt 0 ]; do ' + curl + " -s -m $r -o /dev/null -w '%{size_download}\\n' \"$U\" >> " + core.shq(f) + ' 2>/dev/null; done ) & ' +
+		'i=$((i+1)); done; ' +
+		(rx ? 'sleep ' + SPEED_WARM + '; ' + mark + 'sleep ' + (SPEED_T - SPEED_WARM - 1) + '; ' + mark : '') +
+		'wait; echo "t ' + up + '" >> ' + core.shq(f);
 }
 
-// "Speed": a download of up to 25 MB through the exit (or directly, to compare), at most 14 s. Through an exit the
-// device's counter is read too: what the exit carried meanwhile (the test and everything else) - its speed even when
-// the network was using it - is what it can carry (cap, the balanced policies that follow the speed use it)
-let speed_busy = false;
-function dev_rx(d) { return +(fs.readfile('/sys/class/net/' + d + '/statistics/rx_bytes') ?? 0); }
-function mono() { const c = clock(true); return c[0] + c[1] / 1000000000.0; }
+// what the file of a test says: { ok, mbps, mb (all the downloads), s, streams, host } | { ok: false, error }; f is removed
+function speed_result(f) {
+	const txt = fs.readfile(f) ?? '';
+	fs.unlink(f);
+	let url = null, bytes = 0;
+	const rx = [], t = [];
+	for (let l in split(txt, '\n')) {
+		const w = split(trim(l), ' ');
+		if (w[0] == 'url') url = w[1];
+		else if (w[0] == 'rx') push(rx, [ +w[1], +w[2] ]);
+		else if (w[0] == 't') push(t, +w[1]);
+		else if (match(w[0], /^[0-9]+$/)) bytes += +w[0];
+	}
+	if (!url) return { ok: false, error: 'no source of the test answers' };
+	const host = match(url, /^[a-z]+:\/\/([^\/:?#]+)/)?.[1];
+	if (bytes < 500000) return { ok: false, error: 'too little came through (' + int(bytes / 1024) + ' KB)', host };
+	const s = length(t) == 2 ? t[1] - t[0] : SPEED_T;
+	let mbps = s > 0.5 ? bytes * 8.0 / s / 1000000 : 0;
+	// the device's counter after the start: what it can carry
+	if (length(rx) == 2 && rx[1][1] - rx[0][1] > 0.5 && rx[1][0] >= rx[0][0]) mbps = (rx[1][0] - rx[0][0]) * 8.0 / (rx[1][1] - rx[0][1]) / 1000000;
+	return { ok: true, mbps: int(mbps * 10) / 10.0, mb: int(bytes / 104857.6) / 10.0, s: int(s * 10) / 10.0, streams: SPEED_N, host };
+}
+
 function speed_run(dev, direct, name, done) {
 	speed_busy = true;
 	const f = core.RUN + '/speed';
-	const url = cursor().get('detour', 'main', 'speed_url') ?? 'https://speed.cloudflare.com/__down?bytes=25000000';
-	const rx0 = dev_rx(dev), t1 = mono();
-	uloop.process('/bin/sh', [ '-c', sprintf("%s -s -m 14 --interface %s -o /dev/null -w '%%{http_code} %%{speed_download} %%{size_download} %%{time_total}' %s > %s 2>/dev/null",
-		direct ? direct_curl() : 'curl', core.shq(dev), core.shq(url), f) ], {}, function() {
+	fs.unlink(f);
+	const curl = (direct ? direct_curl() : 'curl') + ' --interface ' + core.shq(dev);
+	uloop.process('/bin/sh', [ '-c', speed_sh(curl, speed_urls(), f, '/sys/class/net/' + dev + '/statistics/rx_bytes') ], {}, function() {
 		speed_busy = false;
-		const r = speed_result(f, url);
-		if (r.ok && !direct && name) {
-			const dt = mono() - t1;
-			const line = dt > 0.5 ? (dev_rx(dev) - rx0) * 8.0 / dt / 1000000 : 0;
-			r.line_mbps = int(line * 10) / 10.0;
-			cap[name] = { mbps: line > r.mbps ? line : r.mbps, at: time(), src: 'test' };
-		}
+		const r = speed_result(f);
+		if (r.ok && !direct && name) cap[name] = { mbps: r.mbps, at: time(), src: 'test' };
 		done(r);
 	});
 }
@@ -966,8 +993,9 @@ function exit_speed(req) {
 	speed_run(dev, req.args.direct, req.args.direct ? null : req.args.name, (r) => req.reply(r));
 }
 
-// "Speed" of one server of a subscription: the same download through its group's check inbound as user sN
-// (that server only, the group does not switch); the password in a file, not on the command line
+// "Speed" of one server of a subscription: the same test through its group's check inbound as user sN (that server
+// only, the group does not switch); the password in a file, not on the command line. No device of its own: the speed
+// is what the downloads got, the start included
 function sub_speed(req) {
 	const i = int(req.args.index ?? -1);
 	if (i < 0 || i > 999) return { error: 'bad server index' };
@@ -977,14 +1005,13 @@ function sub_speed(req) {
 	speed_busy = true;
 	req.defer();
 	const f = sprintf('%s/speed-%s', core.RUN, req.args.name);
-	const url = cursor().get('detour', 'main', 'speed_url') ?? 'https://speed.cloudflare.com/__down?bytes=25000000';
+	fs.unlink(f);
 	fs.writefile(f + '.k', ''); fs.chmod(f + '.k', 0600);
-	fs.writefile(f + '.k', sprintf('proxy = "socks5h://127.0.0.1:%d"\nproxy-user = "s%d:%s"\nurl = "%s"\n', a.socks, i + 1, a.secret, replace(url, '"', '%22')));
-	uloop.process('/bin/sh', [ '-c', sprintf("curl -s -m 14 -K %s -o /dev/null -w '%%{http_code} %%{speed_download} %%{size_download} %%{time_total}' > %s 2>/dev/null",
-		core.shq(f + '.k'), f) ], {}, function() {
+	fs.writefile(f + '.k', sprintf('proxy = "socks5h://127.0.0.1:%d"\nproxy-user = "s%d:%s"\n', a.socks, i + 1, a.secret));
+	uloop.process('/bin/sh', [ '-c', speed_sh('curl -K ' + core.shq(f + '.k'), speed_urls(), f, null) ], {}, function() {
 		speed_busy = false;
 		fs.unlink(f + '.k');
-		req.reply(speed_result(f, url));
+		req.reply(speed_result(f));
 	});
 }
 

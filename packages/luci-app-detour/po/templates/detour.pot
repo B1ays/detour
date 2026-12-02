@@ -310,11 +310,11 @@ msgid "A direct policy: what matches it never goes through a tunnel, it goes dir
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:157
-msgid "A download of %s MB from %s. The speed of one download, not of the whole line."
+msgid "%d downloads at once for %s s from %s (%s MB). Measured on the router itself: the devices can get a little more through the exit - the router both downloads and carries the tunnel here."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:328
-msgid "A download of up to 25 MB through each exit, at most 14 s. Without them an exit shows only the speed its traffic needed: a fast exit that carried little looks slow until it gets a big download."
+msgid "Through each exit 4 downloads at once for 10 s (up to 1 GB through a fast exit). Without them an exit shows only the speed its traffic needed: a fast exit that carried little looks slow until it gets a big download."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:500
@@ -1062,7 +1062,7 @@ msgid "Download %s"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:155
-msgid "Download speed: through the exit %s, directly %s."
+msgid "Download speed through the exit: %s."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/settings.js:261
@@ -1687,12 +1687,9 @@ msgstr ""
 msgid "Mbit/s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:151
-msgid "Measuring directly, to compare…"
-msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:147
-msgid "Measuring through the exit (up to 15 s)…"
+msgid "Measuring through the exit (about 15 s)…"
 msgstr ""
 
 #: root/www/luci-static/resources/detour/chart.js:56 root/www/luci-static/resources/detour/chart.js:82
@@ -3174,7 +3171,7 @@ msgid "The site name shown in the handshake. For Reality - the site it pretends 
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:158
-msgid "The speed of one download, not of the whole line."
+msgid "Measured on the router itself: the devices can get a little more through the exit."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/settings.js:270

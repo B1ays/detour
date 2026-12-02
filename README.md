@@ -197,6 +197,7 @@ config main 'main'
 	option rise '60'              # back to an exit higher in the list after this many seconds of good checks (0 = at once)
 	option probe_timeout '8'      # wait for a check's answer, seconds (2..30)
 	option alert_hold '10'        # "exit not responding" is sent if it lasts this long, seconds
+	option speed_url 'http://…/1GB.bin' # "Speed": the file downloaded, 4 at once for 10 s (default: Hetzner over HTTP, else Cloudflare)
 	option lists_mem_max '300'    # memory cap for all lists, MB (default half of what the reserve leaves)
 	option lists_mem_reserve '150' # memory kept free after loading lists, MB (default 12 % of RAM, 32 to 96)
 	option dns 'tunnel'           # router DNS: off | tunnel | encrypted
@@ -255,7 +256,7 @@ config policy 'vpn'
 	option balance_key 'src_dst'  # what decides the exit: src_dst (device + site, default) | dst | src | conn
 	list exit_weight 'pl=3'       # the share of an exit when split (1..10, default 1)
 	option balance_adapt '1'      # the shares follow the speed the exits have shown (times exit_weight)
-	option balance_test '720'     # with balance_adapt: a speed test through each exit every N minutes (0: never)
+	option balance_test '720'     # with balance_adapt: a speed test through each exit every N minutes (0: never; up to 1 GB a test)
 	option ipv6_block '1'         # refuse all IPv6 of the network from this policy on (IPv6 is not tunnelled)
 
 config policy 'block'             # "Block"

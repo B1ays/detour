@@ -329,12 +329,12 @@ msgid "A direct policy: what matches it never goes through a tunnel, it goes dir
 msgstr "Политика «напрямую»: то, что под неё подходит, никогда не идёт через туннель, только напрямую через провайдера. Поставьте её выше политик, в которых она должна делать исключения."
 
 #: root/www/luci-static/resources/view/detour/exits.js:157
-msgid "A download of %s MB from %s. The speed of one download, not of the whole line."
-msgstr "Загрузка %s МБ с %s. Это скорость одной загрузки, а не всей линии."
+msgid "%d downloads at once for %s s from %s (%s MB). Measured on the router itself: the devices can get a little more through the exit - the router both downloads and carries the tunnel here."
+msgstr "%d загрузки сразу в течение %s с с %s (%s МБ). Замер на самом роутере: устройства через выход могут получить немного больше — здесь роутер и качает, и ведёт туннель."
 
 #: root/www/luci-static/resources/view/detour/policy.js:328
-msgid "A download of up to 25 MB through each exit, at most 14 s. Without them an exit shows only the speed its traffic needed: a fast exit that carried little looks slow until it gets a big download."
-msgstr "Загрузка до 25 МБ через каждый выход, не дольше 14 с. Без тестов выход показывает только ту скорость, которая понадобилась его трафику: быстрый, но мало нагруженный выход выглядит медленным, пока через него не пойдёт большая загрузка."
+msgid "Through each exit 4 downloads at once for 10 s (up to 1 GB through a fast exit). Without them an exit shows only the speed its traffic needed: a fast exit that carried little looks slow until it gets a big download."
+msgstr "Через каждый выход 4 загрузки сразу в течение 10 с (до 1 ГБ через быстрый выход). Без тестов выход показывает только ту скорость, которая понадобилась его трафику: быстрый, но мало нагруженный выход выглядит медленным, пока через него не пойдёт большая загрузка."
 
 #: root/www/luci-static/resources/view/detour/exits.js:500
 msgid "A download through this server only; the subscription does not switch"
@@ -1081,8 +1081,8 @@ msgid "Download %s"
 msgstr "Скачать %s"
 
 #: root/www/luci-static/resources/view/detour/exits.js:155
-msgid "Download speed: through the exit %s, directly %s."
-msgstr "Скорость загрузки: через выход %s, напрямую %s."
+msgid "Download speed through the exit: %s."
+msgstr "Скорость загрузки через выход: %s."
 
 #: root/www/luci-static/resources/view/detour/settings.js:261
 msgid "Download the logs (.tar.gz)"
@@ -1707,13 +1707,10 @@ msgstr "Для маскировки нужен AmneziaWG."
 msgid "Mbit/s"
 msgstr "Мбит/с"
 
-#: root/www/luci-static/resources/view/detour/exits.js:151
-msgid "Measuring directly, to compare…"
-msgstr "Замер напрямую, для сравнения…"
 
 #: root/www/luci-static/resources/view/detour/exits.js:147
-msgid "Measuring through the exit (up to 15 s)…"
-msgstr "Замер через выход (до 15 с)…"
+msgid "Measuring through the exit (about 15 s)…"
+msgstr "Замер через выход (около 15 с)…"
 
 #: root/www/luci-static/resources/detour/chart.js:56 root/www/luci-static/resources/detour/chart.js:82
 msgid "Measuring…"
@@ -3195,8 +3192,8 @@ msgid "The site name shown in the handshake. For Reality - the site it pretends 
 msgstr "Имя сайта в рукопожатии. Для Reality — сайт, за который выдаёт себя сервер."
 
 #: root/www/luci-static/resources/view/detour/exits.js:158
-msgid "The speed of one download, not of the whole line."
-msgstr "Это скорость одной загрузки, а не всей линии."
+msgid "Measured on the router itself: the devices can get a little more through the exit."
+msgstr "Замер на самом роутере: устройства через выход могут получить немного больше."
 
 #: root/www/luci-static/resources/view/detour/settings.js:270
 msgid "The state of Detour in a few lines: versions, exits, policies, DNS, lists, the last events. No server addresses, keys or links. Copy it into a message."

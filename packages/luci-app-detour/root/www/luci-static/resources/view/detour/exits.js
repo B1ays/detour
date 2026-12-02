@@ -140,22 +140,17 @@ return view.extend({
 	},
 
 	// --- one exit --------------------------------------------------------------------------------
-	// "Speed" of an exit or a subscription: a download through it, then directly to compare
+	// "Speed" of an exit or a subscription: downloads through it
 	speedButton: function(x, result) {
 		const bSpeed = E('button', { 'class': 'btn', 'click': function() {
 			busy(bSpeed, true);
-			result.replaceChildren(E('em', {}, _('Measuring through the exit (up to 15 s)…')));
-			let viaExit = null;
-			return callSpeed(x.name, false).then(function(r) {
-				viaExit = r;
-				result.replaceChildren(E('em', {}, _('Measuring directly, to compare…')));
-				return L.resolveDefault(callSpeed(x.name, true), null);
-			}).then(function(d) {
+			result.replaceChildren(E('em', {}, _('Measuring through the exit (about 15 s)…')));
+			return L.resolveDefault(callSpeed(x.name, false), null).then(function(viaExit) {
 				const t = function(r) { return (r && r.ok) ? _('%s Mbit/s').format(r.mbps) : _('failed') + ((r && r.error) ? ' (' + r.error + ')' : ''); };
-				result.replaceChildren(note(_('Download speed: through the exit %s, directly %s.').format(t(viaExit), t(d)), (viaExit && viaExit.ok) ? 'success' : 'warning'),
+				result.replaceChildren(note(_('Download speed through the exit: %s.').format(t(viaExit)), (viaExit && viaExit.ok) ? 'success' : 'warning'),
 					E('div', { 'class': 'detour-muted' }, (viaExit && viaExit.host)
-						? _('A download of %s MB from %s. The speed of one download, not of the whole line.').format(viaExit.mb || '?', viaExit.host)
-						: _('The speed of one download, not of the whole line.')));
+						? _('%d downloads at once for %s s from %s (%s MB). Measured on the router itself: the devices can get a little more through the exit - the router both downloads and carries the tunnel here.').format(viaExit.streams || 4, viaExit.s || '?', viaExit.host, viaExit.mb || '?')
+						: _('Measured on the router itself: the devices can get a little more through the exit.')));
 			}).finally(function() { busy(bSpeed, false); });
 		} }, _('Speed'));
 		return bSpeed;
