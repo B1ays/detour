@@ -49,7 +49,8 @@ function parse(l) {
 		const k = substr(t, 0, i), v = substr(t, i + 1);
 		if (k == 'bytes') { if (x.up == null) x.up = int(v); else x.down = int(v); }
 		else if (k == 'mark') x.mark = int(v);
-		else if (x[k] == null && (k == 'src' || k == 'dst' || k == 'dport')) x[k] = k == 'dport' ? int(v) : v;
+		else if (x[k] == null && (k == 'src' || k == 'dst')) x[k] = v;
+		else if (x.dport == null && k == 'dport' && match(v, /^[0-9]+$/)) x.dport = int(v);
 	}
 	if (!x.src || !x.dst) return null;
 	if (index(l, '[UNREPLIED]') >= 0) x.kind = 'no_answer';
@@ -132,16 +133,20 @@ export function boot() {
 };
 
 // the sites with failures, the latest first: [ { name, ip, pol, exit, ok, no_answer, cut, devices: [ ip ], ports: [ port ], last_fail } ]
-export function list() {
+// ip: only the sites of this device; devices: every device with failures (the filter's choices)
+export function list(ip) {
 	if (cap && read()) { stop(); start(); }
-	const out = [];
+	const out = [], devs = {};
 	for (let k, s in stats) {
 		if (!s.last_fail) continue;
+		for (let d in s.devices) devs[d] = true;
+		if (ip && !s.devices[ip]) continue;
 		push(out, { name: s.name, ip: s.ip, pol: s.pol, exit: s.exit, ok: s.ok, no_answer: s.no_answer, cut: s.cut,
-			devices: sort(keys(s.devices)), ports: sort(map(keys(s.ports), int)), last_fail: s.last_fail });
+			// ((p) => int(p), not int itself: map passes the index too, and int takes it for the base - NaN)
+			devices: sort(keys(s.devices)), ports: sort(map(keys(s.ports), (p) => int(p)), (a, b) => a - b), last_fail: s.last_fail });
 	}
 	sort(out, (a, b) => b.last_fail - a.last_fail);
-	return { available: available(), on: on(), running: !!cap, since, items: slice(out, 0, 300) };
+	return { available: available(), on: on(), running: !!cap, since, total: length(out), items: slice(out, 0, 300), all_devices: sort(keys(devs)) };
 };
 
 export function clear() {

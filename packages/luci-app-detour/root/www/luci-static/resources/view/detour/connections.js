@@ -22,7 +22,7 @@ const E = function(tag, attr, data) {
 
 const callConns = rpc.declare({ object: 'detour', method: 'connections', params: [ 'ip', 'limit' ] });
 const callClose = rpc.declare({ object: 'detour', method: 'conn_close', params: [ 'src', 'dst', 'proto', 'sport', 'dport' ] });
-const callFailed = rpc.declare({ object: 'detour', method: 'conn_failed' });
+const callFailed = rpc.declare({ object: 'detour', method: 'conn_failed', params: [ 'ip' ] });
 const callFailedClear = rpc.declare({ object: 'detour', method: 'conn_failed_clear' });
 
 // the policies a site can be put into: those with exits (VPN)
@@ -35,6 +35,13 @@ function fmtAgo(t) {
 }
 
 function css() { return E('link', { 'rel': 'stylesheet', 'href': L.resource('detour/detour.css') + '?v=' + encodeURIComponent(L.env.resource_version || '') }); }
+// the rows drawn at once (more on a click): a table of hundreds of rows takes seconds to lay out on a phone
+const STEP = 100;
+function more(shown, total, onclick) {
+	return shown < total ? E('div', { 'class': 'detour-actions' }, E('button', { 'class': 'btn', 'click': onclick },
+		_('Show more (%d of %d shown)').format(shown, total))) : '';
+}
+
 function size(b) { return '%1024.1mB'.format(b || 0); }
 // an IPv4 address as a number, for sorting (192.168.1.10 after 192.168.1.9)
 function ipn(s) { return (s || '').split('.').reduce(function(a, b) { return a * 256 + (+b || 0); }, 0); }
@@ -64,6 +71,9 @@ return view.extend({
 		this.tab = 'open';
 		this.fdata = null;
 		this.choice = {};      // site -> the policy chosen for it (kept across redraws)
+		this.fdev = '';        // the device whose failures are shown ('' - all)
+		this.shown = STEP; this.fshown = STEP;
+		this.ftick = 0;
 		this.fbody = E('div', { 'style': 'display:none' });
 		const openPart = E('div', {}, [ this.head, this.body ]);
 		const tabs = E('div', { 'class': 'detour-period' });
@@ -73,10 +83,17 @@ return view.extend({
 				tabs.querySelectorAll('.btn').forEach(function(b) { b.classList.toggle('cbi-button-action', b.getAttribute('data-tab') == x[0]); });
 				openPart.style.display = x[0] == 'open' ? '' : 'none';
 				self.fbody.style.display = x[0] == 'failed' ? '' : 'none';
-				return x[0] == 'open' ? self.refresh() : self.refreshFailed();
+				// what is known is shown at once, the router is asked after
+				if (x[0] == 'open') return self.refresh();
+				if (self.fdata) self.drawFailed();
+				return self.refreshFailed();
 			} }, x[1]));
 		});
-		poll.add(function() { return self.tab == 'failed' ? self.refreshFailed() : self.paused ? Promise.resolve() : self.refresh(); }, 5);
+		// the failed ones: every 15 s (the router reads them as often)
+		poll.add(function() {
+			if (self.tab == 'failed') return (self.ftick++ % 3) ? Promise.resolve() : self.refreshFailed();
+			return self.paused ? Promise.resolve() : self.refresh();
+		}, 5);
 		this.draw();
 		return E('div', { 'class': 'cbi-map detour-conns-page' }, [ css(),
 			E('h2', {}, _('Connections')),
@@ -87,7 +104,14 @@ return view.extend({
 
 	refreshFailed: function() {
 		const self = this;
-		return L.resolveDefault(callFailed(), null).then(function(d) { if (d) { self.fdata = d; self.drawFailed(); } });
+		const dev = this.fdev;
+		return L.resolveDefault(callFailed(dev), null).then(function(d) {
+			if (!d || dev != self.fdev) return;
+			// the same as drawn: not drawn anew
+			const sig = JSON.stringify(d);
+			if (sig == self.fsig) return;
+			self.fsig = sig; self.fdata = d; self.drawFailed();
+		});
 	},
 
 	// a site into a policy: by its name (what the device asked DNS for), else by its address
@@ -107,20 +131,31 @@ return view.extend({
 		const self = this, d = this.fdata || {}, items = d.items || [];
 		// a policy being chosen: the list is not drawn anew under the pointer
 		const act = document.activeElement;
-		if (act && act.tagName == 'SELECT' && this.fbody.contains(act)) return;
+		if (act && act.classList.contains('detour-pol') && this.fbody.contains(act)) { this.fsig = null; return; }
 		const clear = E('button', { 'class': 'btn', 'click': function(ev) { ev.target.disabled = true; return callFailedClear().then(function() { return self.refreshFailed(); }); } }, _('Clear'));
-		const head = E('div', { 'class': 'detour-actions' }, [ clear, ' ', E('span', { 'class': 'detour-muted' },
+		// the devices that had failures, this one too while it has none (just cleared)
+		const devs = (d.all_devices || []).slice();
+		if (this.fdev && !devs.some(function(v) { return v.ip == self.fdev; })) devs.push({ ip: this.fdev });
+		devs.sort(function(a, b) { return (a.name || '~').localeCompare(b.name || '~') || ipn(a.ip) - ipn(b.ip); });
+		const dsel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Device'), 'change': function() {
+			self.fdev = dsel.value; self.fshown = STEP; self.fsig = null;
+			dsel.disabled = true;
+			return self.refreshFailed().then(function() { dsel.disabled = false; });
+		} }, [ E('option', { 'value': '' }, _('All devices')) ].concat(devs.map(function(v) {
+			return E('option', { 'value': v.ip, 'selected': v.ip == self.fdev ? '' : null }, v.name ? v.name + ' (' + v.ip + ')' : v.ip);
+		})));
+		const head = E('div', { 'class': 'detour-actions' }, [ dsel, ' ', clear, ' ', E('span', { 'class': 'detour-muted' },
 			d.since ? _('since %s').format(new Date(d.since * 1000).toLocaleString()) : '') ]);
 		const descr = E('div', { 'class': 'cbi-value-description' }, _('Sites whose connections did not work. No answer: the server never answered (its address is blocked, or it is down). Cut off: the server took the connection but sent nothing back to the request - typical of blocking by the site\'s name (DPI). The connections that worked are counted too: a site that fails now and then is not blocked. A site that does not open directly can be put into a policy here.'));
 		// (conntrack comes with Detour: missing only when removed by hand)
 		if (d.available === false) return dom.content(this.fbody, [ E('em', { 'class': 'detour-muted' }, _('Finding the failed connections needs conntrack.')) ]);
 		if (d.on === false) return dom.content(this.fbody, [ E('em', { 'class': 'detour-muted' }, _('Off in the settings (conn_failed).')) ]);
-		if (!items.length) return dom.content(this.fbody, [ head, descr, E('em', { 'class': 'detour-muted' }, this.fdata ? _('No failed connections.') : _('Loading…')) ]);
+		if (!items.length) return dom.content(this.fbody, [ head, descr, E('em', { 'class': 'detour-muted' }, !this.fdata ? _('Loading…') : this.fdev ? _('No failed connections of this device.') : _('No failed connections.')) ]);
 		const ps = pols();
 		const rows = [ E('tr', { 'class': 'tr table-titles' }, [
 			E('th', { 'class': 'th' }, _('Site')), E('th', { 'class': 'th' }, _('How it went')), E('th', { 'class': 'th' }, _('What happened')),
 			E('th', { 'class': 'th' }, _('Devices')), E('th', { 'class': 'th' }, _('Last time')), E('th', { 'class': 'th' }, '') ]) ];
-		items.forEach(function(x) {
+		items.slice(0, this.fshown).forEach(function(x) {
 			const site = (x.name && !x.name_reverse) ? x.name : x.ip;
 			const how = x.pol ? (x.exit_label ? _('%s → %s').format(x.policy, x.exit_label) : x.policy) : _('directly');
 			const what = [];
@@ -129,7 +164,7 @@ return view.extend({
 			what.push(E('span', { 'class': 'detour-muted' }, ' ' + _('worked: %d').format(x.ok || 0)));
 			let actCell = '';
 			if (ps.length) {
-				const sel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Policy for %s').format(site), 'change': function() { self.choice[site] = sel.value; } },
+				const sel = E('select', { 'class': 'cbi-input-select detour-pol', 'aria-label': _('Policy for %s').format(site), 'change': function() { self.choice[site] = sel.value; } },
 					ps.map(function(p) { return E('option', { 'value': p['.name'], 'selected': self.choice[site] == p['.name'] ? '' : null }, p.label || p['.name']); }));
 				actCell = E('span', { 'class': 'detour-failed-act' }, [ sel, E('button', { 'class': 'btn cbi-button-action', 'title': (x.name && !x.name_reverse) ? _('The site and its subdomains go through the policy') : _('The address goes through the policy'),
 					'click': function(ev) { return self.addTo(ev.target, x, sel.value); } }, _('Into the policy')) ]);
@@ -145,7 +180,8 @@ return view.extend({
 				E('td', { 'class': 'td' }, actCell) ]));
 		});
 		dom.content(this.fbody, [ head, descr, ps.length ? '' : E('div', { 'class': 'alert-message' }, _('No VPN policy yet: create one on the Routing page to put sites into it.')),
-			E('table', { 'class': 'table detour-conns' }, rows) ]);
+			E('table', { 'class': 'table detour-conns' }, rows),
+			more(Math.min(this.fshown, items.length), items.length, function() { self.fshown += STEP; self.drawFailed(); }) ]);
 	},
 
 	refresh: function() {
@@ -167,7 +203,7 @@ return view.extend({
 		// the devices seen (this page's filter): the address with its name
 		this.seen = this.seen || {};
 		items.forEach(function(x) { self.seen[x.src] = x.device || self.seen[x.src] || ''; });
-		const sel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Device'), 'change': function() { self.dev = sel.value; self.refresh(); } },
+		const sel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Device'), 'change': function() { self.dev = sel.value; self.shown = STEP; self.refresh(); } },
 			[ E('option', { 'value': '' }, _('All devices')) ].concat(Object.keys(this.seen).sort().map(function(ip) {
 				return E('option', { 'value': ip, 'selected': ip == self.dev ? '' : null }, self.seen[ip] ? self.seen[ip] + ' (' + ip + ')' : ip);
 			})));
@@ -205,7 +241,7 @@ return view.extend({
 		const rows = [ E('tr', { 'class': 'tr table-titles' }, [
 			th('device', _('Device')), th('dst', _('Where to')), th('via', _('Policy and exit')),
 			th('traffic', _('Sent / received')), E('th', { 'class': 'th' }, '') ]) ];
-		list.forEach(function(x) {
+		list.slice(0, this.shown).forEach(function(x) {
 			const how = x.direct ? _('directly') : x.pol ? (x.exit_label ? _('%s → %s').format(x.policy, x.exit_label) : x.policy) : _('not classified');
 			rows.push(E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td', 'data-title': _('Device') }, [ x.device ? E('div', {}, x.device) : '', E('div', { 'class': 'detour-muted' }, x.src) ]),
@@ -219,7 +255,8 @@ return view.extend({
 				} }, '×'))
 			]));
 		});
-		dom.content(this.body, [ how, E('table', { 'class': 'table detour-conns' }, rows) ]);
+		dom.content(this.body, [ how, E('table', { 'class': 'table detour-conns' }, rows),
+			more(Math.min(this.shown, list.length), list.length, function() { self.shown += STEP; self.draw(); }) ]);
 	},
 
 	handleSave: null, handleSaveApply: null, handleReset: null

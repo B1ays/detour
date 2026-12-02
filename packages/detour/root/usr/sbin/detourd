@@ -1457,8 +1457,8 @@ function connections(req) {
 }
 
 // "Connections → Failed": the sites whose connections did not work, with the names of the policy, the exit and the devices
-function conn_failed() {
-	const r = failed.list();
+function conn_failed(req) {
+	const r = failed.list(length(req.args.ip ?? '') ? req.args.ip : null);
 	const pn = {}, en = {}, dv = {};
 	for (let p in cfg.policies) pn['' + p.id] = p.label ?? p.name;
 	for (let e in cfg.exits) en['' + e.id] = e.label ?? e.name;
@@ -1473,6 +1473,7 @@ function conn_failed() {
 		x.devices = map(x.devices, (ip) => ({ ip, name: dv[ip] }));
 		if (!x.name && rv[x.ip]) { x.name = rv[x.ip].name; x.name_reverse = !!rv[x.ip].reverse; }
 	}
+	r.all_devices = map(r.all_devices, (ip) => ({ ip, name: dv[ip] }));
 	r.names = { available: dnsnames.available() };
 	return r;
 }
@@ -1588,7 +1589,7 @@ conn.publish('detour', logged({
 	dns_state:       { call: () => dns_state(), args: { ...S } },
 	connections:     { call: (req) => connections(req), args: { ip: '', limit: 300, ...S } },
 	conn_close:      { call: (req) => conns.close(req.args), args: { src: '', dst: '', proto: '', sport: 0, dport: 0, ...S } },
-	conn_failed:     { call: () => conn_failed(), args: { ...S } },
+	conn_failed:     { call: (req) => conn_failed(req), args: { ip: '', ...S } },
 	conn_failed_clear: { call: () => failed.clear(), args: { ...S } },
 	syscheck:        { call: () => ({ checks: syscheck.check(cfg, { dns_plain, lists: lists_status() }) }), args: { ...S } },
 	report:          { call: () => report(), args: { ...S } },

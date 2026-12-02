@@ -4902,3 +4902,11 @@ msgstr ""
 #: root/www/luci-static/resources/view/detour/policies.js:176
 msgid "↑↓ Change the order"
 msgstr ""
+
+#: root/www/luci-static/resources/view/detour/connections.js
+msgid "Show more (%d of %d shown)"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/connections.js
+msgid "No failed connections of this device."
+msgstr ""
