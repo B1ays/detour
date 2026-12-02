@@ -108,7 +108,8 @@
 					"dns_check",
 					"conn_close",
 					"conn_failed_clear",
-					"ads_stats_clear"
+					"ads_stats_clear",
+					"ads_pause"
 				]
 			},
 			"uci": [

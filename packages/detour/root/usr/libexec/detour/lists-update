@@ -110,10 +110,14 @@ ONLY=" $* "
 NOW=$(date +%s)
 # "Block" policies (action block) that are on: " p<id> ...", and "p<id>=<section>" to find their options;
 # "Directly" policies (action direct): only the IPv4 set, no AAAA suppression (they are not tunnelled)
-BLOCKP=" " BLOCKSEC=" " BLOCKOFF=" " DIRECTP=" "
+BLOCKP=" " BLOCKSEC=" " BLOCKOFF=" " DIRECTP=" " ADSPAUSED=" "
+# the ad blocking paused (the "Ads" page, until the time in .ads_pause): its policy gets no file meanwhile
+APU=$(cat "$RUN/.ads_pause" 2>/dev/null); case "$APU" in ''|*[!0-9]*) APU=0 ;; esac
+[ "$APU" -gt "$(date +%s)" ] || { APU=0; rm -f "$RUN/.ads_pause"; }
 for b in $(uci -X show detour 2>/dev/null | sed -n 's/^detour\.\([^.=]*\)=policy$/\1/p'); do
 	case "$(uci -q get detour."$b".action)" in
 		block) [ "$(uci -q get detour."$b".enabled)" = 0 ] && { BLOCKOFF="${BLOCKOFF}p$(uci -q get detour."$b".id) "; continue; }
+		       [ "$APU" != 0 ] && [ "$(uci -q get detour."$b".ads)" = 1 ] && ADSPAUSED="${ADSPAUSED}p$(uci -q get detour."$b".id) "
 		       BLOCKP="${BLOCKP}p$(uci -q get detour."$b".id) "; BLOCKSEC="${BLOCKSEC}p$(uci -q get detour."$b".id)=$b " ;;
 		direct) DIRECTP="${DIRECTP}p$(uci -q get detour."$b".id) " ;;
 	esac
@@ -524,6 +528,7 @@ build_block() {
 }
 BTGTS=" "
 for tgt in $BLOCKP; do
+	case "$ADSPAUSED" in *" $tgt "*) continue ;; esac
 	awk -v t="$tgt" '$2 == t && $3 == "domain" { f = 1 } END { exit !f }' "$RUN/.targets" || continue
 	build_block "$tgt"; BTGTS="$BTGTS$tgt "
 done

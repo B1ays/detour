@@ -21,6 +21,7 @@ const E = function(tag, attr, data) {
 
 const callAds = rpc.declare({ object: 'detour', method: 'ads_state', params: [ 'period' ] });
 const callUpdate = rpc.declare({ object: 'detour', method: 'lists_update', params: [ 'name' ] });
+const callPause = rpc.declare({ object: 'detour', method: 'ads_pause', params: [ 'minutes' ] });
 
 const HZ = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/';
 // n: about how many domains (when the catalogue was made; the router's own count once downloaded)
@@ -150,7 +151,9 @@ return view.extend({
 		});
 		const per = (st.mem && st.mem.per && st.mem.per.block) || 100;
 		let status, cls = 'detour-muted';
+		const paused = on && st.paused_until > Date.now() / 1000;
 		if (!on) status = _('Ads are not blocked: the devices get the addresses of all domains.');
+		else if (paused) { status = _('Paused until %s: ads are not blocked.').format(new Date(st.paused_until * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })); cls = 'detour-warn-text'; }
 		else if (st.busy) { status = _('Works · the lists are being updated, the old ones act until it ends'); cls = 'detour-ok'; }
 		else if (st.block && st.block.n) { status = _('Works · ≈ %s domains after merging · dnsmasq ≈ +%s').format(num(st.block.n), mb(st.block.n * per)); cls = 'detour-ok'; }
 		else status = _('The lists are being downloaded: blocking starts when they are in.');
@@ -158,9 +161,23 @@ return view.extend({
 		const warn = failed.length ? E('div', { 'class': 'alert-message warning' }, failed.map(function(l) {
 			return E('div', {}, (l.count ? _('The list «%s» did not download: its previous version works. The next try in an hour.') : _('The list «%s» did not download. The next try in an hour.')).format(l.label || l.name) + (l.message ? ' (' + l.message + ')' : ''));
 		})) : '';
+		// a pause: applied at once (the router's DNS restarts without the lists, and again with them when it is over)
+		const pause = function(m) { return ui.createHandlerFn(self, function() {
+			return callPause(m).then(function(r) {
+				if (r && r.error) ui.addNotification(null, E('p', {}, r.error), 'warning');
+				return self.refresh();
+			});
+		}); };
+		const pauseRow = !on ? '' : paused
+			? E('div', { 'class': 'detour-ads-pause' }, E('button', { 'class': 'btn cbi-button-action', 'click': pause(0) }, _('Resume now')))
+			: E('div', { 'class': 'detour-ads-pause' }, [ E('span', { 'class': 'detour-muted' }, _('Pause:')),
+				E('button', { 'class': 'btn', 'click': pause(5) }, _('5 min')),
+				E('button', { 'class': 'btn', 'click': pause(30) }, _('30 min')),
+				E('button', { 'class': 'btn', 'click': pause(60) }, _('1 hour')) ]);
 		L.dom.content(this.head, E('div', { 'class': 'cbi-section' }, E('div', { 'class': 'detour-ads-head' }, [
 			E('label', { 'class': 'detour-switch' }, [ box, E('span', { 'class': 'detour-switch-slider' }), E('strong', {}, on ? _('Ad blocking is on') : _('Ad blocking is off')) ]),
 			E('div', { 'class': cls }, status),
+			pauseRow,
 			warn ])));
 	},
 

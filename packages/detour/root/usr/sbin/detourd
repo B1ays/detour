@@ -471,6 +471,16 @@ function ads_policy() {
 	return p;
 }
 
+// A pause of the ad blocking (5 min ... 1 h, from the "Ads" page): /tmp/detour/lists/.ads_pause holds when it ends;
+// lists-update leaves the ads policy's file out meanwhile (dnsmasq restarts without it), and puts it back when the
+// pause is over (the timer here, or the next run after it). /tmp: a reboot ends it.
+const ADS_PAUSE = core.RUN + '/lists/.ads_pause';
+let ads_pause_timer = null;
+function ads_paused_until() {
+	const t = int(trim(fs.readfile(ADS_PAUSE) ?? '0'));
+	return t > time() ? t : 0;
+}
+
 // lists-update --missing (the sets for the current config, lists without data downloaded). Policies a list left
 // (list_drop) have their flows reset when a run that started after that is over: by then their sets no longer have
 // its addresses. One queued while a run was going gets another run.
@@ -489,6 +499,33 @@ function lists_run() {
 		}
 		if (again || lists_again) lists_run();
 	});
+}
+
+function ads_pause_end() {
+	if (ads_pause_timer) { ads_pause_timer.cancel(); ads_pause_timer = null; }
+	if (!fs.access(ADS_PAUSE)) return;
+	fs.unlink(ADS_PAUSE);
+	ev('ad blocking: the pause is over');
+	lists_run();
+}
+function ads_pause_arm() {
+	const t = ads_paused_until();
+	if (ads_pause_timer) { ads_pause_timer.cancel(); ads_pause_timer = null; }
+	if (!t) { if (fs.access(ADS_PAUSE)) ads_pause_end(); return; }
+	ads_pause_timer = uloop.timer((t - time()) * 1000 + 500, () => { ads_pause_timer = null; ads_pause_end(); });
+}
+// minutes: 5, 30, 60 - paused that long; 0 - blocking again now
+function ads_pause(minutes) {
+	minutes = int(minutes ?? 0);
+	if (!minutes) { ads_pause_end(); return { ok: true, paused_until: 0 }; }
+	if (index([ 5, 30, 60 ], minutes) < 0) return { error: 'minutes: 5, 30 or 60' };
+	if (!ads_policy()) return { error: 'no ad blocking' };
+	fs.mkdir(core.RUN); fs.mkdir(core.RUN + '/lists');
+	fs.writefile(ADS_PAUSE, sprintf('%d\n', time() + minutes * 60));
+	ads_pause_arm();
+	ev(sprintf('ad blocking: paused for %d min', minutes));
+	lists_run();
+	return { ok: true, paused_until: ads_paused_until() };
 }
 
 // domains new in a policy ("<policy id> <domain>"): detour dom-learn in the background (an nslookup per name)
@@ -535,6 +572,7 @@ function load_all(reason) {
 		const ap = ads_policy();
 		adstats.set_on(ap && ap.enabled != '0' && ap.action == 'block');
 		ads_new = autoallow_write();
+		ads_pause_arm();
 	} catch (x) { core.log('ads: ' + x); }
 	try { dnsnames.boot(); } catch (x) { core.log('dns names: ' + x); }
 	try { failed.boot(); } catch (x) { core.log('failed connections: ' + x); }
@@ -1597,13 +1635,57 @@ function ads_sources(names, lists) {
 	}
 	return out;
 }
+// which of these names the ad lists block now (the DNS log of a device): name -> true. The merged list of the ads
+// policy (.block_p<id>.list: a name is blocked when it or a parent is there) and its exceptions (.allow_p<id>: the
+// allowed sites, the lists' @@, Detour's hosts - a name under one of them is not). Asked once per name while
+// neither file changes.
+let adsb = {}, adsb_key = null, adsb_n = 0;
+function ads_blocked(names) {
+	const ap = ads_policy(), out = {};
+	if (!ap || ap.enabled == '0' || ads_paused_until()) return out;
+	const tgt = 'p' + int(ap.id), lf = ads_lists_dir() + '/.block_' + tgt + '.list', af = ads_lists_dir() + '/.allow_' + tgt;
+	const st = fs.stat(lf);
+	if (!st) return out;
+	const key = sprintf('%d %d', st.mtime, fs.stat(af)?.mtime ?? 0);
+	if (key != adsb_key || adsb_n > 5000) { adsb = {}; adsb_key = key; adsb_n = 0; }
+	const sfx = (n) => { const r = []; let d = n; while (true) { push(r, d); const i = index(d, '.'); if (i < 0) break; d = substr(d, i + 1); } return r; };
+	const ask = filter(names, (n) => adsb[n] == null), pats = {};
+	if (length(ask)) {
+		for (let n in ask) for (let d in sfx(n)) pats[d] = true;
+		const pf = core.RUN + '/ads-pats-b';
+		fs.writefile(pf, join('\n', keys(pats)) + '\n');
+		const hits = (f) => {
+			const h = {}, p = fs.access(f) ? fs.popen('grep -Fx -f ' + core.shq(pf) + ' ' + core.shq(f) + ' 2>/dev/null', 'r') : null;
+			if (p) { for (let l in split(p.read('all') ?? '', '\n')) if (length(l)) h[l] = true; p.close(); }
+			return h;
+		};
+		const B = hits(lf), A = hits(af);
+		fs.unlink(pf);
+		for (let n in ask) {
+			let b = false, a = false;
+			for (let d in sfx(n)) { if (A[d]) a = true; if (B[d]) b = true; }
+			adsb[n] = b && !a; adsb_n++;
+		}
+	}
+	for (let n in names) if (adsb[n]) out[n] = true;
+	return out;
+}
+function dns_log(req) {
+	const r = { available: dnswatch.available(), ...dnswatch.log(req.args.mac) };
+	const b = ads_blocked(map(slice(r.queries ?? [], 0, 150), (q) => q.name));
+	for (let q in r.queries ?? []) if (b[q.name]) q.ads = true;
+	const ap = ads_policy();
+	r.ads = ap ? { policy: ap['.name'], on: ap.enabled != '0', paused_until: ads_paused_until() } : null;
+	return r;
+}
+
 function ads_state(req) {
 	const c = cursor(), ap = ads_policy();
 	const list = (v) => (type(v) == 'array') ? v : (v != null ? [ v ] : []);
 	const period = index([ 'day', 'week', 'month' ], req.args.period) >= 0 ? req.args.period : 'day';
 	try { dnsnames.poll(); } catch (e) { }
 	const out = { policy: null, lists: [], period, stats: adstats.report(period, 10), counting: adstats.enabled(),
-		tcpdump: dnsnames.available(), mem: null, block: null, conflicts: [], exceptions: 0, autoallow: {}, busy: lists_busy };
+		tcpdump: dnsnames.available(), paused_until: ads_paused_until(), mem: null, block: null, conflicts: [], exceptions: 0, autoallow: {}, busy: lists_busy };
 	try { const b = listmem.budget(); out.mem = { cap: b.cap, used: b.used, left: b.left, per: b.per }; } catch (e) { }
 	// (the exits by their names: the page shows no server address)
 	for (let l in split(fs.readfile(AUTOALLOW) ?? '', '\n')) {
@@ -1736,7 +1818,7 @@ conn.publish('detour', logged({
 	// stage 4.2: what a device asks for (tcpdump for a few minutes)
 	dns_watch:       { call: (req) => dnswatch.start(req.args.mac, req.args.seconds), args: { mac: '', seconds: 120, ...S } },
 	dns_watch_stop:  { call: () => dnswatch.stop(), args: { ...S } },
-	dns_log:         { call: (req) => ({ available: dnswatch.available(), ...dnswatch.log(req.args.mac) }), args: { mac: '', ...S } },
+	dns_log:         { call: (req) => dns_log(req), args: { mac: '', ...S } },
 	catalog_names:   { call: () => catalog_names(), args: { ...S } },
 	dns_providers:   { call: () => ({ providers: dnsprov.list() }), args: { ...S } },
 	catalog_refresh: { call: (req) => catalog_refresh(req), args: { ...S } },
@@ -1761,6 +1843,7 @@ conn.publish('detour', logged({
 	conn_failed_clear: { call: () => failed.clear(), args: { ...S } },
 	ads_state:       { call: (req) => ads_state(req), args: { period: '', ...S } },
 	ads_stats_clear: { call: () => adstats.clear(), args: { ...S } },
+	ads_pause:       { call: (req) => ads_pause(req.args.minutes), args: { minutes: 0, ...S } },
 	syscheck:        { call: () => ({ checks: syscheck.check(cfg, { dns_plain, lists: lists_status() }) }), args: { ...S } },
 	report:          { call: () => report(), args: { ...S } },
 	// the checks of an exit over time (the chart on the policy page) and, for a kernel tunnel, its last handshake

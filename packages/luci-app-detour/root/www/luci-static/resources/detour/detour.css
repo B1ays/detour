@@ -898,6 +898,7 @@ textarea.detour-code.detour-json {
 .detour-ads-note { margin: 1.5rem 0 0; padding: 0; }
 .detour-ads-head { display: flex; flex-direction: column; gap: .4rem; padding: var(--section-inset, 1rem); }
 .detour-ads-head .alert-message { margin: .4rem 0 0; }
+.detour-ads-pause { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; margin-top: .35rem; }
 .detour-ads-pager { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; margin-top: .25rem; }
 .detour-ads-fold { border: 1px solid rgba(128, 128, 128, .3); border-radius: 6px; }
 .detour-ads-fold-head { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.2rem; padding: .35rem .75rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }

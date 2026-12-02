@@ -132,6 +132,18 @@ return view.extend({
 		let open = true, timer = null;
 		const close = function() { open = false; if (timer) clearTimeout(timer); callWatchStop(); ui.hideModal(); };
 		const acts = {};       // name -> its controls, kept across redraws so a chosen policy is not reset
+		const allowed = {};    // names allowed here (the ad lists): shown so until the log is closed
+		// "Allow": into the ad blocking's allowed sites, applied at once (the lists are made anew in a few seconds)
+		const allowBtn = function(name, ads) {
+			return E('button', { 'class': 'btn cbi-button-positive', 'click': ui.createHandlerFn(this, function() {
+				const sec = ads && ads.policy;
+				if (!sec || !uci.get('detour', sec)) return;
+				const cur = L.toArray(uci.get('detour', sec, 'allow'));
+				if (cur.indexOf(name) < 0) uci.set('detour', sec, 'allow', cur.concat([ name ]));
+				allowed[name] = true;
+				return uci.save().then(function() { return uci.apply(); }).then(function() { return uci.load('detour'); });
+			}) }, _('Allow'));
+		};
 		const actions = function(name) {
 			return acts[name] || (acts[name] = actions0(name));
 		};
@@ -163,11 +175,16 @@ return view.extend({
 					where[q.name] = null;
 					callExplain(q.name, d.mac).then(function(x) { where[q.name] = x || { error: true }; dom.content(cell, [ goesText(where[q.name]) ]); }, function() { where[q.name] = { error: true }; });
 				}
+				// blocked by the ad lists: said first, "Allow" next to it - the way to mend what the blocking broke
+				// (where it would go matters only once allowed: until then only "Allow")
+				const ad = q.ads && !allowed[q.name];
+				const goes = ad ? E('td', { 'class': 'td', 'data-title': _('Goes') }, E('span', { 'class': 'detour-warn' }, _('blocked as an ad')))
+					: allowed[q.name] ? E('td', { 'class': 'td', 'data-title': _('Goes') }, E('span', { 'class': 'detour-ok' }, _('allowed'))) : cell;
 				rows.push(E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td', 'data-title': _('Site') }, [ q.name, ' ', E('span', { 'class': 'detour-muted' }, q.types.join(' ')) ]),
 					E('td', { 'class': 'td', 'data-title': _('Times') }, String(q.n)),
-					cell,
-					E('td', { 'class': 'td' }, actions(q.name))
+					goes,
+					E('td', { 'class': 'td' }, ad ? allowBtn(q.name, r.ads) : actions(q.name))
 				]));
 			});
 			body.replaceChildren.apply(body, notes.concat([ E('table', { 'class': 'table' }, rows) ]));

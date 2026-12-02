@@ -153,6 +153,31 @@ awk 'BEGIN { for (i = 0; i < 60000; i++) printf "ad%06d.big-t49.example\n", i }'
 jsonfilter -i $L/t49c.status -e '@.message' | grep -q "not enough memory" && [ "$(wc -l < $L/t49c.data)" = 45000 ] && ok "refused: $(jsonfilter -i $L/t49c.status -e '@.message' | cut -c1-90)" || bad "memory: $(cat $L/t49c.status)"
 uci -q delete detour.main.lists_mem_max; uci commit detour
 
+echo "== the DNS log: names blocked as ads marked"
+MAC=52:54:00:0c:00:01
+ubus call detour dns_watch "{\"mac\":\"$MAC\",\"seconds\":30}" >/dev/null; sleep 2
+cl "nslookup example.com 192.168.1.1; nslookup www.example.com 192.168.1.1" >/dev/null; sleep 3
+DL=$(ubus call detour dns_log "{\"mac\":\"$MAC\"}")
+[ "$(echo "$DL" | jsonfilter -e '@.queries[@.name="example.com"].ads')" = true ] && ok "example.com: marked as an ad" || bad "no mark: $(echo "$DL" | head -c 400)"
+[ -z "$(echo "$DL" | jsonfilter -e '@.queries[@.name="www.example.com"].ads')" ] && ok "the allowed www.example.com: not marked" || bad "www.example.com marked"
+[ -n "$(echo "$DL" | jsonfilter -e '@.ads.policy')" ] && ok "the log names the ads policy (for Allow)" || bad "no ads policy in the log"
+ubus call detour dns_watch_stop >/dev/null
+
+echo "== a pause: the lists off for a while, back on resume and when it runs out"
+R=$(ubus call detour ads_pause '{"minutes":7}'); echo "$R" | grep -q error && ok "7 minutes refused" || bad "7 min: $R"
+ubus call detour ads_pause '{"minutes":5}' >/dev/null; lu_wait; sleep 1
+[ -z "$(ls /tmp/dnsmasq*.d/detour-block-* 2>/dev/null)" ] && ok "paused: the block file is gone" || bad "block file left in the pause"
+[ "$(resolves example.com)" = yes ] && ok "paused: example.com resolves" || bad "paused: example.com blocked"
+pu=$(S | jsonfilter -e '@.paused_until'); [ "$pu" -gt $(( $(date +%s) + 250 )) ] && ok "ads_state: paused until +5 min" || bad "paused_until: $pu"
+[ -z "$(ubus call detour dns_log "{\"mac\":\"$MAC\"}" | jsonfilter -e '@.queries[@.ads=true].name')" ] && ok "paused: nothing marked in the log" || bad "marked in a pause"
+ubus call detour ads_pause '{"minutes":0}' >/dev/null; lu_wait; sleep 1
+[ -n "$(ls /tmp/dnsmasq*.d/detour-block-* 2>/dev/null)" ] && [ "$(blocked example.com)" = yes ] && ok "resumed: blocked again" || bad "not blocked after resume"
+[ "$(S | jsonfilter -e '@.paused_until')" = 0 ] && ok "resumed: no pause in the state" || bad "pause left"
+ubus call detour ads_pause '{"minutes":5}' >/dev/null; lu_wait
+echo $(( $(date +%s) - 10 )) > /tmp/detour/lists/.ads_pause
+/etc/init.d/detour restart; sleep 3; lu_wait; sleep 1
+[ ! -e /tmp/detour/lists/.ads_pause ] && [ -n "$(ls /tmp/dnsmasq*.d/detour-block-* 2>/dev/null)" ] && ok "a pause that ran out: over after a restart, blocked again" || bad "expired pause: $(ls /tmp/detour/lists/.ads_pause /tmp/dnsmasq*.d/detour-block-* 2>&1)"
+
 echo "== switched off: nothing blocked, nothing counted"
 uci set detour.t49ads.enabled=0; uci commit detour; ubus call detour reload >/dev/null; lu_wait
 [ -z "$(ls /tmp/dnsmasq*.d/detour-block-* 2>/dev/null)" ] && ok "the block file is gone" || bad "block file left"
