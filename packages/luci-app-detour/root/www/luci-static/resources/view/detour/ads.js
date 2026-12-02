@@ -193,7 +193,7 @@ return view.extend({
 		const tiles = E('div', { 'class': 'detour-ads-tiles' }, [
 			tile(_('Requests blocked'), num(s.b)),
 			tile(_('Share of all requests'), s.q ? Math.round(s.b / s.q * 100) + '%' : '-', _('of %s').format(num(s.q))),
-			tile(_('Most of all at'), top ? (top.name || top.ip) : '-')
+			tile(_('Most of all at'), top ? (top.name || top.ip || top.mac) : '-')
 		]);
 		const max = Math.max.apply(null, (s.bars || []).map(function(x) { return x.b; }).concat([ 1 ]));
 		const lab = function(x) {
@@ -222,7 +222,7 @@ return view.extend({
 		const dv = E('div', { 'class': 'detour-ads-col' }, [ E('h4', {}, _('Devices')),
 			devs.filter(function(d) { return d.b > 0; }).length ? E('div', { 'class': 'detour-ads-rows' }, devs.filter(function(d) { return d.b > 0; }).slice(0, 10).map(function(d) {
 				return E('div', { 'class': 'detour-ads-row' }, [
-					E('div', { 'class': 'detour-ads-name' }, [ E('span', {}, d.name || d.ip), E('div', { 'class': 'detour-share' }, E('div', { 'style': 'width:' + Math.round(d.b / dmax * 100) + '%' })) ]),
+					E('div', { 'class': 'detour-ads-name' }, [ E('span', {}, d.name || d.ip || d.mac), E('div', { 'class': 'detour-share' }, E('div', { 'style': 'width:' + Math.round(d.b / dmax * 100) + '%' })) ]),
 					E('span', { 'class': 'detour-ads-n' }, num(d.b)) ]);
 			})) : E('em', { 'class': 'detour-muted' }, _('Nothing blocked yet'))
 		]);

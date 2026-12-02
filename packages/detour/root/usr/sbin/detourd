@@ -1705,8 +1705,14 @@ function ads_state(req) {
 	}
 	// the devices by their addresses
 	const dv = {};
-	try { for (let d in devices.list().devices ?? []) for (let ip in d.ips ?? []) dv[ip] = d.label ?? d.name ?? d.hostname; } catch (e) { }
-	for (let d in out.stats.devices) d.name = dv[d.ip];
+	try {
+		for (let d in devices.list().devices ?? []) {
+			const n = d.label ?? d.name ?? d.hostname;
+			dv[d.mac] = n;
+			for (let ip in d.ips ?? []) dv[ip] = n;
+		}
+	} catch (e) { }
+	for (let d in out.stats.devices) d.name = (d.mac ? dv[d.mac] : null) ?? (d.ip ? dv[d.ip] : null);
 	out.stats.top = map(out.stats.top, (x) => ({ name: x[0], n: x[1], lists: [] }));
 	if (!ap) return out;
 	const tgt = 'p' + int(ap.id), keep = {};

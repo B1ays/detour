@@ -99,7 +99,15 @@ bn() { n=$(S | jsonfilter -e '@.stats.b'); echo ${n:-0}; }
 i=0; while [ "$(bn)" -lt 2 ] && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done
 [ "$(bn)" -ge 2 ] && ok "blocked answers counted: $(S | jsonfilter -e '@.stats.b') of $(S | jsonfilter -e '@.stats.q')" || bad "stats: $(S | jsonfilter -e '@.stats')"
 [ "$(S | jsonfilter -e '@.stats.top[@.name="example.com"].lists[0]')" = t49a ] && ok "the top names with their list" || bad "top: $(S | jsonfilter -e '@.stats.top')"
-[ "$(S | jsonfilter -e '@.stats.devices[0].ip')" = $CL ] && ok "by the device" || bad "devices: $(S | jsonfilter -e '@.stats.devices')"
+[ "$(S | jsonfilter -e '@.stats.devices[0].ip')" = $CL ] && [ "$(S | jsonfilter -e '@.stats.devices[0].mac')" = 52:54:00:0c:00:01 ] && ok "by the device: its MAC, its IPv4 address" || bad "devices: $(S | jsonfilter -e '@.stats.devices')"
+# its IPv6 address: the same device, not a row of its own
+R6=$(ip -6 addr show dev br-lan scope global | sed -n 's/.*inet6 \([0-9a-f:]*\)\/.*/\1/p' | head -1)
+if [ -n "$R6" ] && cl "ping -6 -c1 -W2 $R6" >/dev/null; then
+	b0=$(bn); cl "nslookup example.com $R6" >/dev/null
+	i=0; while [ "$(bn)" -le $b0 ] && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done
+	nd=$(S | jsonfilter -e '@.stats.devices[*].b' | grep -vc '^0$')
+	[ "$(bn)" -gt $b0 ] && [ $nd = 1 ] && [ "$(S | jsonfilter -e '@.stats.devices[0].mac')" = 52:54:00:0c:00:01 ] && ok "asked over IPv6: the same device (one row)" || bad "IPv6: $(S | jsonfilter -e '@.stats.devices')"
+else echo "  skip no IPv6 between the client and the router"; fi
 [ "$(S | jsonfilter -e '@.counting')" = true ] && ok "counting while blocking is on" || bad "counting: $(S | jsonfilter -e '@.counting')"
 B=$(ubus call detour ads_brief)
 [ "$(echo "$B" | jsonfilter -e '@.b')" = "$(S | jsonfilter -e '@.stats.b')" ] && [ "$(echo "$B" | jsonfilter -e '@.on')" = true ] && ok "ads_brief (the Overview): the same count, on" || bad "ads_brief: $B"
