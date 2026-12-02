@@ -52,6 +52,14 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - A file on GitHub whose host is cut (raw.githubusercontent.com, jsDelivr) comes from the other hosts that serve it (jsDelivr, its Fastly mirror, raw.githubusercontent.com, the GitHub API); a host that did not answer is skipped for the rest of the run, and the list says where it came from. Downloads stay on HTTPS and a stalled one is given up after 20 s.
 - Memory limits: all lists together take at most 35 % of RAM, and at least 15 % of RAM (64 MB minimum) stays free after loading. A list that does not fit is not loaded, and LuCI shows why.
 
+**Ad blocking**
+- For every device of the network, through the router's DNS: the names of the chosen lists answer "no such name" (HaGeZi Light, Normal, Pro, AdGuard DNS filter, AdGuard Russian filter, or any list by its address: plain, hosts, dnsmasq or adblock syntax - adblock rules only as whole domains, `||x^`).
+- The lists are merged into one dnsmasq file: each name once, a subdomain of a name already there left out (~76 B of dnsmasq memory a name). The lists' own exceptions (`@@||x^`), the sites allowed on the page and the hosts Detour itself needs (the exits' servers, the sources of the lists and subscriptions, the speed test, NTP, notifications, the package feeds) are never blocked, in any DNS mode.
+- Updated by their own interval (every 12 h, once a day, every 3 days; checked hourly); a failed download keeps the previous version, a big list keeps a gzip snapshot on flash (the blocking works after a reboot without internet). The same memory limits as the other lists.
+- Domains that are both blocked and in a policy that routes are shown: allow them, or let them be blocked.
+- Statistics from the DNS answers the devices get: blocked and all requests by the hour or the day, the most blocked names with their list, by device; 30 days, on flash every 30 min.
+- Not blocked: ads inside YouTube and Twitch videos and ads from the site's own domain; apps with their own encrypted DNS (the known DoH servers are closed by `doh_block`); devices that go past the router.
+
 **Tools**
 - **Site check:** where an address goes and why (which rule won, which also matched and lost), and whether it opens directly and through an exit.
 - **Connections:** what the devices have open right now, with the policy and the exit of each, its traffic; close one or all of a device's (they open anew by the current rules). The "Failed" tab: the sites whose connections did not work - no answer (a blocked address, a server down) or cut off at the start (the server took the connection but sent nothing to the request: DPI by the site's name) - by the way they went, with the connections that worked counted too; one click puts a site into a policy. The kernel tells every TCP connection that ends (`conntrack -E`), read every 15 s into memory: the last day (`conn_failed '0'`: off).
@@ -117,7 +125,7 @@ flowchart LR
 | `dnsproxy` | only for encrypted DNS | DoH/DoT/DoQ resolver. DNS through the tunnel works on dnsmasq alone; dnsproxy only encrypts its fallback while the exits are down. |
 | `ucode-mod-zlib` | for `vpn://` keys | Key decompression. |
 | `qrencode` | for QR codes | QR code in "Share". |
-| `tcpdump-mini` | for the DNS log and the site names of Connections | Capturing a device's DNS queries; the names behind the addresses on the Connections page: the DNS answers the devices get, read all the time into memory (`conn_names 'page'`: only while the page is open, `'off'`: never). |
+| `tcpdump-mini` | for the DNS log and the site names of Connections | Capturing a device's DNS queries; the names behind the addresses on the Connections page: the DNS answers the devices get, read all the time into memory (`conn_names 'page'`: only while the page is open, `'off'`: never); the ad blocking statistics (read while blocking is on, whatever `conn_names` says). |
 | `luci-plugin-2fa` | optional | Two-factor LuCI login. |
 
 If your firmware's repositories lack `xray-core` or `dnsproxy`, they can be built from this repository: the packages contain the official release binaries for `aarch64_cortex-a73`, verified by checksum.
@@ -175,6 +183,7 @@ On install and upgrade the package scripts set up cron jobs, reload the rules in
 | **Overview** | The setup wizard while nothing is set up (an exit from a subscription or a link → services as tiles: everything blocked in Russia, YouTube, Telegram, Discord, Meta, X, AI services → the router's DNS → a review; it makes one policy «Through VPN»; run again from the «Setup wizard» button it adds to it). VPN switch, external address directly and through the exits (hidden until the eye is clicked; an exit whose name says another country than it comes out in is pointed out), configuration errors, the system check; a chart in two modes - the speed now and the traffic statistics of a period (today ... 12 months); traffic by exit, state of the exits, event log. |
 | **Policies** | Policies in check order: each with its state, type, what it holds and what it does now (the exit in use, no exit working, a list that did not update), then «Everything else» - what goes directly. One «Add policy» button, its type chosen in the dialog; the order with the arrows (on a phone, in the «Change the order» mode). Memory for lists; lists whose policy is gone. Last, the site check: where an address goes and why, whether it opens. |
 | **A policy's page** (`…/policies/<name>`) | Its settings (name, exits with their state and delay, pinning an exit, what happens when they fail), what goes through it (sites, addresses, ports as tags, or a text box for many at once; devices, networks) and its lists: ready-made categories, the catalogue, any URL or file. Applied with the page's own buttons; leaving with changes not saved is asked. |
+| **Ads** | Ad blocking: the switch, the statistics (blocked requests by the hour or the day, the most blocked names, the devices), the lists (a catalogue, own lists, memory, the update interval), the allowed sites (as tags or a text box), the hosts Detour keeps out of the lists, the matches with the policies. |
 | **Devices** | Home network devices, how much they downloaded and uploaded in the period chosen, where their internet goes, DNS log. |
 | **Connections** | The open connections of the home network: device, where to, policy and exit, traffic; close one or all of a device's. "Failed": the sites that did not open (no answer, cut off at the start), into a policy in one click. |
 | **Exits** | Exits and subscriptions: check, speed, export, editing. Adding through one field: a subscription address, a link, a key, a config or a file; WARP registration. |
@@ -264,6 +273,19 @@ config policy 'block'             # "Block"
 	option action 'block'
 	option label 'Block'
 	list domain 'ads.example.com' # answered "no such name"
+
+config policy 'ads'               # ad blocking (the "Ads" page makes it; hidden on the Routing page)
+	option id '5'
+	option action 'block'
+	option ads '1'
+	list allow 'clck.ru'          # never blocked, with subdomains
+	list keep 'ads.x.com'         # a match with a policy the owner let be blocked (not shown again)
+
+config list 'ads_hl'
+	option policy 'ads'
+	list url 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt'
+	option kind 'domain'
+	option every '24'             # hours: updated by its own interval (lists-update --due, hourly), not at night
 
 config list 'yt'
 	option policy 'vpn'
@@ -375,7 +397,7 @@ Cron jobs: the daemon watchdog every 2 minutes, list updates nightly, subscripti
 | Path | Contents | Survives reboot |
 |---|---|---|
 | `/etc/config/detour` | All settings (UCI). | yes, and sysupgrade |
-| `/etc/detour/` | Proxy exit configs, WARP registrations, list snapshots, traffic history, the settings saved before a restore. | yes, and sysupgrade |
+| `/etc/detour/` | Proxy exit configs, WARP registrations, list snapshots, traffic history, ad blocking statistics, the settings saved before a restore. | yes, and sysupgrade |
 | `/tmp/detour/` | Live state, list data, generated engine configs, notification queue. | no |
 
 Secrets (keys, passwords, the bot token, subscription URLs) are stored in files with mode 600 and never appear on process command lines, in the log or on LuCI pages.

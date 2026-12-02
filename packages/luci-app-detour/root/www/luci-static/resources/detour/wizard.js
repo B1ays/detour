@@ -72,7 +72,7 @@ return baseclass.extend({
 
 	// show by itself: nothing set up yet (no exit, no policy), and not skipped in this browser
 	wanted: function() {
-		return !uci.sections('detour', 'exit').length && !uci.sections('detour', 'policy').length && localStorage.getItem('detour-wizard-skip') != '1';
+		return !uci.sections('detour', 'exit').length && !uci.sections('detour', 'policy').filter(function(p) { return p.ads != '1'; }).length && localStorage.getItem('detour-wizard-skip') != '1';
 	},
 
 	// opts: { status, onClose }

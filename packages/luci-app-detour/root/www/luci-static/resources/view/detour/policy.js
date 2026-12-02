@@ -39,62 +39,8 @@ function field(title, input, descr, id) {
 	]);
 }
 
-// values as tags with a remove button and an "add" box; «Edit as text» turns them into a text box (one a line)
-// for many changes at once, «Done» back into tags. o: { values, check(x) -> normalized | null, bad, placeholder,
-// textHelp, onChange(values) }
-function tagField(o) {
-	let values = o.values.slice(), mode = 'tags';
-	const wrap = E('div', { 'class': 'detour-tags-field' });
-	const err = E('div', { 'class': 'detour-field-error', 'role': 'alert' });
-	const parse = function(text) {
-		const ok = [], bad = [];
-		lines(text).forEach(function(x) { const v = o.check(x); if (v == null) bad.push(x); else if (ok.indexOf(v) < 0) ok.push(v); });
-		return { ok: ok, bad: bad };
-	};
-	const set = function(v) { values = v; o.onChange(values.slice()); };
-	const draw = function() {
-		err.textContent = '';
-		if (mode == 'text') {
-			const ta = E('textarea', { 'class': 'cbi-input-textarea detour-tags-text', 'rows': Math.min(14, Math.max(4, values.length + 1)), 'spellcheck': 'false' }, values.join('\n'));
-			const done = E('button', { 'class': 'btn cbi-button-positive', 'click': function(ev) {
-				ev.preventDefault();
-				const r = parse(ta.value);
-				if (r.bad.length) { err.textContent = o.bad.format(r.bad.join(', ')); return; }
-				if (r.ok.join(' ') != values.join(' ')) set(r.ok);
-				mode = 'tags'; draw();
-			} }, _('Done'));
-			const cancel = E('button', { 'class': 'btn', 'click': function(ev) { ev.preventDefault(); mode = 'tags'; draw(); } }, _('Cancel'));
-			wrap.replaceChildren(ta, E('div', { 'class': 'cbi-value-description' }, o.textHelp), err, E('div', { 'class': 'detour-actions' }, [ done, cancel ]));
-			ta.focus();
-			return;
-		}
-		const tags = E('div', { 'class': 'detour-tags', 'role': 'list' }, values.length ? values.map(function(v) {
-			return E('span', { 'class': 'detour-tag', 'role': 'listitem' }, [ E('span', {}, v),
-				E('button', { 'class': 'detour-tag-x', 'aria-label': _('Remove %s').format(v), 'title': _('Remove %s').format(v), 'click': function(ev) {
-					ev.preventDefault(); set(values.filter(function(x) { return x != v; })); draw();
-				} }, '×') ]);
-		}) : E('span', { 'class': 'detour-muted' }, _('none yet')));
-		const box = E('input', { 'class': 'cbi-input-text', 'placeholder': o.placeholder, 'aria-label': o.placeholder });
-		const add = function() {
-			const r = parse(box.value);
-			if (!r.ok.length && !r.bad.length) return;
-			const next = values.slice();
-			r.ok.forEach(function(v) { if (next.indexOf(v) < 0) next.push(v); });
-			if (next.length != values.length) set(next);
-			draw();
-			const nb = wrap.querySelector('input');
-			if (r.bad.length) { nb.value = r.bad.join(' '); nb.classList.add('cbi-input-invalid'); err.textContent = o.bad.format(r.bad.join(', ')); }
-			nb.focus();
-		};
-		box.addEventListener('keydown', function(ev) { if (ev.key == 'Enter') { ev.preventDefault(); add(); } });
-		box.addEventListener('input', function() { box.classList.remove('cbi-input-invalid'); err.textContent = ''; });
-		const asText = E('button', { 'class': 'detour-link', 'click': function(ev) { ev.preventDefault(); mode = 'text'; draw(); } },
-			_('Edit as text') + (values.length ? ' · ' + values.length : ''));
-		wrap.replaceChildren(tags, E('div', { 'class': 'detour-tag-add' }, [ box, E('button', { 'class': 'btn', 'click': function(ev) { ev.preventDefault(); add(); } }, _('Add')) ]), err, asText);
-	};
-	draw();
-	return wrap;
-}
+// (tagField: detour.policyutil, the "Ads" page has one too)
+function tagField(o) { return pu.tagField(o); }
 
 return view.extend({
 	load: function() {

@@ -59,7 +59,8 @@ return baseclass.extend({
 	// the blocking policy (action block): its name, made (first in order, label "Block") when there is none yet.
 	// uci must be loaded; the caller saves and applies.
 	blockPolicy: function(uci, make) {
-		const have = uci.sections('detour', 'policy').filter(function(p) { return p.action == 'block'; })[0];
+		// (not the ad blocking policy: its own page keeps it, hidden everywhere else)
+		const have = uci.sections('detour', 'policy').filter(function(p) { return p.action == 'block' && p.ads != '1'; })[0];
 		if (have || !make) return have ? have['.name'] : null;
 		let n = 'block';
 		for (let i = 2; uci.get('detour', n); i++) n = 'block' + i;
@@ -111,6 +112,8 @@ return baseclass.extend({
 		const cur = as(uci.get('detour', sec, key));
 		if (cur.indexOf(val) < 0) uci.set('detour', sec, key, cur.concat([ val ]));
 	},
+	// the ad blocking policy (the "Ads" page): a "Block" policy of its own, not shown with the others
+	isAds: function(p) { return !!p && p.ads == '1'; },
 	policyKind: function(p) { return (p && (p.action == 'block' || p.action == 'direct')) ? p.action : 'vpn'; },
 
 	// a list's name for people: its own label, else what its first source is

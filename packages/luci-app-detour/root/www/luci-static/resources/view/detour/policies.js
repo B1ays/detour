@@ -171,7 +171,7 @@ return view.extend({
 
 	renderCards: function() {
 		const self = this;
-		const all = uci.sections('detour', 'policy');
+		const all = uci.sections('detour', 'policy').filter(function(p) { return !msg.isAds(p); });   // ads: its own page
 		this.count.textContent = _('Policies · %d').format(all.length);
 		this.reorderBtn.textContent = this.reorder ? _('Done') : _('↑↓ Change the order');
 		this.reorderBtn.classList.toggle('cbi-button-positive', !!this.reorder);

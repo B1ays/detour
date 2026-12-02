@@ -19,6 +19,15 @@
 # domain lists -> dnsmasq nftset files in every instance's conf-dir (+ AAAA suppression for policies).
 #   lists-update [--restore] [name...]   --restore: no downloads, load from RAM/snapshots (boot)
 #   lists-update --catalog               only refresh the names of the v2fly categories (LuCI catalogue)
+#   lists-update --due                   only the lists with "option every" (hours) whose time has come, and those of
+#                                        them that failed (again in an hour) - cron runs it hourly
+#   lists-update --rebuild               no downloads: the dnsmasq files anew (the exceptions of a Block policy changed)
+# A list with "option every '<hours>'" is skipped by the nightly run too until its time has come.
+# "Block" policies: all their domain lists together are one dnsmasq file (detour-block-p<id>.conf): their domains
+# once, a subdomain of a domain already there left out (address=/x/ covers it), the exceptions taken out - the
+# policy's "list allow" (+ server=/x/# for a subdomain of a blocked domain), the lists' own @@||x^ rules and the
+# hosts Detour itself needs (.autoallow, written by the daemon). A change of them restarts dnsmasq but resets no
+# flows. What the policies route that such a file blocks is written to .block_p<id>.conflicts.
 # Data from jsDelivr is taken at the source's current commit (@<sha>), not its branch: jsDelivr keeps a branch
 # up to 12 h old, so "the source changed" and the data would disagree (as stock geo.sh does). The commit and
 # its date come from the GitHub API; when it does not answer, the branch is used as before.
@@ -28,6 +37,7 @@
 RUN=/tmp/detour/lists
 SNAP=/etc/detour/lists
 MAXSNAP=${MAXSNAP:-40000}
+MAXGZ=${MAXGZ:-4194304}   # a Block policy's list too big for a snapshot: a gzip one, up to 4 MB
 T='inet detour'
 mkdir -p "$RUN" "$SNAP"
 V2NAMES=/etc/detour/v2fly-names.txt   # the v2fly categories as listed upstream (flash, written only when changed)
@@ -90,10 +100,46 @@ v2fly_names() {
 if [ "$1" = --catalog ]; then RUN=$RUN/.catalog; mkdir -p "$RUN"; rm -f "$RUN/.shas"; v2fly_names; r=$?; rm -rf "$RUN"; exit $r; fi
 # one run at a time (cron, the daemon's --missing, LuCI): they share the work files and the sets
 if command -v flock >/dev/null 2>&1; then exec 9> "$RUN/.lock"; flock 9; fi
-RESTORE=0; MISSING=0
+RESTORE=0; MISSING=0; DUE=0; REBUILD=0
 [ "$1" = --restore ] && { RESTORE=1; shift; }
 [ "$1" = --missing ] && { MISSING=1; shift; }   # download only lists that have no data yet
+[ "$1" = --due ] && { DUE=1; shift; }
+[ "$1" = --rebuild ] && { REBUILD=1; shift; }
 ONLY=" $* "
+[ "$REBUILD" = 1 ] && ONLY=" :rebuild: "   # no list is downloaded
+NOW=$(date +%s)
+# "Block" policies (action block) that are on: " p<id> ...", and "p<id>=<section>" to find their options;
+# "Directly" policies (action direct): only the IPv4 set, no AAAA suppression (they are not tunnelled)
+BLOCKP=" " BLOCKSEC=" " BLOCKOFF=" " DIRECTP=" "
+for b in $(uci -X show detour 2>/dev/null | sed -n 's/^detour\.\([^.=]*\)=policy$/\1/p'); do
+	case "$(uci -q get detour."$b".action)" in
+		block) [ "$(uci -q get detour."$b".enabled)" = 0 ] && { BLOCKOFF="${BLOCKOFF}p$(uci -q get detour."$b".id) "; continue; }
+		       BLOCKP="${BLOCKP}p$(uci -q get detour."$b".id) "; BLOCKSEC="${BLOCKSEC}p$(uci -q get detour."$b".id)=$b " ;;
+		direct) DIRECTP="${DIRECTP}p$(uci -q get detour."$b".id) " ;;
+	esac
+done
+# a list with "option every": has its time come? (also: it failed, an hour ago or more; it was only restored at boot)
+due() {   # due <list> <hours>
+	local st ts ok msg
+	st=$(cat "$RUN/$1.status" 2>/dev/null) || return 0
+	ts=$(echo "$st" | jsonfilter -e '@.ts' 2>/dev/null); ok=$(echo "$st" | jsonfilter -e '@.ok' 2>/dev/null)
+	msg=$(echo "$st" | jsonfilter -e '@.message' 2>/dev/null)
+	case "$ts" in ''|*[!0-9]*) return 0 ;; esac
+	case "$msg" in restored*|disabled*) return 0 ;; esac
+	[ "$ok" = true ] || { [ $((NOW - ts)) -ge 3300 ] && return 0; return 1; }
+	[ $((NOW - ts)) -ge $(($2 * 3600 - 900)) ]
+}
+# --due (cron, hourly): nothing has come due - nothing is done (no sets, no dnsmasq files rebuilt)
+if [ "$DUE" = 1 ]; then
+	any=0
+	for x in $(uci -X show detour 2>/dev/null | sed -n "s/^detour\.\([^.=]*\)\.every='\([0-9]*\)'$/\1:\2/p"); do
+		s=${x%%:*}; h=${x#*:}
+		[ "$(uci -q get detour."$s".enabled)" = 0 ] && continue
+		case "$h" in ''|0) continue ;; esac
+		due "$s" "$h" && { any=1; break; }
+	done
+	[ "$any" = 1 ] || exit 0
+fi
 ACCEPTED=0   # bytes the lists of this run have added (not yet seen in MemAvailable)
 : > "$RUN/.targets"
 [ "$RESTORE" = 1 ] || rm -f "$RUN/.shas"   # the commits are asked once per run
@@ -122,7 +168,10 @@ norm_domains() {
 		/^[[:space:]]*($|#|!|\[)/ { next }
 		{ sub(/[[:space:]]+#.*$/, "") }
 		/^(server|ipset|nftset|address|local)=\// { n = split($0, a, "/"); for (i = 2; i < n; i++) print a[i]; next }
-		/^\|\|/ { d = substr($0, 3); sub(/[\^$].*$/, "", d); print d; next }
+		# adblock syntax: only a whole domain ("||x^", "||x^$important"); a rule with a path or other options
+		# ($third-party, $script ...) is not about the domain as a whole and would block too much
+		/^\|\|/ { d = substr($0, 3); if (d !~ /^[a-z0-9_.-]+\^(\$important)?$/) next; sub(/\^.*$/, "", d); print d; next }
+		/^@@/ { next }
 		/^(0\.0\.0\.0|127\.0\.0\.1|::1?)[[:space:]]/ { print $2; next }
 		# v2fly/geosite text (runetfreedom russia-blocked-geosite, as stock uses): domain:x / full:x are
 		# domains (an attribute tail " @ads" / ":@ads" dropped); keyword/regexp/include/ext are not
@@ -131,6 +180,11 @@ norm_domains() {
 		{ print $1 }' | sed 's/^\*\.//; s/^\.//; s/\.$//' | \
 		grep -E '^[a-z0-9_]([a-z0-9_.-]*[a-z0-9])?\.[a-z][a-z0-9-]*[a-z0-9]$|^[a-z0-9_]([a-z0-9_.-]*[a-z0-9])?\.[a-z]{2,}$' | \
 		grep -vE '^(localhost|local|broadcasthost)$' | sort -u
+}
+
+# the exceptions of an adblock-syntax list: "@@||x^" (whole domains only), one a line
+norm_exceptions() {
+	tr 'A-Z' 'a-z' | sed 's/\r$//' | sed -n 's/^@@||\([a-z0-9_.-]*[a-z0-9]\)\^\(\$important\)\{0,1\}$/\1/p' | sort -u
 }
 
 # more address lines (IPv4 or IPv6) than anything else -> cidr
@@ -222,9 +276,20 @@ fetch_v2fly() {
 	rm -f "$RUN/.v2.part"
 }
 
+# a list's data back from its flash snapshot (plain, or gzip for a big one of a Block policy)
+restore_snap() {
+	if [ -s "$SNAP/$1.snap" ]; then cp "$SNAP/$1.snap" "$RUN/$1.data"
+	elif [ -s "$SNAP/$1.snap.gz" ]; then gzip -dc "$SNAP/$1.snap.gz" > "$RUN/$1.data" || { rm -f "$RUN/$1.data"; return 1; }
+	else return 1; fi
+	cp "$SNAP/$1.kind" "$RUN/$1.kind" 2>/dev/null
+	return 0
+}
+
 handle_list() {
-	local s=$1 en pol kind minl file urls tgt pid raw n fail=0 msg skip up= rc add via= shrink old srcsum k
+	local s=$1 en pol kind minl file urls tgt pid raw n fail=0 msg skip up= rc add via= shrink old srcsum k every blk=0
 	config_get_bool en "$s" enabled 1
+	config_get every "$s" every
+	case "$every" in ''|*[!0-9]*|0) every= ;; esac
 	config_get pol "$s" policy
 	config_get kind "$s" kind auto
 	config_get minl "$s" min_lines 10
@@ -237,10 +302,15 @@ handle_list() {
 	pid=$(uci -q get detour."$pol".id)
 	[ "$(uci -q get detour."$pol")" = policy ] && [ -n "$pid" ] || { status "$s" 0 0 "$kind" "-" "unknown policy '$pol'"; return; }
 	tgt=p$pid
-	[ "$MISSING" = 1 ] && { [ -s "$RUN/$s.data" ] || [ -s "$SNAP/$s.snap" ]; } && skip=1 || skip=0
+	case "$BLOCKP$BLOCKOFF" in *" $tgt "*) blk=1 ;; esac
+	[ "$MISSING" = 1 ] && { [ -s "$RUN/$s.data" ] || [ -s "$SNAP/$s.snap" ] || [ -s "$SNAP/$s.snap.gz" ]; } && skip=1 || skip=0
+	# --due: only the lists with their own interval whose time has come; the nightly run (no names) leaves them
+	# until then too
+	if [ "$DUE" = 1 ]; then { [ -n "$every" ] && due "$s" "$every"; } || skip=1
+	elif [ -n "$every" ] && [ "$RESTORE" = 0 ] && [ "$MISSING" = 0 ] && [ "$ONLY" = "  " ] && ! due "$s" "$every"; then skip=1; fi
 	if [ "$RESTORE" = 1 ] || [ "$skip" = 1 ] || { [ "$ONLY" != "  " ] && [ "${ONLY#* $s }" = "$ONLY" ]; }; then
 		# no download: keep RAM data, else take the snapshot
-		[ -s "$RUN/$s.data" ] || { [ -s "$SNAP/$s.snap" ] && cp "$SNAP/$s.snap" "$RUN/$s.data" && cp "$SNAP/$s.kind" "$RUN/$s.kind" 2>/dev/null; }
+		[ -s "$RUN/$s.data" ] || restore_snap "$s"
 		[ -s "$RUN/$s.data" ] && echo "$s $tgt $(cat "$RUN/$s.kind" 2>/dev/null || echo cidr)" >> "$RUN/.targets"
 		# its state too, when it has none (boot; after a restore from a backup, which dropped them all, --missing
 		# loads the snapshots: without this the Lists page said "not loaded yet" of lists that work)
@@ -266,7 +336,7 @@ handle_list() {
 	[ "$fail" = 0 ] && [ -n "$RAWMAX" ] && [ "$(wc -c < "$raw")" -gt "$RAWMAX" ] && { fail=1; msg="download too big for the memory: over $(mb "$RAWMAX") MB$(/usr/sbin/detour lists-mem why-raw 2>/dev/null)"; }
 	[ "$fail" = 1 ] && : > "$raw"   # nothing of a failed download is normalised (sorting holds it in memory again)
 	[ "$kind" = auto ] && kind=$(detect_kind "$raw")
-	if [ "$kind" = cidr ]; then norm_cidr < "$raw" > "$RUN/$s.new"; else norm_domains < "$raw" > "$RUN/$s.new"; fi
+	if [ "$kind" = cidr ]; then norm_cidr < "$raw" > "$RUN/$s.new"; else norm_domains < "$raw" > "$RUN/$s.new"; norm_exceptions < "$raw" > "$RUN/$s.allow.new"; fi
 	rm -f "$raw"
 	n=$(wc -l < "$RUN/$s.new")
 	[ "$fail" = 0 ] && [ "$n" -lt "$minl" ] && { fail=1; msg="only $n entries (minimum $minl)"; }
@@ -288,17 +358,22 @@ handle_list() {
 		else fail=1; msg=${add:-not enough memory}; fi
 	fi
 	if [ "$fail" = 1 ]; then
-		rm -f "$RUN/$s.new"
-		[ -s "$RUN/$s.data" ] || { [ -s "$SNAP/$s.snap" ] && cp "$SNAP/$s.snap" "$RUN/$s.data" && cp "$SNAP/$s.kind" "$RUN/$s.kind" 2>/dev/null; }
+		rm -f "$RUN/$s.new" "$RUN/$s.allow.new"
+		[ -s "$RUN/$s.data" ] || restore_snap "$s"
 		status "$s" 0 "$( [ -s "$RUN/$s.data" ] && wc -l < "$RUN/$s.data" || echo 0)" "$kind" "$tgt" "$msg; previous data kept" "$up" "$via"
 		logger -t detour "list $s: $msg; previous data kept"
 	else
 		mv "$RUN/$s.new" "$RUN/$s.data"; echo "$kind" > "$RUN/$s.kind"
+		if [ -s "$RUN/$s.allow.new" ]; then mv "$RUN/$s.allow.new" "$RUN/$s.allow"; else rm -f "$RUN/$s.allow.new" "$RUN/$s.allow"; fi
 		# what these data came from (the shrink check compares it); flash written only when it changes
 		[ "$(cat "$SNAP/$s.src" 2>/dev/null)" = "$srcsum" ] || echo "$srcsum" > "$SNAP/$s.src"
 		rm -f "$SNAP/$s.shrunk"
-		if [ "$n" -le "$MAXSNAP" ]; then cp "$RUN/$s.data" "$SNAP/$s.snap.tmp" && mv "$SNAP/$s.snap.tmp" "$SNAP/$s.snap"; echo "$kind" > "$SNAP/$s.kind"
-		else rm -f "$SNAP/$s.snap"; msg="(too big for a flash snapshot)"; fi
+		if [ "$n" -le "$MAXSNAP" ]; then cp "$RUN/$s.data" "$SNAP/$s.snap.tmp" && mv "$SNAP/$s.snap.tmp" "$SNAP/$s.snap"; echo "$kind" > "$SNAP/$s.kind"; rm -f "$SNAP/$s.snap.gz"
+		elif [ "$blk" = 1 ] && gzip -c "$RUN/$s.data" > "$SNAP/$s.snap.gz.tmp" && [ "$(wc -c < "$SNAP/$s.snap.gz.tmp")" -le "$MAXGZ" ]; then
+			# a Block policy's list (an ad list: 100 000s of names) as a gzip snapshot: after a reboot without
+			# internet the blocking still works with yesterday's list
+			mv "$SNAP/$s.snap.gz.tmp" "$SNAP/$s.snap.gz"; rm -f "$SNAP/$s.snap"; echo "$kind" > "$SNAP/$s.kind"; msg=
+		else rm -f "$SNAP/$s.snap" "$SNAP/$s.snap.gz" "$SNAP/$s.snap.gz.tmp"; msg="(too big for a flash snapshot)"; fi
 		status "$s" 1 "$n" "$kind" "$tgt" "updated $msg" "$up" "$via"
 	fi
 	[ -s "$RUN/$s.data" ] && echo "$s $tgt $(cat "$RUN/$s.kind" 2>/dev/null || echo "$kind")" >> "$RUN/.targets"
@@ -307,7 +382,7 @@ handle_list() {
 config_load detour
 config_foreach handle_list list
 # a full download run (the nightly one, "update all"): the names of the v2fly categories too
-[ "$RESTORE" = 0 ] && [ "$MISSING" = 0 ] && [ "$ONLY" = "  " ] && v2fly_names
+[ "$RESTORE" = 0 ] && [ "$MISSING" = 0 ] && [ "$DUE" = 0 ] && [ "$ONLY" = "  " ] && v2fly_names
 
 # --- CIDR: per policy and family one transaction - a hash set per prefix length (lst4_p<id>_<len>) and the chain
 # l4_p<id> (l6_p<id>) that looks the address up in each, masked to that length, and goes to lv4_p<id> (the policy's
@@ -379,46 +454,95 @@ for f in "$RUN"/.lst[46]_p*.nets; do
 done
 
 # --- domains: dnsmasq files (restart only when something changed) -------------------------
-changed=0
+changed=0    # the files of policies that route: their flows are reset too
+bchanged=0   # the files of Block policies: dnsmasq restarts, the flows stay
 dirs=""
 for d in $(uci -X show dhcp 2>/dev/null | sed -n 's/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p'); do
 	c=$(uci -q get dhcp."$d".confdir); c=${c%%,*}
 	dirs="$dirs ${c:-/tmp/dnsmasq.$d.d}"
 done
-# "Block" policies (action block): their domain lists answer "no such name" instead of filling a set;
-# "Directly" policies (action direct): only the IPv4 set, no AAAA suppression (they are not tunnelled)
-BLOCKP=" " DIRECTP=" "
-for b in $(uci -X show detour 2>/dev/null | sed -n 's/^detour\.\([^.=]*\)=policy$/\1/p'); do
-	case "$(uci -q get detour."$b".action)" in
-		block) BLOCKP="${BLOCKP}p$(uci -q get detour."$b".id) " ;;
-		direct) DIRECTP="${DIRECTP}p$(uci -q get detour."$b".id) " ;;
-	esac
+# up to 40 names a line, and never more than 900 characters of them: dnsmasq 2.92 (GL.iNet's firmware) reads
+# a line into 1024 bytes and takes a longer one for a bad option - it then does not start at all (no DNS for
+# the whole network); 2.93 reads longer lines
+lines40() {   # lines40 <prefix> <suffix> < names
+	awk -v pre="$1" -v suf="$2" '
+		length($0) == 0 || length($0) > 253 { next }
+		{
+			if (k > 0 && (k >= 40 || length(l) + 1 + length($0) > 900)) { print pre l suf; k = 0 }
+			l = k ? l "/" $0 : $0; k++
+		}
+		END { if (k) print pre l suf }'
+}
+# the policy (section) of every policy id, and the explicit domains of the policies that route (for the conflicts)
+ALLP=" "
+for b in $(uci -X show detour 2>/dev/null | sed -n 's/^detour\.\([^.=]*\)=policy$/\1/p'); do ALLP="${ALLP}p$(uci -q get detour."$b".id)=$b "; done
+sec_of() { local x=${ALLP#* $1=}; [ "$x" = "$ALLP" ] && return; echo "${x%% *}"; }
+[ -e "$RUN/.autoallow" ] || : > "$RUN/.autoallow"
+# A Block policy's lists -> $RUN/.block_<tgt>.conf: the domains once, without those under an exception, without a
+# subdomain of a domain already there; .stat: "<all the lists' lines> <in the file>"; .conflicts: what the
+# policies that route have and this file blocks ("<domain> <policy> <list or -> <blocked as>", at most 500 - LuCI shows them a page at a time)
+build_block() {
+	local tgt=$1 sec lists s raw=0 c
+	sec=$(sec_of "$tgt")
+	lists=$(awk -v t="$tgt" '$2 == t && $3 == "domain" { print $1 }' "$RUN/.targets")
+	uci -q get detour."$sec".allow | tr ' ' '\n' | tr 'A-Z' 'a-z' | grep -E '^[a-z0-9_.-]+\.[a-z0-9-]+$' | sort -u > "$RUN/.uallow_$tgt"
+	{ cat "$RUN/.uallow_$tgt"; cut -f2 "$RUN/.autoallow"; for s in $lists; do cat "$RUN/$s.allow" 2>/dev/null; done; } | sort -u > "$RUN/.allow_$tgt"
+	for s in $lists; do c=$(wc -l < "$RUN/$s.data"); raw=$((raw + c)); done
+	# reversed with spaces ("com example ads"): sorted, a subdomain comes right after its parent (a space sorts
+	# before every character of a name)
+	for s in $lists; do cat "$RUN/$s.data"; done | awk -v A="$RUN/.allow_$tgt" '
+		BEGIN { while ((getline l < A) > 0) ok[l] = 1 }
+		{ d = $0; while (1) { if (d in ok) next; i = index(d, "."); if (!i) break; d = substr(d, i + 1) }
+		  n = split($0, p, "."); r = p[n]; for (i = n - 1; i >= 1; i--) r = r " " p[i]; print r }' | LC_ALL=C sort -u | awk '
+		last != "" && index($0, last " ") == 1 { next }
+		{ last = $0; n = split($0, p, " "); d = p[n]; for (i = n - 1; i >= 1; i--) d = d "." p[i]; print d }' > "$RUN/.block_$tgt.list"
+	echo "$raw $(wc -l < "$RUN/.block_$tgt.list")" > "$RUN/.block_$tgt.stat"
+	{
+		lines40 "address=/" "/" < "$RUN/.block_$tgt.list"
+		# a subdomain of a blocked domain that the owner allowed, that a list excepts (@@) or that Detour needs (a
+		# download, the speed test, NTP): asked of the servers as usual (the most specific rule wins in dnsmasq). Not the servers of the proxy
+		# engines ("engines"): they have server lines of their own (dns.uc), which must stay theirs
+		awk -F'\t' 'FNR == NR { if ($1 == "engines") e[$2] = 1; next } !($1 in e) { print "server=/" $1 "/#" }' "$RUN/.autoallow" "$RUN/.allow_$tgt"
+	} > "$RUN/.block_$tgt.conf"
+	# the conflicts: the domains of the lists of the policies that route (a parent of one only for lists up to
+	# 30 000 names: the map of parents of a big one would take too much memory) and their own domains
+	{
+		while read -r s t k; do
+			[ "$k" = domain ] || continue
+			case "$BLOCKP$BLOCKOFF" in *" $t "*) continue ;; esac
+			c=$(wc -l < "$RUN/$s.data"); [ "$c" -le 30000 ] && c=1 || c=0
+			awk -v p="$(sec_of "$t")" -v l="$s" -v c="$c" '{ print $1, p, l, c }' "$RUN/$s.data"
+		done < "$RUN/.targets"
+		for b in $(uci -X show detour 2>/dev/null | sed -n 's/^detour\.\([^.=]*\)=policy$/\1/p'); do
+			[ "$(uci -q get detour."$b".action)" = block ] && continue
+			for x in $(uci -q get detour."$b".domain); do echo "$x $b - 1"; done
+		done
+	} | awk 'FNR == NR { P[$1] = $2 " " $3; if ($4 == 1) { d = $1; while ((i = index(d, ".")) > 0) { d = substr(d, i + 1); if (index(d, ".") && !(d in Q)) Q[d] = $1 } } next }
+		($1 in P) { print $1, P[$1], $1; if (++n >= 500) exit; next }
+		($1 in Q) { c = Q[$1]; print c, P[c], $1; if (++n >= 500) exit }' - "$RUN/.block_$tgt.list" > "$RUN/.block_$tgt.conflicts"
+	rm -f "$RUN/.uallow_$tgt"
+}
+BTGTS=" "
+for tgt in $BLOCKP; do
+	awk -v t="$tgt" '$2 == t && $3 == "domain" { f = 1 } END { exit !f }' "$RUN/.targets" || continue
+	build_block "$tgt"; BTGTS="$BTGTS$tgt "
 done
 for dir in $dirs; do
 	mkdir -p "$dir"
 	keep=" "
 	while read -r s tgt kind; do
 		[ "$kind" = domain ] || continue
+		case "$BLOCKP$BLOCKOFF" in *" $tgt "*) continue ;; esac   # Block policies: one file of their own, below
 		keep="$keep$s "
 		out="$dir/detour-list-$s.conf"
 		drc=0; [ "${DIRECTP#* $tgt }" != "$DIRECTP" ] && drc=1
 		set4=dom4_$tgt; set6=dom6_$tgt; [ "$drc" = 1 ] && set6=""
-		blk=0; [ "${BLOCKP#* $tgt }" != "$BLOCKP" ] && blk=1
-		# up to 40 names a line, and never more than 900 characters of them: dnsmasq 2.92 (GL.iNet's firmware) reads
-		# a line into 1024 bytes and takes a longer one for a bad option - it then does not start at all (no DNS for
-		# the whole network); 2.93 reads longer lines
-		awk -v s4="$set4" -v s6="$set6" -v blk="$blk" -v direct="$drc" '
-			function emit(l) {
-				if (blk) { printf "address=/%s/\n", l; return }
-				printf "nftset=/%s/4#inet#detour#%s%s\n", l, s4, (s6 != "" ? ",6#inet#detour#" s6 : "")
-				if (!direct) printf "address=/%s/100::\n", l   # AAAA -> the discard prefix (see dns.uc)
-			}
-			length($0) == 0 || length($0) > 253 { next }
-			{
-				if (k > 0 && (k >= 40 || length(l) + 1 + length($0) > 900)) { emit(l); k = 0 }
-				l = k ? l "/" $0 : $0; k++
-			}
-			END { if (k) emit(l) }' "$RUN/$s.data" > "$out.tmp"
+		{
+			lines40 "nftset=/" "/4#inet#detour#$set4${set6:+,6#inet#detour#$set6}" < "$RUN/$s.data" | awk -v direct="$drc" '
+				{ print }
+				# AAAA -> the discard prefix (see dns.uc)
+				!direct { l = $0; sub(/^nftset=\//, "", l); sub(/\/4#.*$/, "", l); print "address=/" l "/100::" }'
+		} > "$out.tmp"
 		if cmp -s "$out.tmp" "$out"; then rm -f "$out.tmp"; else mv "$out.tmp" "$out"; changed=1; fi
 	done < "$RUN/.targets"
 	for f in "$dir"/detour-list-*.conf; do
@@ -426,23 +550,38 @@ for dir in $dirs; do
 		s=${f##*/detour-list-}; s=${s%.conf}
 		[ "${keep#* $s }" = "$keep" ] && { rm -f "$f"; changed=1; }
 	done
+	for tgt in $BTGTS; do
+		out="$dir/detour-block-$tgt.conf"
+		if cmp -s "$RUN/.block_$tgt.conf" "$out"; then :; else cp "$RUN/.block_$tgt.conf" "$out.tmp" && mv "$out.tmp" "$out"; bchanged=1; fi
+	done
+	for f in "$dir"/detour-block-*.conf; do
+		[ -e "$f" ] || continue
+		t=${f##*/detour-block-}; t=${t%.conf}
+		case "$BTGTS" in *" $t "*) ;; *) rm -f "$f"; bchanged=1 ;; esac
+	done
+done
+for f in "$RUN"/.block_p*.conf; do
+	[ -e "$f" ] || continue
+	t=${f##*/.block_}; t=${t%.conf}
+	case "$BTGTS" in *" $t "*) ;; *) rm -f "$f" "$RUN/.block_$t.list" "$RUN/.block_$t.stat" "$RUN/.block_$t.conflicts" "$RUN/.allow_$t" ;; esac
 done
 # at boot (--restore, before dnsmasq has started) dnsmasq reads the files itself; otherwise one restart at a time,
 # never left stopped (dnsmasq-restart)
-if [ "$changed" = 1 ]; then
+if [ "$changed" = 1 ] || [ "$bchanged" = 1 ]; then
 	[ "$RESTORE" = 1 ] && ! pidof dnsmasq >/dev/null || /usr/libexec/detour/dnsmasq-restart
 fi
-# the domain lists changed too (dnsmasq has just restarted with them): the next connections ask again and
-# take the new way
+# the domain lists of the policies that route changed too (dnsmasq has just restarted with them): the next
+# connections ask again and take the new way. Not for a Block policy's (an ad list changes every night): what it
+# blocks is never connected to
 if [ "$RESTORE" = 0 ] && { [ "$grew" = 1 ] || [ "$changed" = 1 ]; }; then
 	n=$(/usr/sbin/detour flows-reset 2>/dev/null)
 	logger -t detour "lists changed: direct connections of the home networks reset (${n:-0}), they go by the new lists"
 fi
 # snapshots of lists that are gone from the config
-for f in "$SNAP"/*.snap; do
+for f in "$SNAP"/*.snap "$SNAP"/*.snap.gz; do
 	[ -e "$f" ] || continue
-	s=${f##*/}; s=${s%.snap}
-	[ "$(uci -q get detour."$s")" = list ] || rm -f "$f" "$SNAP/$s.kind" "$SNAP/$s.src" "$SNAP/$s.shrunk" "$RUN/$s.data" "$RUN/$s.kind" "$RUN/$s.status"
+	s=${f##*/}; s=${s%.gz}; s=${s%.snap}
+	[ "$(uci -q get detour."$s")" = list ] || rm -f "$f" "$SNAP/$s.kind" "$SNAP/$s.src" "$SNAP/$s.shrunk" "$RUN/$s.data" "$RUN/$s.kind" "$RUN/$s.status" "$RUN/$s.allow"
 done
 # and what the shrink check keeps of a list too big for a snapshot
 for f in "$SNAP"/*.src; do

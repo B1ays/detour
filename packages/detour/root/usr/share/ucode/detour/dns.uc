@@ -56,7 +56,7 @@ export function wan_dns() {
 // server names the enabled engines dial ({ host, via_dev }): sing-box "server", Xray vnext/servers
 // "address", read straight from the engines' outbound files (this module is on the early-boot path of
 // detour-fw and imports no engine code)
-function engine_hosts() {
+export function engine_hosts() {
 	const c = cursor(), out = [], seen = {};
 	c.foreach('detour', 'engine', function(s) {
 		if (s.enabled == '0' || !s.outbound) return;
@@ -78,7 +78,7 @@ function engine_hosts() {
 		}
 	});
 	return out;
-}
+};
 
 // DNS of the proxy engines' own servers, around the tunnels: an engine chained to another exit asks
 // through that exit (dnsmasq "@device"), the others ask the provider's DNS directly. Without this, with

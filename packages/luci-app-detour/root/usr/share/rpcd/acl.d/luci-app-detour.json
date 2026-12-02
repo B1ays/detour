@@ -39,6 +39,7 @@
 					"site_explain",
 					"connections",
 					"conn_failed",
+					"ads_state",
 					"report",
 					"dns_log",
 					"pkg_list",
@@ -106,7 +107,8 @@
 					"logs_state",
 					"dns_check",
 					"conn_close",
-					"conn_failed_clear"
+					"conn_failed_clear",
+					"ads_stats_clear"
 				]
 			},
 			"uci": [

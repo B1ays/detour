@@ -46,6 +46,19 @@
 			]
 		}
 	},
+	"admin/services/detour/ads": {
+		"title": "Ads",
+		"order": 3,
+		"action": {
+			"type": "view",
+			"path": "detour/ads"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-detour-admin"
+			]
+		}
+	},
 	"admin/services/detour/exits": {
 		"title": "Exits",
 		"order": 6,

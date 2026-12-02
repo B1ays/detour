@@ -868,3 +868,52 @@ textarea.detour-code.detour-json {
 	.detour-wz-row > span:first-child { grid-column: 1 / -1; font-size: .9em; }
 	.detour-wz-tile, .detour-wz-opt, .detour-wz-foot .btn { min-height: 44px; }
 }
+
+/* "Ads": the statistics (tiles, bars by the hour or the day, the top domains and devices), the catalogue of lists */
+.detour-ads-off { opacity: .5; pointer-events: none; }
+.detour-ads-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; margin: 0 0 1rem; }
+.detour-ads-tile { padding: .6rem .8rem; border: 1px solid rgba(128, 128, 128, .3); border-radius: 6px; }
+.detour-ads-tile strong { display: block; font-size: 1.5rem; line-height: 1.3; overflow-wrap: anywhere; }
+.detour-ads-chart { margin: 0 0 1rem; }
+.detour-ads-bars { display: flex; align-items: flex-end; gap: 2px; height: 7rem; border-bottom: 1px solid rgba(128, 128, 128, .35); }
+.detour-ads-bar { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; }
+.detour-ads-bar > div { width: 100%; background: var(--primary-color-high, #1e88e5); border-radius: 2px 2px 0 0; opacity: .85; }
+.detour-ads-xl { display: flex; justify-content: space-between; font-size: .85em; opacity: .7; }
+.detour-ads-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem 2rem; }
+.detour-ads-rows { display: flex; flex-direction: column; gap: .35rem; margin: 0 0 .6rem; }
+.detour-ads-row { display: flex; align-items: center; gap: .6rem; padding: .3rem 0; border-bottom: 1px solid rgba(128, 128, 128, .15); }
+.detour-ads-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.detour-ads-name .detour-share { width: 100%; max-width: 16rem; margin-top: .25rem; }
+.detour-ads-n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.detour-ads-lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .75rem; margin: 0 0 1rem; }
+.detour-ads-list { display: flex; gap: .6rem; align-items: flex-start; padding: .7rem .8rem; border: 1px solid rgba(128, 128, 128, .3); border-radius: 6px; cursor: pointer; font-weight: normal; }
+.detour-ads-list.on { border-color: var(--primary-color-high, #1e88e5); }
+.detour-ads-list input { margin-top: .25rem; flex: none; }
+.detour-ads-list .detour-badge { margin-left: .4rem; }
+.detour-ads-mem { display: flex; flex-direction: column; gap: .35rem; margin: 1rem 0; }
+.detour-ads-mem .detour-share { width: 100%; max-width: 32rem; height: .5rem; border-radius: 999px; }
+.detour-ads-upd { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.detour-ads-upd select { width: auto; }
+.detour-ads-fold { margin-top: .75rem; }
+.detour-ads-note { margin: 1.5rem 0 0; padding: 0; }
+.detour-ads-head { display: flex; flex-direction: column; gap: .4rem; padding: var(--section-inset, 1rem); }
+.detour-ads-head .alert-message { margin: .4rem 0 0; }
+.detour-ads-pager { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; margin-top: .25rem; }
+.detour-ads-fold { border: 1px solid rgba(128, 128, 128, .3); border-radius: 6px; }
+.detour-ads-fold-head { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.2rem; padding: .35rem .75rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.detour-ads-fold-title { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
+.detour-ads-fold-title .detour-muted { font-size: .9em; }
+.detour-ads-chev { color: var(--primary-color-high, #1e88e5); font-size: .85em; }
+.detour-ads-auto { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: .35rem .75rem; margin: 0; padding: .4rem .75rem .65rem; border-top: 1px solid rgba(128, 128, 128, .2); font-size: .9em; }
+.detour-ads-auto dt { font-weight: normal; opacity: .85; }
+.detour-ads-auto dd { margin: 0; font-family: monospace; opacity: .7; overflow-wrap: anywhere; }
+.detour-ads-foot-note { margin: 0; }
+.detour-ads-foot-actions { margin-top: 1rem; }
+.detour-ads-limits { margin: 0 0 0 1.4rem; padding: 0; }
+.detour-ads-limits li { list-style: disc outside; display: list-item; margin: .15rem 0; }
+@media (max-width: 600px) {
+	.detour-ads-row { flex-wrap: wrap; }
+	.detour-ads-row .btn { min-height: 40px; }
+	.detour-ads-auto { grid-template-columns: minmax(0, 1fr); }
+	.detour-ads-auto dd { margin-bottom: .3rem; }
+}

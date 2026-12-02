@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as uloop from 'uloop';
 import * as core from 'detour.core';
 import * as traffic from 'detour.traffic';
+import * as adstats from 'detour.adstats';
 import { cursor } from 'uci';
 
 const DIR = core.RUN + '/dnsnames';
@@ -55,7 +56,14 @@ function read() {
 		if (!fh) continue;
 		fh.seek(off);
 		let l;
+		const names_on = mode() != 'off';
 		while ((l = fh.read('line')) != null && length(l)) {
+			// ad blocking (-vv puts the question in): "192.168.1.1.53 > 192.168.1.145.47947: [...] 45915 NXDomain q: A? x.ads.example. 0/0/0 (38)"
+			if (adstats.enabled()) {
+				const a = match(l, /\.53 > ([0-9a-fA-F.:]+)\.[0-9]+: (\[[^\]]*\] )?[0-9]+[^ ]*( [A-Za-z]+)? q: ([A-Z0-9]+)\? ([^ ]+)\. ([0-9]+\/[0-9]+\/[0-9]+)/);
+				if (a) adstats.seen(lc(a[1]), a[4], lc(a[5]), a[3] == ' NXDomain' && a[6] == '0/0/0');
+			}
+			if (!names_on) continue;
 			// "192.168.1.1.53 > 192.168.1.145.54734: 64119 2/0/0 www.github.com. CNAME github.com., github.com. A 140.82.121.3 (62)"
 			// over IPv6 (-v): "fd5e::1.53 > fd5e::26e.52211: [bad udp cksum 0x2547 -> 0x648a!] 30955 4/0/0 dl.acronis.com. CNAME ..."
 			// (the checksum the network card fills in later); some versions put the question in: "q: A? name."
@@ -77,7 +85,7 @@ function read() {
 }
 
 function start() {
-	if (cap || !available() || mode() == 'off') return;
+	if (cap || !available() || (mode() == 'off' && !adstats.enabled())) return;
 	const devs = keys(traffic.home_devs() ?? {});
 	fs.mkdir(core.RUN); fs.mkdir(DIR);
 	// a reading left by a daemon that did not end cleanly (a crash, kill -9) would run on beside this one
@@ -95,7 +103,7 @@ function start() {
 		cap.files[f] = 0;
 		// the answers of any DNS server to the devices (the router's, or one they ask past it)
 		// tcpdump ended by itself (killed, the device gone): what it wrote is read, the reading starts anew in 30 s
-		const p = uloop.process('/bin/sh', [ '-c', sprintf("echo $ > %s.pid; exec tcpdump -i %s -n -l -v -s 1500 -B 256 'udp src port 53' >> %s 2>/dev/null", f, core.shq(d), f) ], {}, function() {
+		const p = uloop.process('/bin/sh', [ '-c', sprintf("echo $$ > %s.pid; exec tcpdump -i %s -n -l -vv -s 1500 -B 256 'udp src port 53' >> %s 2>/dev/null", f, core.shq(d), f) ], {}, function() {
 			if (cap !== mine) return;
 			read();
 			stop();
@@ -106,11 +114,14 @@ function start() {
 	if (!length(cap.procs)) { cap = null; return; }
 	cap.timer = uloop.timer(30000, function() {
 		if (!cap) return;
-		if (mode() != 'always' && time() - used > IDLE) { stop(); return; }
+		if (mode() != 'always' && !adstats.enabled() && time() - used > IDLE) { stop(); return; }
 		if (read()) { stop(); start(); return; }
 		if (cap) cap.timer.set(30000);
 	});
 }
+
+// what came since the last reading, read now (the "Ads" page: its counts up to the moment)
+export function poll() { if (cap && read()) { stop(); start(); } };
 
 // the page is looked at: the capture runs (or starts), what came is read
 export function touch() {
@@ -124,7 +135,7 @@ export function touch() {
 export function boot() {
 	// (anew: the home networks may have changed; what was read stays)
 	if (cap) { read(); stop(); }
-	if (mode() == 'always') start();
+	if (mode() == 'always' || adstats.enabled()) start();
 };
 
 // reverse records of addresses that have no name, a few at a time in the background (dnsmasq answers them)

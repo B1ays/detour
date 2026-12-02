@@ -125,7 +125,7 @@ export function apply(cfg, active) {
 export function has_lists() {
 	let n = 0;
 	cursor().foreach('detour', 'list', () => { n++; });
-	return n > 0 || length(fs.glob('/tmp/dnsmasq*.d/detour-list-*.conf') ?? []) > 0 || length(fs.glob(core.RUN + '/lists/*.data') ?? []) > 0;
+	return n > 0 || length(fs.glob('/tmp/dnsmasq*.d/detour-list-*.conf') ?? []) > 0 || length(fs.glob('/tmp/dnsmasq*.d/detour-block-*.conf') ?? []) > 0 || length(fs.glob(core.RUN + '/lists/*.data') ?? []) > 0;
 };
 
 // early boot (START before dnsmasq): table + sets exist before dnsmasq starts filling them

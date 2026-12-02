@@ -2,6 +2,8 @@
 // Measured on the lab (OpenWrt, dnsmasq-full, nftables), 100 000 entries each:
 //   a domain: ~200 B in every dnsmasq instance (its nftset/address rules) + ~90 B of files in /tmp (the data and
 //     the conf-dir file of every instance) -> counted as 300 B per instance;
+//   a domain of a "Block" policy: ~76 B in every dnsmasq instance (an address=/x/ rule; nftset rules cost more) -
+//     counted as 100 B per instance;
 //   a CIDR: ~90 B in the kernel's hash sets (one per prefix length; an interval set took ~300 B) + its data file
 //     -> counted as 150 B.
 // Rounded up on purpose: erring high only refuses a list a little earlier.
@@ -21,7 +23,15 @@ import { RUN } from 'detour.core';
 const LISTS = RUN + '/lists';
 const MB = 1048576;
 const TMP_FLOOR = 24 * MB;
-export const COST = { domain: 300, cidr: 150 };
+export const COST = { domain: 300, block: 100, cidr: 150 };
+
+// the targets of "Block" policies ("p<id>"): their domain lists are only address=/x/ rules
+function block_targets() {
+	const t = {};
+	cursor().foreach('detour', 'policy', (p) => { if (p.action == 'block' && p.id) t['p' + p.id] = true; });
+	return t;
+}
+function eff(kind, target, bt) { return (kind == 'domain' && (bt ?? block_targets())[target]) ? 'block' : kind; }
 
 function meminfo() {
 	const m = {};
@@ -41,6 +51,7 @@ export function instances() {
 
 export function cost(kind, n, inst) {
 	n = int(n ?? 0);
+	if (kind == 'block') return n * COST.block * (inst ?? instances());
 	return (kind == 'domain') ? n * COST.domain * (inst ?? instances()) : n * COST.cidr;
 };
 
@@ -61,7 +72,7 @@ export function current(name) {
 	const kind = trim(fs.readfile(sprintf('%s/%s.kind', LISTS, name)) ?? '') || 'cidr';
 	let st = null;
 	try { st = json(fs.readfile(sprintf('%s/%s.status', LISTS, name)) ?? 'null'); } catch (e) { }
-	return { kind, n: (type(st?.count) == 'int') ? st.count : lines(data) };
+	return { kind: eff(kind, st?.target), n: (type(st?.count) == 'int') ? st.count : lines(data) };
 };
 
 function opt_mb(c, k) {
@@ -84,7 +95,7 @@ export function budget() {
 	}
 	const left = max(0, min(cap - used, m.avail - reserve));
 	return { total: m.total, avail: m.avail, cap, reserve, own_reserve: own_reserve != null, used, left, instances: inst,
-		per: { domain: COST.domain * inst, cidr: COST.cidr } };
+		per: { domain: COST.domain * inst, block: COST.block * inst, cidr: COST.cidr } };
 };
 
 // MB with one decimal: what is needed rounded up, what is left rounded down (never "needs 2, 2 left")
@@ -113,6 +124,7 @@ function transient(kind, n, target, inst) {
 export function check(name, kind, n, target, accepted) {
 	const b = budget();
 	const old = current(name);
+	kind = eff(kind, target);
 	const now = cost(kind, n, b.instances), was = cost(old.kind, old.n, b.instances);
 	const delta = now - was;
 	if (delta <= 0) return null;   // as big as before or smaller: never refused
@@ -130,8 +142,9 @@ export function check(name, kind, n, target, accepted) {
 };
 
 // what list <name> adds when it becomes <n> entries of <kind> (bytes, 0 when it does not grow)
-export function delta(name, kind, n) {
+export function delta(name, kind, n, target) {
 	const inst = instances(), old = current(name);
+	kind = eff(kind, target);
 	return max(0, cost(kind, n, inst) - cost(old.kind, old.n, inst));
 };
 

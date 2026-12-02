@@ -216,7 +216,7 @@ case 'lists-mem': {
 		const why = listmem.check(ARGV[2], ARGV[3], int(ARGV[4] ?? 0), ARGV[5], int(ARGV[6] ?? 0));
 		if (why) { print(why, '
 '); exit(1); }
-		print(listmem.delta(ARGV[2], ARGV[3], int(ARGV[4] ?? 0)), '
+		print(listmem.delta(ARGV[2], ARGV[3], int(ARGV[4] ?? 0), ARGV[5]), '
 ');   // what it adds: the caller sums a run
 		exit(0);
 	}

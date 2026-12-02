@@ -31,6 +31,7 @@ import { parse_key as warppick_key } from 'detour.warppool';
 import { _ } from 'detour.i18n';
 import * as conns from 'detour.conns';
 import * as dnsnames from 'detour.dnsnames';
+import * as adstats from 'detour.adstats';
 import * as failed from 'detour.failed';
 import * as syscheck from 'detour.syscheck';
 
@@ -419,12 +420,64 @@ function forget_domains(gone) {
 	});
 }
 
+// "Speed" (below, at speed_sh)
+const SPEED_URLS = [ 'http://fsn1-speed.hetzner.com/1GB.bin', 'https://speed.cloudflare.com/__down?bytes=25000000' ];
+const SPEED_N = 4, SPEED_T = 10, SPEED_WARM = 2;
+function speed_urls() { const u = cursor().get('detour', 'main', 'speed_url'); return u ? [ u ] : SPEED_URLS; }
+
+// Hosts Detour itself needs, never blocked by the ad lists (a list that has an exit's server, the source of a list or
+// the speed test would break Detour): "<group>\t<host>" in /tmp/detour/lists/.autoallow, read by lists-update. true
+// when they changed (the block files are made anew).
+const AUTOALLOW = core.RUN + '/lists/.autoallow';
+const AUTO_FIXED = {
+	detour: [ 'api.github.com', 'github.com', 'raw.githubusercontent.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'codeload.github.com' ],
+	notify: [ 'api.telegram.org' ],
+	warp: [ 'api.cloudflareclient.com' ],
+	checks: [ 'www.gstatic.com' ],
+};
+function autoallow_write() {
+	const c = cursor(), out = [], seen = {};
+	const add = (g, h) => {
+		h = lc(h ?? '');
+		if (!match(h, /^[a-z0-9_.-]+\.[a-z][a-z0-9-]*$/) || seen[h]) return;
+		seen[h] = true; push(out, g + '\t' + h);
+	};
+	const url = (g, u) => { const m = match(u ?? '', /^[A-Za-z0-9+]+:\/\/([^\/?#]*@)?([A-Za-z0-9_.-]+)/); if (m) add(g, m[2]); };
+	const list = (v) => (type(v) == 'array') ? v : (v != null ? [ v ] : []);
+	for (let h in dns.engine_hosts()) add('engines', h.host);   // (they have server lines of their own: dns.uc)
+	for (let n, s in c.get_all('network') ?? {}) if (type(s) == 'object' && s.endpoint_host) add('exits', s.endpoint_host);
+	for (let e in cfg?.exits ?? []) url('exits', e.probe);
+	c.foreach('detour', 'subscription', (s) => { for (let u in list(s.url)) url('subscriptions', u); });
+	c.foreach('detour', 'list', (s) => { for (let u in list(s.url)) url('lists', u); });
+	for (let u in speed_urls()) url('speed', u);
+	url('checks', c.get('detour', 'main', 'urltest_url'));
+	for (let s in list(c.get('system', 'ntp', 'server'))) add('ntp', s);
+	url('notify', c.get('detour', 'notify', 'ntfy_url') ?? 'https://ntfy.sh');
+	for (let s in cfg?.main?.dns_servers ?? []) url('dns', s);
+	for (let f in [ '/etc/apk/repositories', ...(fs.glob('/etc/apk/repositories.d/*.list') ?? []), ...(fs.glob('/etc/opkg/*.conf') ?? []) ])
+		for (let l in split(fs.readfile(f) ?? '', '\n')) { const m = match(l, /(https?:\/\/[^ ]+)/); if (m) url('packages', m[1]); }
+	for (let g, hs in AUTO_FIXED) for (let h in hs) add(g, h);
+	const text = join('\n', out) + '\n';
+	if (fs.readfile(AUTOALLOW) == text) return false;
+	fs.mkdir(core.RUN); fs.mkdir(core.RUN + '/lists');
+	fs.writefile(AUTOALLOW, text);
+	return true;
+}
+
+// the ad blocking policy (option ads '1'): null when there is none
+function ads_policy() {
+	let p = null;
+	cursor().foreach('detour', 'policy', (s) => { if (s.ads == '1' && !p) p = s; });
+	return p;
+}
+
 // lists-update --missing (the sets for the current config, lists without data downloaded). Policies a list left
 // (list_drop) have their flows reset when a run that started after that is over: by then their sets no longer have
 // its addresses. One queued while a run was going gets another run.
+let lists_again = false;   // asked for while a run was going: one more when it ends (it may predate the change)
 function lists_run() {
-	if (lists_busy) return;
-	lists_busy = true;
+	if (lists_busy) { lists_again = true; return; }
+	lists_busy = true; lists_again = false;
 	const seen = list_seq;   // the drops queued so far: this run rebuilds their sets
 	uloop.process('/usr/libexec/detour/lists-update', [ '--missing' ], {}, function(code) {
 		lists_busy = false;
@@ -434,7 +487,7 @@ function lists_run() {
 			delete list_drop[id];
 			if (pol_ids?.[id]) ev(sprintf('a list left policy %s: its flows reset (%d)', d.name, net.flush_policy_all(int(id))));
 		}
-		if (again) lists_run();
+		if (again || lists_again) lists_run();
 	});
 }
 
@@ -475,6 +528,14 @@ function load_all(reason) {
 	// its direct flows would stay direct (pinned by podirect), so they are dropped
 	for (let n, id in opened) net.flush_conntrack_policy(id, 0);
 	opened = {};
+	// ad blocking: its answers counted (the reading of the DNS answers runs while it is on), the hosts Detour needs kept
+	// out of its lists (a change: the block files anew - lists_run below, or one of its own)
+	let ads_new = false;
+	try {
+		const ap = ads_policy();
+		adstats.set_on(ap && ap.enabled != '0' && ap.action == 'block');
+		ads_new = autoallow_write();
+	} catch (x) { core.log('ads: ' + x); }
 	try { dnsnames.boot(); } catch (x) { core.log('dns names: ' + x); }
 	try { failed.boot(); } catch (x) { core.log('failed connections: ' + x); }
 	// the rules were rendered with a balanced policy on one exit: evaluate() spreads it again
@@ -584,7 +645,7 @@ function load_all(reason) {
 				function() { subs_busy = false; });
 		}
 	}
-	if (fw.has_lists() || length(list_drop)) lists_run();
+	if (fw.has_lists() || length(list_drop) || ads_new) lists_run();
 	return res;
 }
 
@@ -927,10 +988,8 @@ function wan_dev() {
 // carried after the first SPEED_WARM s (the start of TCP, the connections): the test and everything else meanwhile -
 // what it can carry (cap: the balanced policies that follow the speed use it). The first source that gives data
 // in 3 s is taken (main.speed_url: only that one).
-const SPEED_URLS = [ 'http://fsn1-speed.hetzner.com/1GB.bin', 'https://speed.cloudflare.com/__down?bytes=25000000' ];
-const SPEED_N = 4, SPEED_T = 10, SPEED_WARM = 2;
+// (SPEED_URLS, SPEED_N, SPEED_T, SPEED_WARM, speed_urls: above lists_run - the hosts Detour needs use them)
 let speed_busy = false;
-function speed_urls() { const u = cursor().get('detour', 'main', 'speed_url'); return u ? [ u ] : SPEED_URLS; }
 
 // the shell of a test: curl (with its options: the device, or a config file) into f - "url <u>", a line of bytes per
 // download, "rx <bytes> <uptime>" twice when rx names the device's counter, "t <uptime>" at the start and the end
@@ -1377,7 +1436,7 @@ rate_timer = uloop.timer(RATE_STEP * 1000, function() {
 const S = { ubus_rpc_session: '' };
 // every call into the verbose log (status and the other read-only polls of the pages too: a page left open
 // would fill the log with them, so those are left out)
-const QUIET = { connections: true, conn_failed: true, syscheck: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
+const QUIET = { connections: true, conn_failed: true, ads_state: true, syscheck: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
 // (a function of its own per method: a closure made in the loop would see the loop's last name)
 function logged_call(name, call) {
 	return function(req) {
@@ -1505,6 +1564,88 @@ function conn_failed(req) {
 	return r;
 }
 
+// The "Ads" page: the ad blocking policy (option ads '1', a "Block" policy LuCI makes on the first switch-on), its
+// lists and their state, the memory, what the lists hold after merging, the conflicts with the policies that route
+// (but the ones the owner let be blocked: list keep), the hosts Detour keeps out of the lists, the statistics.
+function ads_lists_dir() { return core.RUN + '/lists'; }
+function ads_sources(names, lists) {
+	const out = {}, pats = {}, files = {};
+	for (let l in lists) { const f = ads_lists_dir() + '/' + l.name + '.data'; if (fs.access(f)) files[f] = l.label ?? l.name; }
+	if (!length(names) || !length(files)) return out;
+	for (let n in names) { let d = n; while (index(d, '.') > 0) { pats[d] = true; d = substr(d, index(d, '.') + 1); } }
+	const pf = core.RUN + '/ads-pats';
+	fs.writefile(pf, join('\n', keys(pats)) + '\n');
+	const p = fs.popen('grep -HFx -f ' + core.shq(pf) + ' ' + join(' ', map(keys(files), (f) => core.shq(f))) + ' 2>/dev/null', 'r');
+	const text = p ? (p.read('all') ?? '') : '';
+	if (p) p.close();
+	fs.unlink(pf);
+	const has = {};   // domain in a list -> [ list labels ]
+	for (let l in split(text, '\n')) {
+		const i = rindex(l, ':');
+		if (i < 0) continue;
+		const d = substr(l, i + 1), lab = files[substr(l, 0, i)];
+		if (lab && index(has[d] ??= [], lab) < 0) push(has[d], lab);
+	}
+	for (let n in names) {
+		let d = n;
+		while (true) {
+			if (has[d]) { out[n] = has[d]; break; }
+			const i = index(d, '.');
+			if (i < 0) break;
+			d = substr(d, i + 1);
+		}
+	}
+	return out;
+}
+function ads_state(req) {
+	const c = cursor(), ap = ads_policy();
+	const list = (v) => (type(v) == 'array') ? v : (v != null ? [ v ] : []);
+	const period = index([ 'day', 'week', 'month' ], req.args.period) >= 0 ? req.args.period : 'day';
+	try { dnsnames.poll(); } catch (e) { }
+	const out = { policy: null, lists: [], period, stats: adstats.report(period, 10), counting: adstats.enabled(),
+		tcpdump: dnsnames.available(), mem: null, block: null, conflicts: [], exceptions: 0, autoallow: {}, busy: lists_busy };
+	try { const b = listmem.budget(); out.mem = { cap: b.cap, used: b.used, left: b.left, per: b.per }; } catch (e) { }
+	// (the exits by their names: the page shows no server address)
+	for (let l in split(fs.readfile(AUTOALLOW) ?? '', '\n')) {
+		const m = split(l, '\t');
+		if (length(m) != 2) continue;
+		if (m[0] == 'engines' || m[0] == 'exits') { out.autoallow.exits = map(filter(cfg?.exits ?? [], (e) => e.enabled), (e) => e.label ?? e.name); continue; }
+		push(out.autoallow[m[0]] ??= [], m[1]);
+	}
+	// the devices by their addresses
+	const dv = {};
+	try { for (let d in devices.list().devices ?? []) for (let ip in d.ips ?? []) dv[ip] = d.label ?? d.name ?? d.hostname; } catch (e) { }
+	for (let d in out.stats.devices) d.name = dv[d.ip];
+	out.stats.top = map(out.stats.top, (x) => ({ name: x[0], n: x[1], lists: [] }));
+	if (!ap) return out;
+	const tgt = 'p' + int(ap.id), keep = {};
+	for (let k in list(ap.keep)) keep[k] = true;
+	out.policy = { name: ap['.name'], id: int(ap.id), enabled: ap.enabled != '0', allow: list(ap.allow), keep: list(ap.keep) };
+	const st = {};
+	for (let s in lists_status()) st[s.name] = s;
+	c.foreach('detour', 'list', (s) => {
+		if (s.policy != ap['.name']) return;
+		const n = s['.name'], x = st[n] ?? {};
+		const ex = length(filter(split(fs.readfile(ads_lists_dir() + '/' + n + '.allow') ?? '', '\n'), (l) => length(l)));
+		out.exceptions += ex;
+		push(out.lists, { name: n, label: s.label, url: list(s.url), enabled: s.enabled != '0', every: int(s.every ?? 0) || 0,
+			ok: x.ok, count: x.count, ts: x.ts, message: x.message, exceptions: ex });
+	});
+	const bs = split(trim(fs.readfile(ads_lists_dir() + '/.block_' + tgt + '.stat') ?? ''), ' ');
+	if (length(bs) == 2) out.block = { raw: int(bs[0]), n: int(bs[1]) };
+	const pl = {};
+	for (let p in cfg?.policies ?? []) pl[p.name] = p.label ?? p.name;
+	for (let l in split(fs.readfile(ads_lists_dir() + '/.block_' + tgt + '.conflicts') ?? '', '\n')) {
+		const m = split(l, ' ');
+		if (length(m) < 4 || keep[m[0]]) continue;
+		push(out.conflicts, { domain: m[0], policy: m[1], policy_label: pl[m[1]] ?? m[1], list: m[2] == '-' ? null : m[2], blocked_as: m[3] });
+	}
+	out.conflicts_capped = length(split(trim(fs.readfile(ads_lists_dir() + '/.block_' + tgt + '.conflicts') ?? ''), '\n')) >= 500;
+	const src = ads_sources(map(out.stats.top, (x) => x.name), filter(out.lists, (l) => l.enabled));
+	for (let x in out.stats.top) x.lists = src[x.name] ?? [];
+	return out;
+}
+
 // a short text for support: versions, the state of exits, policies, DNS, lists and subscriptions, the checks that are not
 // ok, the last events. No addresses of servers, no keys, no links.
 function report() {
@@ -1564,7 +1705,7 @@ conn.publish('detour', logged({
 	warp_use:        { call: (req) => warppick_key(req.args.endpoint) ? warp_ask(req, [ 'use=' + req.args.endpoint ]) : { error: 'not an address' }, args: { name: '', endpoint: '', ...S } },
 	warp_drop:       { call: (req) => warppick_key(req.args.endpoint) ? warp_ask(req, [ 'drop=' + req.args.endpoint ]) : { error: 'not an address' }, args: { name: '', endpoint: '', ...S } },
 	// backup / restore of Detour's settings (backup.uc); the password reaches the CLI in a file of mode 600
-	backup_create:   { call: (req) => backup_job(req, () => { try { traffic.flush(); } catch (e) { } return [ 'backup', BACKUP_OUT ]; }), args: { password: '', ...S } },
+	backup_create:   { call: (req) => backup_job(req, () => { try { traffic.flush(); adstats.flush(); } catch (e) { } return [ 'backup', BACKUP_OUT ]; }), args: { password: '', ...S } },
 	backup_check:    { call: (req) => backup_job(req, () => [ 'restore', RESTORE_IN ]), args: { password: '', ...S } },
 	backup_restore:  { call: (req) => backup_job(req, () => { try { traffic.flush(); } catch (e) { } return [ 'restore', RESTORE_IN, '--apply' ]; }, true), args: { password: '', ...S } },
 	sub_update:      { call: (req) => cli_job(req, [ 'sub-update', ...(length(req.args.name ?? '') ? [ req.args.name ] : []) ]), args: { name: '', ...S } },
@@ -1607,7 +1748,7 @@ conn.publish('detour', logged({
 	pkg_list:        { call: () => pkgs.list(), args: { ...S } },
 	pkg_job:         { call: () => ({ job: pkgs.job() }), args: { ...S } },
 	pkg_run:         { call: (req) => pkgs.start(req.args.action, req.args.packages), args: { action: '', packages: '', ...S } },
-	lists_update:    { call: (req) => cli_job(req, [ 'lists-update', ...(length(req.args.name ?? '') ? [ req.args.name ] : []) ]), args: { name: '', ...S } },
+	lists_update:    { call: (req) => cli_job(req, [ 'lists-update', ...(length(req.args.name ?? '') ? split(trim(req.args.name), /[ ]+/) : []) ]), args: { name: '', ...S } },
 	// the log: its level (verbose ends by itself after 24 h) and an archive of everything for a diagnosis
 	log_level:       { call: (req) => length(req.args.level ?? '') ? set_log_level(req.args.level) : log_state(), args: { level: '', ...S } },
 	logs_archive:    { call: () => logs_start(), args: { ...S } },
@@ -1618,6 +1759,8 @@ conn.publish('detour', logged({
 	conn_close:      { call: (req) => conns.close(req.args), args: { src: '', dst: '', proto: '', sport: 0, dport: 0, ...S } },
 	conn_failed:     { call: (req) => conn_failed(req), args: { ip: '', ...S } },
 	conn_failed_clear: { call: () => failed.clear(), args: { ...S } },
+	ads_state:       { call: (req) => ads_state(req), args: { period: '', ...S } },
+	ads_stats_clear: { call: () => adstats.clear(), args: { ...S } },
 	syscheck:        { call: () => ({ checks: syscheck.check(cfg, { dns_plain, lists: lists_status() }) }), args: { ...S } },
 	report:          { call: () => report(), args: { ...S } },
 	// the checks of an exit over time (the chart on the policy page) and, for a kernel tunnel, its last handshake
@@ -1739,12 +1882,14 @@ iptick = uloop.timer(20000, function() {
 let ttick;
 ttick = uloop.timer(15000, function() {
 	try { traffic.tick(cfg, (n) => cursor().get('detour', n + '_eng', 'via')); } catch (x) { core.log('traffic: ' + x); }
+	try { adstats.tick(); } catch (x) { core.log('ad stats: ' + x); }
 	ttick.set(1000 * (int(cursor().get('detour', 'main', 'traffic_period') ?? 300) || 300));   // the lab tests use a short one
 });
 
 uloop.run();
 // SIGTERM (stop, reboot, upgrade) ends the loop: today's traffic so far goes to flash
 try { traffic.flush(); } catch (x) { }
+try { adstats.flush(); } catch (x) { }
 try { dnswatch.stop(); } catch (x) { }
 try { dnsnames.stop(); } catch (x) { }
 try { failed.stop(); } catch (x) { }

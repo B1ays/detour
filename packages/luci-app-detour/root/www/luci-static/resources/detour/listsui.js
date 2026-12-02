@@ -156,7 +156,7 @@ return baseclass.extend({
 
 	policySelect: function(cur) {
 		// "never through a tunnel" / "block": the direct / blocking policy, made on save when there is none yet
-		const opts = uci.sections('detour', 'policy').map(function(p) {
+		const opts = uci.sections('detour', 'policy').filter(function(p) { return !msg.isAds(p); }).map(function(p) {
 			const k = msg.policyKind(p), l = p.label || p['.name'];
 			return E('option', { 'value': p['.name'], 'selected': cur == p['.name'] ? '' : null },
 				k == 'block' ? _('block (the policy «%s»)').format(l) : (k == 'direct' ? _('never through a tunnel (the policy «%s»)').format(l) : _('through the policy «%s»').format(l)));
