@@ -101,6 +101,8 @@ i=0; while [ "$(bn)" -lt 2 ] && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done
 [ "$(S | jsonfilter -e '@.stats.top[@.name="example.com"].lists[0]')" = t49a ] && ok "the top names with their list" || bad "top: $(S | jsonfilter -e '@.stats.top')"
 [ "$(S | jsonfilter -e '@.stats.devices[0].ip')" = $CL ] && ok "by the device" || bad "devices: $(S | jsonfilter -e '@.stats.devices')"
 [ "$(S | jsonfilter -e '@.counting')" = true ] && ok "counting while blocking is on" || bad "counting: $(S | jsonfilter -e '@.counting')"
+B=$(ubus call detour ads_brief)
+[ "$(echo "$B" | jsonfilter -e '@.b')" = "$(S | jsonfilter -e '@.stats.b')" ] && [ "$(echo "$B" | jsonfilter -e '@.on')" = true ] && ok "ads_brief (the Overview): the same count, on" || bad "ads_brief: $B"
 
 echo "== conflicts with the policies that route"
 [ "$(S | jsonfilter -e '@.conflicts[@.domain="conf-t49.example"].policy')" = vpn ] && ok "conf-t49.example: blocked and in policy vpn" || bad "conflicts: $(S | jsonfilter -e '@.conflicts')"
@@ -187,4 +189,5 @@ sleep 2
 
 cleanup
 [ -z "$(ls /tmp/dnsmasq*.d/detour-block-* 2>/dev/null)" ] && [ ! -e /etc/detour/lists/t49c.snap.gz ] && ok "cleaned up" || bad "left behind"
+[ "$(ubus call detour ads_brief | jsonfilter -e '@.policy')" = false ] && ok "ads_brief: no policy" || bad "ads_brief without a policy"
 [ $FAIL = 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"

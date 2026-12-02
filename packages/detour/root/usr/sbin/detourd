@@ -1474,7 +1474,7 @@ rate_timer = uloop.timer(RATE_STEP * 1000, function() {
 const S = { ubus_rpc_session: '' };
 // every call into the verbose log (status and the other read-only polls of the pages too: a page left open
 // would fill the log with them, so those are left out)
-const QUIET = { connections: true, conn_failed: true, ads_state: true, syscheck: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
+const QUIET = { connections: true, conn_failed: true, ads_state: true, ads_brief: true, syscheck: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
 // (a function of its own per method: a closure made in the loop would see the loop's last name)
 function logged_call(name, call) {
 	return function(req) {
@@ -1679,6 +1679,15 @@ function dns_log(req) {
 	return r;
 }
 
+// the Overview's line: today's blocked answers, nothing else (ads_state reads the lists and the conflicts too)
+function ads_brief() {
+	const ap = ads_policy();
+	if (!ap) return { policy: false };
+	try { dnsnames.poll(); } catch (e) { }
+	const r = adstats.report('day', 0);
+	return { policy: true, on: ap.enabled != '0', paused_until: ads_paused_until(), counting: adstats.enabled(), q: r.q, b: r.b };
+}
+
 function ads_state(req) {
 	const c = cursor(), ap = ads_policy();
 	const list = (v) => (type(v) == 'array') ? v : (v != null ? [ v ] : []);
@@ -1842,6 +1851,7 @@ conn.publish('detour', logged({
 	conn_failed:     { call: (req) => conn_failed(req), args: { ip: '', ...S } },
 	conn_failed_clear: { call: () => failed.clear(), args: { ...S } },
 	ads_state:       { call: (req) => ads_state(req), args: { period: '', ...S } },
+	ads_brief:       { call: (req) => ads_brief(), args: { ...S } },
 	ads_stats_clear: { call: () => adstats.clear(), args: { ...S } },
 	ads_pause:       { call: (req) => ads_pause(req.args.minutes), args: { minutes: 0, ...S } },
 	syscheck:        { call: () => ({ checks: syscheck.check(cfg, { dns_plain, lists: lists_status() }) }), args: { ...S } },

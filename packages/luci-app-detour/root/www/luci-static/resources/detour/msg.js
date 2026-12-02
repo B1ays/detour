@@ -164,6 +164,8 @@ return baseclass.extend({
 		if ((m = line.match(/^a list left policy (\S+): its flows reset \((\d+)\)$/))) return _('A list left policy %s: its open connections were reset').format(L(m[1]));
 		if ((m = line.match(/^domains new in a policy: (\d+), (\d+) addresses, their direct flows reset \((\d+)\)$/)))
 			return _('Sites added to a policy: their addresses are known at once, open direct connections to them were reset');
+		if ((m = line.match(/^ad blocking: paused for (\d+) min$/))) return _('Ad blocking paused for %d min').format(+m[1]);
+		if (line == 'ad blocking: the pause is over') return _('Ad blocking: the pause is over, ads are blocked again');
 		if ((m = line.match(/^lists changed: direct connections of the home networks reset/))) return _('The lists changed: open direct connections were reset, they go by the new lists');
 		if ((m = line.match(/^WARP (\S+) moved to (\S+) \(colo (\S+), was (\S+)\)$/))) return _('WARP %s moved to point %s (was %s)').format(L(m[1]), m[3], m[4]);
 		if ((m = line.match(/^WARP (\S+): pool scan, (\d+) tried, (\d+) added, (\d+) dropped, (\d+) in the pool$/)))

@@ -16,6 +16,7 @@
 					"syscheck",
 					"rates",
 					"rates_history",
+					"ads_brief",
 						"warp_pool"
 				],
 				"luci": [

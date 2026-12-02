@@ -23,6 +23,7 @@ const callStatus = rpc.declare({ object: 'detour', method: 'status' });
 const callRates = rpc.declare({ object: 'detour', method: 'rates' });
 const callRatesHist = rpc.declare({ object: 'detour', method: 'rates_history' });
 const callCheck = rpc.declare({ object: 'detour', method: 'syscheck' });
+const callAdsBrief = rpc.declare({ object: 'detour', method: 'ads_brief' });
 
 // the country a name says: a flag (two regional indicator letters) or a two-letter code at its start ("DE-1")
 function nameCountry(s) {
@@ -363,6 +364,25 @@ return view.extend({
 		return E('pre', { 'id': 'detour-events', 'class': 'detour-log' }, ev.length ? ev.join('\n') : _('No events yet.'));
 	},
 
+	// ad blocking in one line: today's blocked share, a link to the "Ads" page; only while it is on
+	renderAds: function(r) {
+		const box = this.adsBox;
+		if (!box) return;
+		if (!r || !r.policy || !r.on) { box.style.display = 'none'; return; }
+		let text, cls = '';
+		if (r.paused_until > Date.now() / 1000) {
+			text = _('paused until %s, not blocked').format(new Date(r.paused_until * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+			cls = 'detour-warn-text';
+		}
+		else if (r.counting && r.q > 0)
+			text = _('blocked today: %d of %d requests (%d%%)').format(r.b, r.q, Math.round(r.b * 100 / r.q));
+		else if (r.counting) text = _('nothing blocked yet today');
+		else text = _('being blocked');
+		dom.content(box, [ _('Ads') + ': ', E('span', { 'class': cls }, text), ' ',
+			E('a', { 'href': L.url('admin/services/detour/ads') }, _('More →')) ]);
+		box.style.display = '';
+	},
+
 	render: function(st) {
 		const self = this;
 		const on = uci.get('detour', 'main', 'enabled') != '0';
@@ -385,7 +405,7 @@ return view.extend({
 		const body = E('div', {}, [
 			css(),
 			E('h2', {}, _('Detour')),
-			E('div', { 'class': 'cbi-section' }, [ E('div', { 'class': 'detour-node' }, [ E('div', { 'class': 'detour-result detour-lines' }, [ E('div', { 'class': 'detour-vpn-row' }, [ this.vpnSwitch(on), wzButton ]), this.renderIp(st), this.renderAlerts(st), wzButtonLow ]) ]) ]),
+			E('div', { 'class': 'cbi-section' }, [ E('div', { 'class': 'detour-node' }, [ E('div', { 'class': 'detour-result detour-lines' }, [ E('div', { 'class': 'detour-vpn-row' }, [ this.vpnSwitch(on), wzButton ]), this.renderIp(st), this.adsBox = E('div', { 'style': 'display:none' }), this.renderAlerts(st), wzButtonLow ]) ]) ]),
 			E('div', { 'class': 'cbi-section' }, this.chartBox()),
 			this.exitsCard = E('div', { 'class': 'cbi-section', 'style': 'display:none' }, [ E('h3', {}, _('By exit')), this.exitsSub, this.exitsTraffic ]),
 			E('div', { 'class': 'cbi-section' }, [ E('h3', {}, _('Exits')), this.renderExits(st) ]),
@@ -395,6 +415,9 @@ return view.extend({
 		const checks = function() { return L.resolveDefault(callCheck(), null).then(function(r) { if (r) dom.content(self.checksBox, self.renderChecks(r)); }); };
 		checks();
 		poll.add(checks, 60);
+		const ads = function() { return L.resolveDefault(callAdsBrief(), null).then(function(r) { self.renderAds(r); }); };
+		ads();
+		poll.add(ads, 60);
 		this.loadTraffic();
 		poll.add(function() { return self.loadTraffic(); }, 60);
 		poll.add(function() {
