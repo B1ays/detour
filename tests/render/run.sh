@@ -10,6 +10,13 @@ D=$(cd "$(dirname "$0")" && pwd)
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 if [ -n "$DETOUR_ROOT" ]; then cp -a "$DETOUR_ROOT"/. /; chmod +x /usr/sbin/detour; fi
 command -v detour >/dev/null || { echo "no detour here"; exit 1; }
+echo "== external Xray"
+ucode "$D/xray.uc" || bad "Xray socket attribution"
+XNFT=$(mktemp)
+if ucode -e "import { path_rules } from 'detour.xray'; print(path_rules(), '\\n');" > "$XNFT" &&
+   nft -c -f "$XNFT"; then ok "nft accepts the Xray observation rules"
+else bad "Xray observation rules"; fi
+rm -f "$XNFT"
 C=/etc/config/detour; SAVE=/tmp/render-test.saved
 [ -e "$C" ] && cp -p "$C" "$SAVE"
 restore() { if [ -e "$SAVE" ]; then mv "$SAVE" "$C"; else rm -f "$C"; fi; }

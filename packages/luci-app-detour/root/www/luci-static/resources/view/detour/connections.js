@@ -21,7 +21,7 @@ const E = function(tag, attr, data) {
 };
 
 const callConns = rpc.declare({ object: 'detour', method: 'connections', params: [ 'ip', 'limit' ] });
-const callClose = rpc.declare({ object: 'detour', method: 'conn_close', params: [ 'src', 'dst', 'proto', 'sport', 'dport' ] });
+const callClose = rpc.declare({ object: 'detour', method: 'conn_close', params: [ 'src', 'dst', 'proto', 'sport', 'dport', 'source', 'inode' ] });
 const callFailed = rpc.declare({ object: 'detour', method: 'conn_failed', params: [ 'ip' ] });
 const callFailedClear = rpc.declare({ object: 'detour', method: 'conn_failed_clear' });
 
@@ -46,12 +46,25 @@ function size(b) { return '%1024.1mB'.format(b || 0); }
 // an IPv4 address as a number, for sorting (192.168.1.10 after 192.168.1.9)
 function ipn(s) { return (s || '').split('.').reduce(function(a, b) { return a * 256 + (+b || 0); }, 0); }
 
+const XRAY = '@xray';
+function deviceLabel(x) { return x.source == XRAY ? 'Xray: —' : x.device; }
+function via(x, failed) {
+	if (x.direct || (failed && x.source != XRAY && !x.pol)) return _('directly');
+	if (x.policy) return x.exit_label ? _('%s → %s').format(x.policy, x.exit_label) : x.policy;
+	return x.exit_label || _('not classified');
+}
+function deviceOptions(enabled, selected) {
+	const items = [ E('option', { 'value': '' }, _('All devices')) ];
+	if (enabled || selected == XRAY) items.push(E('option', { 'value': XRAY, 'selected': selected == XRAY ? '' : null }, 'Xray'));
+	return items;
+}
+
 // the columns that sort: a key of a connection (strings compare by locale, numbers as numbers)
 const SORT = {
-	device: function(x) { return (x.device || '').toLowerCase() + ' ' + String(ipn(x.src)).padStart(10, '0'); },
+	device: function(x) { return (deviceLabel(x) || '').toLowerCase() + ' ' + String(ipn(x.src)).padStart(10, '0'); },
 	// by the name when there is one (the sites from A to Z), then by the address
 	dst: function(x) { return (x.name && !x.name_reverse ? '0' + x.name : '1') + ' ' + String(ipn(x.dst)).padStart(10, '0') + ':' + String(x.dport || 0).padStart(5, '0'); },
-	via: function(x) { return x.direct ? '1' : x.pol ? '0' + (x.policy || '') + ' ' + (x.exit_label || '') : '2'; },
+	via: function(x) { return x.direct ? '1' : x.pol || x.exit_label ? '0' + (x.policy || '') + ' ' + (x.exit_label || '') : '2'; },
 	traffic: function(x) { return (x.up || 0) + (x.down || 0); }
 };
 
@@ -135,13 +148,13 @@ return view.extend({
 		const clear = E('button', { 'class': 'btn', 'click': function(ev) { ev.target.disabled = true; return callFailedClear().then(function() { return self.refreshFailed(); }); } }, _('Clear'));
 		// the devices that had failures, this one too while it has none (just cleared)
 		const devs = (d.all_devices || []).slice();
-		if (this.fdev && !devs.some(function(v) { return v.ip == self.fdev; })) devs.push({ ip: this.fdev });
+		if (this.fdev && this.fdev != XRAY && !devs.some(function(v) { return v.ip == self.fdev; })) devs.push({ ip: this.fdev });
 		devs.sort(function(a, b) { return (a.name || '~').localeCompare(b.name || '~') || ipn(a.ip) - ipn(b.ip); });
 		const dsel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Device'), 'change': function() {
 			self.fdev = dsel.value; self.fshown = STEP; self.fsig = null;
 			dsel.disabled = true;
 			return self.refreshFailed().then(function() { dsel.disabled = false; });
-		} }, [ E('option', { 'value': '' }, _('All devices')) ].concat(devs.map(function(v) {
+		} }, deviceOptions(d.xray, this.fdev).concat(devs.map(function(v) {
 			return E('option', { 'value': v.ip, 'selected': v.ip == self.fdev ? '' : null }, v.name ? v.name + ' (' + v.ip + ')' : v.ip);
 		})));
 		const head = E('div', { 'class': 'detour-actions' }, [ dsel, ' ', clear, ' ', E('span', { 'class': 'detour-muted' },
@@ -157,13 +170,14 @@ return view.extend({
 			E('th', { 'class': 'th' }, _('Devices')), E('th', { 'class': 'th' }, _('Last time')), E('th', { 'class': 'th' }, '') ]) ];
 		items.slice(0, this.fshown).forEach(function(x) {
 			const site = (x.name && !x.name_reverse) ? x.name : x.ip;
-			const how = x.pol ? (x.exit_label ? _('%s → %s').format(x.policy, x.exit_label) : x.policy) : _('directly');
+			const how = via(x, true);
 			const what = [];
 			if (x.no_answer) what.push(E('span', { 'class': 'detour-chip bad', 'title': _('The server never answered the connection: its address is blocked, or the server is down') }, _('no answer ×%d').format(x.no_answer)));
 			if (x.cut) what.push(E('span', { 'class': 'detour-chip bad', 'title': _('The server took the connection but sent nothing back to the request: typical of blocking by the site\'s name (DPI)') }, _('cut off ×%d').format(x.cut)));
 			what.push(E('span', { 'class': 'detour-muted' }, ' ' + _('worked: %d').format(x.ok || 0)));
 			let actCell = '';
-			if (ps.length) {
+			// Local output policy routing is IPv4-only.
+			if (ps.length && (x.source != XRAY || x.ip.indexOf(':') < 0)) {
 				const sel = E('select', { 'class': 'cbi-input-select detour-pol', 'aria-label': _('Policy for %s').format(site), 'change': function() { self.choice[site] = sel.value; } },
 					ps.map(function(p) { return E('option', { 'value': p['.name'], 'selected': self.choice[site] == p['.name'] ? '' : null }, p.label || p['.name']); }));
 				actCell = E('span', { 'class': 'detour-failed-act' }, [ sel, E('button', { 'class': 'btn cbi-button-action', 'title': (x.name && !x.name_reverse) ? _('The site and its subdomains go through the policy') : _('The address goes through the policy'),
@@ -175,7 +189,9 @@ return view.extend({
 					E('code', {}, x.ip), ' ', E('span', { 'class': 'detour-muted' }, (x.ports || []).map(function(p) { return 'TCP ' + p; }).join(', ')) ]),
 				E('td', { 'class': 'td', 'data-title': _('How it went') }, how),
 				E('td', { 'class': 'td', 'data-title': _('What happened') }, what),
-				E('td', { 'class': 'td', 'data-title': _('Devices') }, (x.devices || []).map(function(v) { return E('div', {}, v.name ? v.name + ' (' + v.ip + ')' : v.ip); })),
+				E('td', { 'class': 'td', 'data-title': _('Devices') }, (x.devices || []).map(function(v) {
+					return E('div', {}, v.source == XRAY ? deviceLabel(v) : v.name ? v.name + ' (' + v.ip + ')' : v.ip);
+				})),
 				E('td', { 'class': 'td', 'data-title': _('Last time') }, fmtAgo(x.last_fail)),
 				E('td', { 'class': 'td' }, actCell) ]));
 		});
@@ -186,30 +202,32 @@ return view.extend({
 
 	refresh: function() {
 		const self = this;
-		return L.resolveDefault(callConns(this.dev, 300), null).then(function(d) { if (d) { self.data = d; self.draw(); } });
+		const dev = this.dev;
+		return L.resolveDefault(callConns(dev, 300), null).then(function(d) { if (d && dev == self.dev) { self.data = d; self.draw(); } });
 	},
 
 	close: function(btn, args) {
 		const self = this;
 		btn.disabled = true;
-		return callClose(args.src, args.dst || '', args.proto || '', args.sport || 0, args.dport || 0).then(function(r) {
+		return callClose(args.src, args.dst || '', args.proto || '', args.sport || 0, args.dport || 0,
+			args.source || '', args.inode || '').then(function(r) {
 			if (!r || r.error) ui.addNotification(null, E('p', (r && r.error) || _('No answer from the router')), 'danger');
 			return self.refresh();
-		});
+		}).finally(function() { btn.disabled = false; });
 	},
 
 	draw: function() {
 		const self = this, d = this.data || {}, items = d.items || [];
 		// the devices seen (this page's filter): the address with its name
 		this.seen = this.seen || {};
-		items.forEach(function(x) { self.seen[x.src] = x.device || self.seen[x.src] || ''; });
+		items.forEach(function(x) { if (x.source != XRAY) self.seen[x.src] = x.device || self.seen[x.src] || ''; });
 		const sel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Device'), 'change': function() { self.dev = sel.value; self.shown = STEP; self.refresh(); } },
-			[ E('option', { 'value': '' }, _('All devices')) ].concat(Object.keys(this.seen).sort().map(function(ip) {
+			deviceOptions(d.xray, this.dev).concat(Object.keys(this.seen).sort().map(function(ip) {
 				return E('option', { 'value': ip, 'selected': ip == self.dev ? '' : null }, self.seen[ip] ? self.seen[ip] + ' (' + ip + ')' : ip);
 			})));
 		const pause = E('button', { 'class': 'btn', 'aria-pressed': this.paused ? 'true' : 'false', 'click': function() { self.paused = !self.paused; self.draw(); } },
 			this.paused ? _('Resume') : _('Pause'));
-		const closeAll = this.dev ? E('button', { 'class': 'btn cbi-button-negative', 'click': function(ev) {
+		const closeAll = this.dev && this.dev != XRAY ? E('button', { 'class': 'btn cbi-button-negative', 'click': function(ev) {
 			if (confirm(_('Close every connection of %s?').format(self.seen[self.dev] || self.dev))) self.close(ev.target, { src: self.dev });
 		} }, _('Close all of this device')) : '';
 		dom.content(this.head, [ sel, ' ', pause, ' ', closeAll,
@@ -242,16 +260,16 @@ return view.extend({
 			th('device', _('Device')), th('dst', _('Where to')), th('via', _('Policy and exit')),
 			th('traffic', _('Sent / received')), E('th', { 'class': 'th' }, '') ]) ];
 		list.slice(0, this.shown).forEach(function(x) {
-			const how = x.direct ? _('directly') : x.pol ? (x.exit_label ? _('%s → %s').format(x.policy, x.exit_label) : x.policy) : _('not classified');
+			const dst = x.dport && x.dst.indexOf(':') >= 0 ? '[' + x.dst + ']' : x.dst;
 			rows.push(E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'data-title': _('Device') }, [ x.device ? E('div', {}, x.device) : '', E('div', { 'class': 'detour-muted' }, x.src) ]),
+				E('td', { 'class': 'td', 'data-title': _('Device') }, [ deviceLabel(x) ? E('div', {}, deviceLabel(x)) : '', x.source == XRAY ? '' : E('div', { 'class': 'detour-muted' }, x.src) ]),
 				E('td', { 'class': 'td', 'data-title': _('Where to') }, [
 					x.name ? E('div', x.name_reverse ? { 'class': 'detour-muted', 'title': _('The reverse record of the address: it names the server, not always the site') } : {}, x.name + (x.name_reverse ? ' *' : '')) : '',
-					E('code', {}, x.dst + (x.dport ? ':' + x.dport : '')), ' ', E('span', { 'class': 'detour-muted' }, x.proto.toUpperCase() + (x.state ? ' · ' + x.state : '')) ]),
-				E('td', { 'class': 'td', 'data-title': _('Policy and exit') }, how),
+					E('code', {}, dst + (x.dport ? ':' + x.dport : '')), ' ', E('span', { 'class': 'detour-muted' }, x.proto.toUpperCase() + (x.state ? ' · ' + x.state : '')) ]),
+				E('td', { 'class': 'td', 'data-title': _('Policy and exit') }, via(x, false)),
 				E('td', { 'class': 'td', 'data-title': _('Sent / received') }, (x.up || x.down) ? '↑ ' + size(x.up) + '  ↓ ' + size(x.down) : '—'),
-				E('td', { 'class': 'td' }, E('button', { 'class': 'btn', 'title': _('Close this connection'), 'aria-label': _('Close this connection'), 'click': function(ev) {
-					self.close(ev.target, { src: x.src, dst: x.dst, proto: x.proto, sport: x.sport, dport: x.dport });
+				E('td', { 'class': 'td' }, x.source == XRAY && !x.inode ? '' : E('button', { 'class': 'btn', 'title': _('Close this connection'), 'aria-label': _('Close this connection'), 'click': function(ev) {
+					self.close(ev.target, x);
 				} }, '×'))
 			]));
 		});
