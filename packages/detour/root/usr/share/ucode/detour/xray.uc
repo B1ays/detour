@@ -15,15 +15,26 @@ export function enabled() { return watching; };
 export function path_rules() {
 	// After output routing and the kill switch, before source NAT. Only record observations.
 	return `table ${TABLE} {
+		set local_udp {
+			typeof ct id
+			flags dynamic, timeout
+			timeout ${KEEP}s
+			size ${LIMIT}
+		}
 		set paths {
 			typeof ct id . meta mark . meta oifname
 			flags dynamic, timeout
 			timeout ${KEEP}s
 			size ${LIMIT}
 		}
+		chain origin {
+			type filter hook output priority filter; policy accept;
+			ct direction original meta l4proto udp update @local_udp { ct id }
+		}
 		chain observe {
 			type filter hook postrouting priority srcnat - 5; policy accept;
-			meta iif 0 ct direction original meta l4proto { tcp, udp } update @paths { ct id . meta mark . meta oifname }
+			meta iif 0 ct direction original meta l4proto tcp update @paths { ct id . meta mark . meta oifname }
+			ct direction original meta l4proto udp ct id @local_udp update @paths { ct id . meta mark . meta oifname }
 		}
 	}`;
 };
@@ -36,10 +47,11 @@ export function configure(on) {
 		if (exists) run('nft delete table ' + TABLE);
 		return;
 	}
-	if (exists) return;
+	// Replace a table left behind by an older daemon if it lacks the output hook.
+	if (exists && run('nft list chain ' + TABLE + ' origin').code == 0) return;
 	const f = RUN + '/xray-paths.nft';
 	fs.mkdir(RUN);
-	fs.writefile(f, path_rules() + '\n');
+	fs.writefile(f, (exists ? 'delete table ' + TABLE + '\n' : '') + path_rules() + '\n');
 	const r = run('nft -f ' + shq(f));
 	if (r.code) log('Xray route observation: ' + trim(r.out));
 };
@@ -64,17 +76,22 @@ function endpoint(value, little) {
 function tuple(x) { return join('|', [x.proto, x.src, x.sport, x.dst, x.dport]); }
 
 export function owned_sockets(owned, tables, little) {
-	const sockets = {}, listeners = {}, peers = [];
+	const sockets = {}, listeners = {}, peers = [], udp_ports = {}, unconnected = {};
 	for (let name in PROC_TABLES) {
 		const proto = substr(name, 0, 3);
 		for (let line in split(tables[name] ?? '', '\n')) {
 			const fields = split(trim(line), /\s+/), inode = fields[9];
+			if (!inode || (proto != 'udp' && !owned[inode])) continue;
+			const local = endpoint(fields[1], little);
+			if (!local?.addr || !local.port) continue;
+			const key = proto + '|' + local.port;
+			if (proto == 'udp') udp_ports[key] = (udp_ports[key] ?? 0) + 1;
 			if (!owned[inode]) continue;
-			const local = endpoint(fields[1], little), peer = endpoint(fields[2], little);
-			if (!local?.addr || !peer?.addr || !local.port) continue;
-			// TCP listeners and unconnected UDP sockets can receive inbound traffic.
+			const peer = endpoint(fields[2], little);
+			if (!peer?.addr) continue;
 			if (!peer.port || fields[3] == '0A') {
-				listeners[proto + '|' + local.port] = true;
+				listeners[key] = true;
+				if (proto == 'udp' && !peer.port) unconnected[key] = { src: local.addr, inode };
 				continue;
 			}
 			push(peers, { proto, src: local.addr, sport: local.port, dst: peer.addr, dport: peer.port, inode });
@@ -82,7 +99,20 @@ export function owned_sockets(owned, tables, little) {
 	}
 	for (let x in peers)
 		if (!listeners[x.proto + '|' + x.sport]) sockets[tuple(x)] = x;
+	// A local port shared by multiple sockets cannot identify the sender.
+	for (let key, x in unconnected)
+		if (udp_ports[key] == 1) sockets[key] = x;
 	return sockets;
+};
+
+export function match_outbound(owned, ct, local_origin) {
+	const exact = owned[tuple(ct)];
+	if (exact) return exact;
+	if (ct.proto != 'udp' || !local_origin || !ct.src) return null;
+	const bound = owned['udp|' + ct.sport]?.src;
+	if (bound == ct.src || bound == '::' || (bound == '0.0.0.0' && index(ct.src, ':') < 0))
+		return { inode: null }; // Display only: the socket has no peer to verify before deletion.
+	return null;
 };
 
 function sockets() {
@@ -93,21 +123,19 @@ function sockets() {
 	const elf = fs.open('/proc/self/exe', 'r');
 	const little = substr(elf?.read(6) ?? '', 5, 1) != chr(2);
 	elf?.close();
-	const out = {};
+	const owned = {}, tables = {};
 	for (let inst in values(svc?.xray?.instances ?? {})) {
 		if (!inst.running || int(inst.pid) <= 1) continue;
 		const proc = '/proc/' + int(inst.pid);
 		if (!match(fs.readlink(proc + '/exe') ?? '', /\/xray$/) || !netns || fs.readlink(proc + '/ns/net') != netns) continue;
-		const owned = {}, tables = {};
 		for (let fd in fs.lsdir(proc + '/fd') ?? []) {
 			const m = match(fs.readlink(proc + '/fd/' + fd) ?? '', /^socket:\[([1-9][0-9]*)\]$/);
 			if (m) owned[m[1]] = true;
 		}
-		if (!length(keys(owned))) continue;
-		for (let name in PROC_TABLES) tables[name] = fs.readfile(proc + '/net/' + name);
-		for (let id, x in owned_sockets(owned, tables, little)) out[id] = x;
 	}
-	return out;
+	if (!length(keys(owned))) return {};
+	for (let name in PROC_TABLES) tables[name] = fs.readfile('/proc/self/net/' + name);
+	return owned_sockets(owned, tables, little);
 }
 
 export function tracked(line) {
@@ -130,7 +158,7 @@ export function tracked(line) {
 		state: proto == 'tcp' ? fields[event ? 4 : 3] : null };
 };
 
-function snapshot() {
+function snapshot(observed) {
 	const owned = sockets();
 	if (!length(keys(owned))) return [];
 	const rows = [];
@@ -138,7 +166,7 @@ function snapshot() {
 		const f = fs.popen('conntrack -L -f ' + family + ' -o id 2>/dev/null', 'r');
 		let l;
 		while ((l = f?.read('line')) != null) {
-			const ct = tracked(l), x = ct ? owned[tuple(ct)] : null;
+			const ct = tracked(l), x = ct ? match_outbound(owned, ct, observed?.[ct.id] != null) : null;
 			if (x) push(rows, { ...ct, source: SOURCE, inode: x.inode });
 		}
 		f?.close();
@@ -188,7 +216,7 @@ export function route(x, observed) {
 };
 
 export function list() {
-	const rows = snapshot(), observed = length(rows) ? paths() : {};
+	const observed = paths(), rows = snapshot(observed);
 	return map(rows, x => ({ ...x, ...route(x, observed[x.id]) }));
 };
 

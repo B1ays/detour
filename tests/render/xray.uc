@@ -22,6 +22,29 @@ const big = xray.owned_sockets({ '12': true }, {
 }, false);
 assert(big['tcp|192.168.8.1|40960|198.51.100.1|443']?.inode == '12', 'big-endian proc format');
 
+const unconnected = '0: 00000000000000000000000000000000:A004 00000000000000000000000000000000:0000 07 00000000:00000000 00:00000000 00000000 0 0 15';
+const udp = xray.owned_sockets({ '15': true }, { udp6: unconnected }, true);
+assert(udp['udp|40964']?.inode == '15', 'index an unconnected Xray UDP socket by local port');
+const udp4 = { proto: 'udp', src: '192.168.8.1', sport: 40964, dst: '198.51.100.3', dport: 53 };
+const udp6 = { ...udp4, src: '2001:db8::1', dst: '2001:db8::2' };
+assert(xray.match_outbound(udp, udp4, true), 'unconnected dual-stack UDP can send to IPv4');
+assert(xray.match_outbound(udp, udp6, true), 'unconnected dual-stack UDP can send to IPv6');
+assert(!xray.match_outbound(udp, udp4, false), 'require observed local original-direction traffic');
+const ipv4 = xray.owned_sockets({ '15': true }, {
+	udp: '0: 0108A8C0:A004 00000000:0000 07 00000000:00000000 00:00000000 00000000 0 0 15'
+}, true);
+assert(xray.match_outbound(ipv4, udp4, true), 'match the bound IPv4 source address');
+assert(!xray.match_outbound(ipv4, { ...udp4, src: '192.168.8.2' }, true), 'reject a different source address');
+assert(!xray.match_outbound(ipv4, udp6, true), 'reject IPv6 for an IPv4 socket');
+const shared = xray.owned_sockets({ '15': true }, {
+	udp6: unconnected,
+	udp: '0: 00000000:A004 00000000:0000 07 00000000:00000000 00:00000000 00000000 0 0 99'
+}, true);
+assert(!xray.match_outbound(shared, udp4, true), 'reject a port shared with a non-Xray socket');
+assert(xray.match_outbound(sockets, { ...udp4, sport: 40963 }, false)?.inode == '14',
+	'connected UDP still matches its exact tuple without route evidence');
+assert(xray.match_outbound(udp, udp4, true).inode == null, 'weak attribution does not permit deleting a flow');
+
 const attrs = 'src=192.168.8.1 dst=198.51.100.1 sport=40960 dport=443 packets=3 bytes=250 ' +
 	'src=198.51.100.1 dst=192.168.8.1 sport=443 dport=40960 packets=7 bytes=920 mark=0 id=52';
 const ct = xray.tracked('tcp 6 100 ESTABLISHED ' + attrs);

@@ -176,7 +176,8 @@ return view.extend({
 			if (x.cut) what.push(E('span', { 'class': 'detour-chip bad', 'title': _('The server took the connection but sent nothing back to the request: typical of blocking by the site\'s name (DPI)') }, _('cut off ×%d').format(x.cut)));
 			what.push(E('span', { 'class': 'detour-muted' }, ' ' + _('worked: %d').format(x.ok || 0)));
 			let actCell = '';
-			if (ps.length) {
+			// Local output policy routing is IPv4-only.
+			if (ps.length && (x.source != XRAY || x.ip.indexOf(':') < 0)) {
 				const sel = E('select', { 'class': 'cbi-input-select detour-pol', 'aria-label': _('Policy for %s').format(site), 'change': function() { self.choice[site] = sel.value; } },
 					ps.map(function(p) { return E('option', { 'value': p['.name'], 'selected': self.choice[site] == p['.name'] ? '' : null }, p.label || p['.name']); }));
 				actCell = E('span', { 'class': 'detour-failed-act' }, [ sel, E('button', { 'class': 'btn cbi-button-action', 'title': (x.name && !x.name_reverse) ? _('The site and its subdomains go through the policy') : _('The address goes through the policy'),
@@ -267,7 +268,7 @@ return view.extend({
 					E('code', {}, dst + (x.dport ? ':' + x.dport : '')), ' ', E('span', { 'class': 'detour-muted' }, x.proto.toUpperCase() + (x.state ? ' · ' + x.state : '')) ]),
 				E('td', { 'class': 'td', 'data-title': _('Policy and exit') }, via(x, false)),
 				E('td', { 'class': 'td', 'data-title': _('Sent / received') }, (x.up || x.down) ? '↑ ' + size(x.up) + '  ↓ ' + size(x.down) : '—'),
-				E('td', { 'class': 'td' }, E('button', { 'class': 'btn', 'title': _('Close this connection'), 'aria-label': _('Close this connection'), 'click': function(ev) {
+				E('td', { 'class': 'td' }, x.source == XRAY && !x.inode ? '' : E('button', { 'class': 'btn', 'title': _('Close this connection'), 'aria-label': _('Close this connection'), 'click': function(ev) {
 					self.close(ev.target, x);
 				} }, '×'))
 			]));
