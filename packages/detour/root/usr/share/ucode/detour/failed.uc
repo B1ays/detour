@@ -16,6 +16,7 @@ import * as uloop from 'uloop';
 import * as core from 'detour.core';
 import * as conns from 'detour.conns';
 import * as dnsnames from 'detour.dnsnames';
+import * as xray from 'detour.xray';
 import { cursor } from 'uci';
 
 const DIR = core.RUN + '/failed', F = DIR + '/destroy.txt';
@@ -49,8 +50,8 @@ function parse(l) {
 		const k = substr(t, 0, i), v = substr(t, i + 1);
 		if (k == 'bytes') { if (x.up == null) x.up = int(v); else x.down = int(v); }
 		else if (k == 'mark') x.mark = int(v);
-		else if (x[k] == null && (k == 'src' || k == 'dst')) x[k] = v;
-		else if (x.dport == null && k == 'dport' && match(v, /^[0-9]+$/)) x.dport = int(v);
+		else if (x[k] == null && (k == 'src' || k == 'dst' || k == 'id')) x[k] = v;
+		else if (x[k] == null && (k == 'sport' || k == 'dport') && match(v, /^[0-9]+$/)) x[k] = int(v);
 	}
 	if (!x.src || !x.dst) return null;
 	if (index(l, '[UNREPLIED]') >= 0) x.kind = 'no_answer';
@@ -69,17 +70,27 @@ function prune() {
 	nk = length(keys(stats));
 }
 
-function add(x, nets, L) {
-	if (!conns.in_home(nets, x.src) || conns.in_home(nets, x.dst)) return;
+function add(x, nets, L, proxy, route) {
+	if (!proxy && (!conns.in_home(nets, x.src) || conns.in_home(nets, x.dst))) return;
 	const m = x.mark ?? 0, p = (m & L.pol) >> L.shift, e = (m & L.exit) >> (L.shift + 8);
-	const pol = (p && p != 0xff) ? p : null, exit = pol ? (e || null) : null;
-	const name = dnsnames.name_now(x.dst);
-	const key = (name ?? x.dst) + '|' + (pol ? pol + ':' + (exit ?? 0) : 'direct');
+	const pol = proxy ? route.pol : (p && p != 0xff) ? p : null;
+	const exit = proxy ? route.exit : pol ? (e || null) : null;
+	const name = proxy ? null : dnsnames.name_now(x.dst);
+	const way = pol ? pol + ':' + (exit ?? 0) : 'direct';
+	const key = (name ?? x.dst) + '|' + way + (proxy ? '|xray|' + (route.via_device ?? '') + '|' + route.direct : '');
 	let s = stats[key];
-	if (!s) { s = stats[key] = { name, ip: x.dst, pol, exit, ok: 0, no_answer: 0, cut: 0, devices: {}, ports: {} }; nk++; }
+	if (!s) {
+		s = stats[key] = { name, ip: x.dst, pol, exit, ok: 0, no_answer: 0, cut: 0, devices: {}, ports: {} };
+		if (proxy) {
+			s.source = xray.SOURCE;
+			s.direct = route.direct;
+			s.via_device = route.via_device;
+		}
+		nk++;
+	}
 	s[x.kind]++;
 	s.last = time();
-	if (x.kind != 'ok') { s.last_fail = s.last; s.ip = x.dst; s.devices[x.src] = s.last; if (x.dport) s.ports['' + x.dport] = true; }
+	if (x.kind != 'ok') { s.last_fail = s.last; s.ip = x.dst; s.devices[proxy ? xray.SOURCE : x.src] = s.last; if (x.dport) s.ports['' + x.dport] = true; }
 }
 
 // what conntrack wrote since the last reading (whole lines only); true: the file grew too big - the caller starts anew
@@ -89,12 +100,16 @@ function read() {
 	if (!fh) return false;
 	fh.seek(cap.off);
 	const nets = conns.home_nets(), L = core.marks();
-	let l;
+	let l, paths;
 	while ((l = fh.read('line')) != null && length(l)) {
 		if (substr(l, -1) != '\n') break;   // written in part: read the next time
 		cap.off += length(l);
 		const x = parse(l);
-		if (x) add(x, nets, L);
+		if (!x) continue;
+		const ct = xray.enabled() ? xray.tracked(l) : null;
+		const proxy = ct && xray.ended(ct);
+		if (proxy) paths ??= xray.paths();
+		add(x, nets, L, proxy, proxy ? xray.route(ct, paths[ct.id]) : null);
 	}
 	fh.close();
 	prune();
@@ -112,17 +127,20 @@ function start() {
 	fs.writefile(F, '');
 	const mine = cap = { off: 0 };
 	// conntrack ended by itself (killed, out of memory): what it wrote is read, it starts again in 30 s
-	cap.proc = uloop.process('/bin/sh', [ '-c', sprintf('echo $ > %s.pid; exec conntrack -E -e DESTROY -p tcp >> %s 2>/dev/null', F, F) ], {}, function() {
+	cap.proc = uloop.process('/bin/sh', [ '-c', sprintf('echo $ > %s.pid; exec conntrack -E -o id -e DESTROY -p tcp >> %s 2>/dev/null', F, F) ], {}, function() {
 		if (cap !== mine) return;
 		read();
 		stop();
 		uloop.timer(30000, function() { if (!cap) start(); });
 	});
 	if (!cap.proc) { cap = null; return; }
-	cap.timer = uloop.timer(15000, function() {
+	cap.timer = uloop.timer(xray.enabled() ? 3000 : 15000, function() {
 		if (!cap) return;
-		if (read()) { stop(); start(); return; }
-		if (cap) cap.timer.set(15000);
+		try {
+			if (read()) { stop(); start(); return; }
+			if (xray.enabled()) xray.sample();
+		} catch (e) { core.log('failed connections: ' + e); }
+		if (cap) cap.timer.set(xray.enabled() ? 3000 : 15000);
 	});
 }
 
@@ -138,10 +156,12 @@ export function list(ip) {
 	if (cap && read()) { stop(); start(); }
 	const out = [], devs = {};
 	for (let k, s in stats) {
+		if (s.source && !xray.enabled()) continue;
 		if (!s.last_fail) continue;
 		for (let d in s.devices) devs[d] = true;
 		if (ip && !s.devices[ip]) continue;
 		push(out, { name: s.name, ip: s.ip, pol: s.pol, exit: s.exit, ok: s.ok, no_answer: s.no_answer, cut: s.cut,
+			source: s.source, direct: s.direct, via_device: s.via_device,
 			// ((p) => int(p), not int itself: map passes the index too, and int takes it for the base - NaN)
 			devices: sort(keys(s.devices)), ports: sort(map(keys(s.ports), (p) => int(p)), (a, b) => a - b), last_fail: s.last_fail });
 	}

@@ -462,6 +462,9 @@ return view.extend({
 		s.children.forEach(function(c) { c.retain = true; });
 
 		s = m.section(form.NamedSection, 'main', 'main', _('Compatibility with other programs'));
+		o = s.option(form.Flag, 'observe_xray', _('Show external Xray connections'),
+			_('Show the standalone Xray service in the Open and Failed connection lists. This does not change routing.'));
+		o.rmempty = true;
 		// the two fwmark bytes (policy, exit): only when another program uses the same bits (pbr, mwan3)
 		o = s.option(form.Value, 'fw_mask', _('Packet mark bits'),
 			_('Change only when another program uses the same bits: pbr (0x00ff0000) or mwan3 (0x3f00) - a message on the Overview says so. For example 0x0ffff000.'));

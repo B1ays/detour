@@ -323,6 +323,7 @@ export function load(conf) {
 
 	const main = {
 		enabled: bool(m.enabled, true),
+		observe_xray: bool(m.observe_xray, false),
 		lan: words(m.lan_dev ?? 'br-lan'),   // an option of words ('br-lan awgsrv') or a list
 		probe_period: int(m.probe_period ?? 2) || 2,
 		// a working exit with no traffic is probed this often (its counters say the rest, see detourd probe_due)

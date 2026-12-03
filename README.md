@@ -81,6 +81,8 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 
 ## How it works
 
+In **Settings → Compatibility with other programs**, enable **Show external Xray connections** to include a standalone `procd` Xray service in **Connections → Open / Failed**. Its outbound sockets are shown as **Xray: —**. Routing and the Xray configuration stay intact. The failed history includes TCP flows observed while their socket was open, so very short flows may be missed. A row's close action resets its conntrack entry. Xray's incoming protocol and client identity are unavailable from these sockets.
+
 ```mermaid
 flowchart LR
     D[Home network device] --> R{Router:<br/>nft table<br/>inet detour}

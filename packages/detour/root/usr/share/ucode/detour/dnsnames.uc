@@ -161,13 +161,14 @@ function reverse(list) {
 export function name_now(ip) { return names[ip]?.name; };
 
 // address -> { name, reverse } or null; the unknown ones are asked for their reverse records
-export function names_of(ips) {
+export function names_of(ips, reverse_only) {
 	const out = {}, ask = [];
 	for (let ip in ips) {
-		if (names[ip]) { out[ip] = { name: names[ip].name }; continue; }
+		if (!reverse_only && names[ip]) { out[ip] = { name: names[ip].name }; continue; }
 		const r = rev[ip];
 		if (r && time() - r.t < 3600) { if (length(r.name)) out[ip] = { name: r.name, reverse: true }; continue; }
-		if (index(ask, ip) < 0) push(ask, ip);
+		// The reverse helper currently accepts IPv4 addresses only.
+		if (match(ip, /^[0-9.]+$/) && index(ask, ip) < 0) push(ask, ip);
 	}
 	reverse(ask);
 	return out;
