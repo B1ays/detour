@@ -200,6 +200,7 @@ return baseclass.extend({
 		const body = [
 			info(_('Protocol'), [ c.proto || KIND[c.kind], c.warp ? ' · Cloudflare WARP' : '' ].join('')),
 			info(_('Server'), c.server + ':' + c.port),
+			(c.chain || []).length ? info(_('Through'), c.chain.slice().reverse().join(' → ')) : '',
 			eng ? '' : info(_('Runs on'), tunnel ? _('the router itself (%s)').format(KIND[c.kind]) : KIND[c.kind]),
 			missing ? offers([ c.kind == 'xray' ? 'xray-core is not installed' : 'sing-box is not installed' ])[0] : '',
 			row(_('Name'), label, _('How the exit is shown everywhere.')),

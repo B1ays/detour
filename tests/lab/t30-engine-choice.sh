@@ -92,7 +92,7 @@ R=$(ucode -L /usr/share/ucode -e 'import * as s from "detour.subs"; const r = s.
 case "$R" in "1 t30-xhttp: sing-box has no XHTTP transport, needs Xray") ok "subscription: 1 server, XHTTP skipped with the reason";; *) bad "subs: $R";; esac
 HY="hysteria2://pw@10.199.2.2:8447?sni=x.example#t30-hy2"
 R=$(ucode -L /usr/share/ucode -e 'import * as s from "detour.subs"; const r = s.parse_body(ARGV[0], "xray"); print(length(r.outbounds), " ", join(",", map(r.outbounds, (o) => o.protocol + "/" + o.streamSettings.network)), " ", join("|", r.skipped));' -- "$(printf '%s\n%s\n%s' "$WS" "$XH" "$HY")")
-case "$R" in "2 vless/ws,vless/xhttp t30-hy2: Xray runs here only VLESS, VMess, Trojan and Shadowsocks") ok "subscription on Xray: WS and XHTTP in Xray form, Hysteria2 skipped with the reason";; *) bad "subs xray: $R";; esac
+case "$R" in "3 vless/ws,vless/xhttp,hysteria/hysteria ") ok "subscription on Xray: WS, XHTTP and Hysteria2 in Xray form";; *) bad "subs xray: $R";; esac
 
 echo "== a subscription on Xray: one exit, a balancer over its servers, healthy; back to sing-box"
 SS=http://10.0.2.2:8768

@@ -344,6 +344,7 @@ detour exit-remove <exit>
 detour exit-pick <exit> <key|->   # subscription server (- = automatic)
 
 detour sub-update [name]          # update a subscription (all without a name)
+detour sub-select <exit> '<json>' # a subscription's servers turned off: a JSON list of their keys ([] = all on)
 detour lists-update [name]        # update lists
 detour lists-mem                  # list memory (JSON)
 detour warp-register <name> [awg=1]

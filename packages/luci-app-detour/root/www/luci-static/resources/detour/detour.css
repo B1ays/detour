@@ -147,6 +147,15 @@ pre.detour-key {
 	max-height: 22rem;
 	overflow: auto;
 }
+/* the choice of a subscription's servers (a dialog): a check box each */
+.detour-choose-list {
+	display: flex;
+	flex-direction: column;
+	gap: .7rem;
+	margin-top: .5rem;
+	max-height: 50vh;
+	overflow: auto;
+}
 .detour-servers.spinning {
 	opacity: .5;
 	pointer-events: none;

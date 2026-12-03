@@ -121,5 +121,31 @@ uci -q delete detour.pu.exclude_country; uci -q delete detour.pu.exclude; uci ad
 R=$(detour sub-update pu)
 [ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.code)" = all_filtered ] && [ "$(names)" = "🇩🇪 DE-1|no country|" ] && ok "none left: refused, the previous servers kept" || bad "all filtered: $R / $(names)"
 
+echo "== the limit (max): the first servers of the list, the rest counted and said"
+uci -q delete detour.pu.country; uci set detour.pu.max=2; uci commit detour; detour sub-update pu >/dev/null
+[ "$(names)" = "🇩🇪 DE-1|🇳🇱 Amsterdam|" ] && [ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.over)" = 2 ] && jsonfilter -i /tmp/detour/subs/pu.status -e @.message | grep -q '2 over the limit of 2' \
+	&& ok "max 2 of 4: the first 2, \"2 over the limit\"" || bad "limit: $(names) / $(cat /tmp/detour/subs/pu.status)"
+uci -q delete detour.pu.max; uci commit detour; detour sub-update pu >/dev/null
+[ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.over)" = 0 ] && [ "$(names | tr '|' '\n' | grep -c .)" = 4 ] && ok "no max: all 4 (the default is 100)" || bad "default limit: $(names)"
+
+echo "== the choice of servers (LuCI): turned off by key, applied without a download, kept by updates"
+keys() { ubus call detour sub_servers '{"name":"pu_sub"}' | jsonfilter -e "@.servers[$1].key"; }
+jl() { ucode -e 'print(sprintf("%J", ARGV))' -- "$@"; }
+[ "$(ubus call detour sub_servers '{"name":"pu_sub"}' | jsonfilter -e '@.servers[*].on' | grep -c true)" = 4 ] && ok "sub_servers: 4, all on" || bad "sub_servers: $(ubus call detour sub_servers '{"name":"pu_sub"}')"
+K2=$(keys 1); N0=$(nlog path | wc -l)
+R=$(ubus -t 60 call detour sub_select "{\"name\":\"pu_sub\",\"off\":$(jl "$K2")}")
+[ "$(names)" = "🇩🇪 DE-1|RU Moscow test|no country|" ] && [ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.excluded)" = 1 ] && [ "$(nlog path | wc -l)" = "$N0" ] \
+	&& ok "one turned off: 3 servers, \"1 not chosen\", no download" || bad "select: $R / $(names) / $(nlog path | wc -l) vs $N0"
+[ "$(ubus call detour sub_servers '{"name":"pu_sub"}' | jsonfilter -e '@.servers[1].on')" = false ] && [ "$(uci -q get detour.pu.skip)" = "'$K2'" ] && ok "the choice kept (list skip), shown off" || bad "skip: $(uci -q get detour.pu.skip)"
+{ cat /tmp/l.txt; mk "🇫🇮 New one"; } > /tmp/l2.txt; curl -s --data-binary @/tmp/l2.txt $S/set/links >/dev/null; detour sub-update pu >/dev/null
+[ "$(names)" = "🇩🇪 DE-1|RU Moscow test|no country|🇫🇮 New one|" ] && ok "an update keeps it off; a new server of the provider comes in on" || bad "after update: $(names)"
+R=$(detour sub-select pu_sub "$(jl "$(keys 0)" "$(keys 1)" "$(keys 2)" "$(keys 3)" "$(keys 4)")")
+[ $? != 0 ] && echo "$R" | grep -q 'no server chosen' && [ "$(names | tr '|' '\n' | grep -c .)" = 4 ] && ok "all turned off: refused, the servers kept" || bad "all off: $R / $(names)"
+detour sub-select pu_sub '[]' >/dev/null
+[ "$(names | tr '|' '\n' | grep -c .)" = 5 ] && [ -z "$(uci -q get detour.pu.skip)" ] && ok "[]: all on again" || bad "all on: $(names)"
+[ "$(ls -l /etc/detour/engines/pu_sub.all.json | cut -c1-10)" = "-rw-------" ] && ok "the list of all the servers: mode 600" || bad "all.json mode"
+curl -s --data-binary @/tmp/l.txt $S/set/links >/dev/null
+
 cleanup; reload_config
+[ ! -e /etc/detour/engines/pu_sub.all.json ] && ok "removed with the exit" || bad "all.json left"
 xclear; echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

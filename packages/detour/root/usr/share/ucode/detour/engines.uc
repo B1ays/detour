@@ -27,10 +27,14 @@ export function check_name(name) {
 // a subscription server's names (remarks of its links) are kept beside the outbounds: sing-box takes no
 // unknown fields. A server's identity across updates: its remark and address.
 export function names_file(exit) { return sprintf('%s/engines/%s.names.json', PERSIST, exit); };
+// all the servers of the last update (the filters passed), the ones turned off too (subs.uc)
+export function all_file(exit) { return sprintf('%s/engines/%s.all.json', PERSIST, exit); };
 export function server_key(o, name) {
-	const v = o?.protocol ? (o.settings?.vnext?.[0] ?? o.settings?.servers?.[0]) : null;
+	const v = o?.protocol ? (o.settings?.vnext?.[0] ?? o.settings?.servers?.[0] ?? o.settings) : null;   // flat: Hysteria
 	const host = v ? v.address : o?.server, port = v ? v.port : o?.server_port;
-	return (name ?? '') + '|' + (host ?? '') + ':' + (port ?? '');
+	// a chained one: its entry points too ("X through A" and "X through B" are two servers)
+	const via = links.chain_hosts(o);
+	return (name ?? '') + '|' + (host ?? '') + ':' + (port ?? '') + (length(via) ? ' via ' + join(' ', via) : '');
 };
 
 // write the outbound(s) of a sing-box engine; one object or an array (several -> urltest group)
@@ -196,14 +200,18 @@ export function render(e) {
 	if (!group) fs.unlink(api_file(e.name));   // no group, no API: LuCI then knows there is nothing to ask
 	let cfg;
 	if (e.type == 'singbox') {
-		// each server dials with the underlay mark / via; a urltest group over them
-		const outs = [];
+		// each server dials with the underlay mark / via; a urltest group over them. A chained server dials
+		// through its hops ("detour"): the mark and via on the last one, the one dialed directly (sing-box ignores
+		// them next to "detour")
+		const outs = [], hops = [];
 		for (let i, x0 in all) {
-			const x = links.for_singbox(x0);   // what only Xray reads (links.uc "_x") is an error to sing-box
-			x.tag = group ? sprintf('s%d', i + 1) : 'out';
-			x.routing_mark = M_UNDERLAY;
-			if (e.via_dev) x.bind_interface = e.via_dev;
-			push(outs, x);
+			// what only Xray reads (links.uc "_x") is an error to sing-box
+			const ex = links.chain_expand(links.for_singbox(x0), group ? sprintf('s%d', i + 1) : 'out', sprintf('c%d', i + 1));
+			const d = ex[length(ex) - 1];
+			d.routing_mark = M_UNDERLAY;
+			if (e.via_dev) d.bind_interface = e.via_dev;
+			push(outs, ex[0]);
+			for (let k = 1; k < length(ex); k++) push(hops, ex[k]);
 		}
 		if (group)
 			push(outs, { type: 'urltest', tag: 'out', outbounds: map(outs, (x) => x.tag), url, interval: '3m', tolerance: 100 });
@@ -212,7 +220,7 @@ export function render(e) {
 			inbounds: [ { type: 'tun', tag: 'tun-in', interface_name: e.device,
 				address: [ tun_addr(e) ], mtu: 1400,
 				auto_route: false, stack: 'gvisor' } ],
-			outbounds: outs,
+			outbounds: [ ...outs, ...hops ],
 			route: { final: 'out', auto_detect_interface: false }
 		};
 		if (api) {
@@ -225,21 +233,24 @@ export function render(e) {
 		}
 	}
 	else {
-		// every server with the underlay mark (its own traffic, the observatory's probes too) / via
-		const outs = [];
+		// every server with the underlay mark (its own traffic, the observatory's probes too) / via; a chained one
+		// dials through its hops (sockopt.dialerProxy): the mark and via on the last one, dialed directly. The hops
+		// are "c<N>-<k>": the balancer and the observatory take every tag that starts with one of theirs ("s1")
+		const outs = [], hops = [];
 		for (let i, x0 in all) {
-			const x = json(sprintf('%J', x0));
-			x.tag = group ? sprintf('s%d', i + 1) : 'out';
-			x.streamSettings ??= {};
-			x.streamSettings.sockopt ??= {};
-			x.streamSettings.sockopt.mark = M_UNDERLAY;
-			if (e.via_dev) x.streamSettings.sockopt.interface = e.via_dev;
-			push(outs, x);
+			const ex = links.chain_expand(x0, group ? sprintf('s%d', i + 1) : 'out', sprintf('c%d', i + 1));
+			const d = ex[length(ex) - 1];
+			d.streamSettings ??= {};
+			d.streamSettings.sockopt ??= {};
+			d.streamSettings.sockopt.mark = M_UNDERLAY;
+			if (e.via_dev) d.streamSettings.sockopt.interface = e.via_dev;
+			push(outs, ex[0]);
+			for (let k = 1; k < length(ex); k++) push(hops, ex[k]);
 		}
 		cfg = {
 			log: { loglevel: 'warning' },
 			inbounds: [ { tag: 'tun-in', protocol: 'tun', settings: { name: e.device, MTU: 1400 } } ],
-			outbounds: outs
+			outbounds: [ ...outs, ...hops ]
 		};
 		if (group) {
 			// the observatory measures every server, the balancer takes the fastest that answers (the first

@@ -54,7 +54,7 @@ export function wan_dns() {
 };
 
 // server names the enabled engines dial ({ host, via_dev }): sing-box "server", Xray vnext/servers
-// "address", read straight from the engines' outbound files (this module is on the early-boot path of
+// "address" - of a chained server its hops' too ("_chain": the last one is dialed directly), read straight from the engines' outbound files (this module is on the early-boot path of
 // detour-fw and imports no engine code)
 export function engine_hosts() {
 	const c = cursor(), out = [], seen = {};
@@ -65,11 +65,17 @@ export function engine_hosts() {
 		let o;
 		try { o = json(fs.readfile(s.outbound) ?? 'null'); } catch (e) { return; }
 		if (type(o?.outbounds) == 'array') o = o.outbounds;
+		const all = [];
 		for (let x in ((type(o) == 'array') ? o : [ o ])) {
 			if (type(x) != 'object') continue;
+			push(all, x);
+			for (let h in (type(x._chain) == 'array' ? x._chain : [])) if (type(h) == 'object') push(all, h);
+		}
+		for (let x in all) {
 			const hs = [ x.server ];
 			for (let v in x.settings?.vnext ?? []) push(hs, v?.address);
 			for (let v in x.settings?.servers ?? []) push(hs, v?.address);
+			push(hs, x.settings?.address);   // the flat form (Hysteria)
 			for (let h in hs) {
 				if (type(h) != 'string' || !match(h, /^[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z0-9-]*$/)) continue;   // names, not IPs
 				const k = lc(h) + '|' + (via_dev ?? '');

@@ -2,7 +2,8 @@
 // What only Xray can run rides in the same object: the XHTTP transport ({ type: 'xhttp' }) and, under "_x", VLESS
 // encryption, Reality's spiderX and ML-DSA key. to_xray() / from_xray() convert between that form and an Xray
 // outbound; singbox_why() / xray_why() tell why an engine cannot run a server (null: it can). The "_x" part never
-// reaches a sing-box config (for_singbox() drops it; engines.render calls it for every server).
+// reaches a sing-box config (for_singbox() drops it; engines.render calls it for every server). A server reached
+// through others carries them in "_chain" (see "chains" at the end).
 // Mirrors the stock Detour parser (subs-update.sh parse_link/parse_vmess/parse_ss/parse_hy2):
 // SIP002 and legacy ss, '@' allowed inside the hy2 auth (split on the last one), sni defaults
 // to the host for TLS, IPv6 hosts in brackets.
@@ -289,6 +290,44 @@ export function to_link(o, remark) {
 // "skip the certificate check" any more; sing-box has no XHTTP, no VLESS encryption and no ML-DSA Reality check.
 const XRAY_TYPES = [ 'vless', 'vmess', 'trojan', 'shadowsocks' ];
 
+// a finalmask (Xray) that only splits TCP into fragments: what sing-box does with tls.fragment (its own sizes)
+function fm_fragment_only(fm) {
+	if (type(fm) != 'object') return false;
+	for (let k in keys(fm)) if (k != 'tcp') return false;
+	const t = fm.tcp;
+	return type(t) == 'array' && length(t) > 0 && length(filter(t, (x) => x?.type != 'fragment')) == 0;
+}
+
+// Hysteria2 in Xray (protocol "hysteria", version 2; Xray 26): the password in hysteriaSettings.auth, Salamander
+// obfuscation and the QUIC settings in finalmask
+function hy2_to_xray(o) {
+	const t = o.tls ?? {}, x = o._x ?? {};
+	if (t.insecure) return { error: 'Xray no longer skips the certificate check' };
+	const fm = {};
+	if (o.obfs?.type == 'salamander') fm.udp = [ { type: 'salamander', settings: { password: o.obfs.password } } ];
+	if (type(x.hyq) == 'object') fm.quicParams = x.hyq;
+	return { xray: clean({ protocol: 'hysteria', settings: { address: o.server, port: o.server_port, version: 2 },
+		streamSettings: { network: 'hysteria', hysteriaSettings: { version: 2, auth: o.password }, security: 'tls',
+			tlsSettings: { serverName: t.server_name, alpn: t.alpn, fingerprint: x.fp },
+			finalmask: length(keys(fm)) ? fm : null } }) };
+}
+function hy2_from_xray(xo) {
+	const st = xo.settings ?? {}, ss = xo.streamSettings ?? {}, h = ss.hysteriaSettings ?? {}, fm = ss.finalmask ?? {};
+	if (int(st.version ?? h.version ?? 2) != 2) return { error: 'Hysteria 1 is not supported' };
+	if (!st.address || !st.port) return { error: 'no server address' };
+	const t = ss.tlsSettings ?? {};
+	const o = { type: 'hysteria2', server: '' + st.address, server_port: int(st.port), password: h.auth,
+		tls: { enabled: true, server_name: t.serverName ?? st.address, alpn: t.alpn, insecure: t.allowInsecure ? true : null } }, x = {};
+	for (let u in (type(fm.udp) == 'array' ? fm.udp : [])) {
+		if (u?.type == 'salamander') o.obfs = { type: 'salamander', password: u.settings?.password ?? '' };
+		else return { error: 'no sing-box form for the obfuscation ' + u?.type };
+	}
+	if (type(fm.quicParams) == 'object') x.hyq = fm.quicParams;
+	if (length(t.fingerprint ?? '')) x.fp = t.fingerprint;
+	if (length(keys(x))) o._x = x;
+	return { outbound: clean(o) };
+}
+
 // WebSocket starts with an HTTP/1.1 Upgrade: offered h2 in the ALPN, a server that speaks it (nginx in front) picks
 // h2 and the upgrade never comes (EOF). Neither engine leaves h2 out by itself, so the ALPN of a ws server goes to
 // both without it (the link and the export keep it as given); null: no ALPN at all
@@ -300,6 +339,11 @@ function ws_alpn(o) {
 }
 
 export function singbox_why(o) {
+	for (let h in (type(o?._chain) == 'array' ? o._chain : [])) {
+		if (h?.type == 'fragment') continue;
+		const w = singbox_why(h);
+		if (w) return w + ' (in the chain)';
+	}
 	if (o?.transport?.type == 'xhttp') return 'sing-box has no XHTTP transport';
 	// a gRPC serviceName starting with "/" is Xray's custom path ("/a/b" is the path /a/b, "|" adds TunMulti's
 	// name); sing-box always asks for "/<service_name>/Tun", so the server answers 404
@@ -308,13 +352,14 @@ export function singbox_why(o) {
 	if (o?._x?.encryption) return 'sing-box has no VLESS encryption';
 	if (o?._x?.pqv) return 'sing-box has no ML-DSA check of Reality';
 	if (o?._x?.pcs) return 'sing-box cannot check this certificate pin (pcs)';
-	if (o?._x?.fm) return 'sing-box has no finalmask (fm)';
+	if (o?._x?.fm && !fm_fragment_only(o._x.fm)) return 'sing-box has no finalmask (fm)';
 	return null;
 };
 
 // a server in the form above -> { xray: outbound } | { error }
-export function to_xray(o) {
-	if (index(XRAY_TYPES, o?.type) < 0) return { error: 'Xray runs here only VLESS, VMess, Trojan and Shadowsocks' };
+function to_xray1(o) {
+	if (o?.type == 'hysteria2') return hy2_to_xray(o);
+	if (index(XRAY_TYPES, o?.type) < 0) return { error: 'Xray runs here only VLESS, VMess, Trojan, Shadowsocks and Hysteria2' };
 	const t = o.tls ?? {}, tr = o.transport ?? {}, x = o._x ?? {};
 	// a pinned certificate (pcs) is checked by its hash instead: the "insecure" next to it is what older clients need
 	if (t.enabled && t.insecure && !x.pcs) return { error: 'Xray no longer skips the certificate check' };
@@ -350,11 +395,27 @@ export function to_xray(o) {
 	return { xray: clean({ protocol: o.type, settings, streamSettings: ss }) };
 };
 
+// with its chain (_chain: each hop converted, a fragment hop -> Xray's freedom with "fragment")
+export function to_xray(o) {
+	const r = to_xray1(o);
+	if (r.error || type(o?._chain) != 'array') return r;
+	const ch = [];
+	for (let h in o._chain) {
+		if (h?.type == 'fragment') { push(ch, { protocol: 'freedom', settings: { fragment: h.fragment } }); continue; }
+		const x = to_xray1(h);
+		if (x.error) return { error: 'in the chain: ' + x.error };
+		push(ch, x.xray);
+	}
+	if (length(ch)) r.xray._chain = ch;
+	return r;
+};
+
 export function xray_why(o) { return to_xray(o).error; };
 
 // an Xray outbound -> { outbound } in the form above | { error } (then it stays an Xray-only server)
-export function from_xray(xo) {
+function from_xray1(xo) {
 	const p = xo?.protocol, st = xo?.settings ?? {}, ss = xo?.streamSettings ?? {};
+	if (p == 'hysteria') return hy2_from_xray(xo);
 	if (index(XRAY_TYPES, p) < 0) return { error: 'no sing-box form for Xray ' + p };
 	// "vnext" / "servers", or the newer flat form (address, port, id right in settings)
 	const srv = (p == 'vless' || p == 'vmess') ? (st.vnext?.[0] ?? st) : (st.servers?.[0] ?? st);
@@ -383,7 +444,11 @@ export function from_xray(xo) {
 	case 'httpupgrade': { const h = ss.httpupgradeSettings ?? {}; o.transport = { type: 'httpupgrade', path: h.path ?? '/', host: h.host }; break; }
 	case 'xhttp': case 'splithttp': {
 		const h = ss.xhttpSettings ?? ss.splithttpSettings ?? {};
-		o.transport = { type: 'xhttp', path: h.path ?? '/', host: h.host, mode: h.mode, extra: h.extra };
+		// an Xray config has the other settings (xPaddingBytes, xmux, downloadSettings ...) right here; a link
+		// carries them in "extra": they go there
+		let extra = type(h.extra) == 'object' ? { ...h.extra } : null;
+		for (let k, v in h) if (index([ 'path', 'host', 'mode', 'extra' ], k) < 0) (extra ??= {})[k] = v;
+		o.transport = { type: 'xhttp', path: h.path ?? '/', host: h.host, mode: h.mode, extra };
 		break;
 	}
 	default: return { error: 'no sing-box form for the transport ' + net };
@@ -401,21 +466,174 @@ export function from_xray(xo) {
 			utls: t.fingerprint ? { enabled: true, fingerprint: t.fingerprint } : null };
 		if (length(t.pinnedPeerCertSha256 ?? '')) x.pcs = '' + t.pinnedPeerCertSha256;
 	}
-	if (type(ss.finalmask) == 'object') x.fm = ss.finalmask;
 	else if (length(ss.security ?? '') && ss.security != 'none') return { error: 'no sing-box form for the security ' + ss.security };
+	if (type(ss.finalmask) == 'object') x.fm = ss.finalmask;
 	if (length(keys(x))) o._x = x;
 	return { outbound: clean(o) };
 };
 
+// with its chain (_chain; Xray's freedom with "fragment" -> a fragment hop)
+export function from_xray(xo) {
+	const r = from_xray1(xo);
+	if (r.error || type(xo?._chain) != 'array') return r;
+	const ch = [];
+	for (let h in xo._chain) {
+		if (h?.protocol == 'freedom') { if (h.settings?.fragment) push(ch, { type: 'fragment', fragment: h.settings.fragment }); continue; }
+		const x = from_xray1(h);
+		if (x.error) return { error: 'in the chain: ' + x.error };
+		push(ch, x.outbound);
+	}
+	if (length(ch)) r.outbound._chain = ch;
+	return r;
+};
+
 // the server in sing-box's own terms: what only Xray needs left out
-export function for_singbox(o) {
+function for_singbox1(o) {
 	if (type(o) != 'object') return o;
 	let c = o;
-	if (c._x != null) { c = { ...c }; delete c._x; }
+	if (c._x != null) {
+		// a finalmask that only fragments the TLS hello: sing-box's own fragmentation
+		const frag = fm_fragment_only(c._x.fm) && c.tls?.enabled;
+		c = { ...c }; delete c._x;
+		if (frag) c.tls = { ...c.tls, fragment: true };
+	}
 	const a = ws_alpn(c);
 	if (a != c.tls?.alpn) {   // a ws server offering h2 (ws_alpn)
 		c = { ...c, tls: { ...c.tls } };
 		if (a) c.tls.alpn = a; else delete c.tls.alpn;
 	}
 	return c;
+};
+
+// ...and its chain: each hop in sing-box's terms; a fragment hop is "tls.fragment" of the server (or hop) that
+// dials through it - sing-box has no fragmenting outbound - and is dropped when that one has no TLS
+export function for_singbox(o) {
+	if (type(o) != 'object') return o;
+	if (type(o._chain) != 'array') return for_singbox1(o);
+	const all = [ o, ...o._chain ], out = [];
+	for (let i = 0; i < length(all); i++) {
+		const x = all[i];
+		if (x?.type == 'fragment') {
+			const prev = out[length(out) - 1];
+			if (prev?.tls?.enabled) prev.tls = { ...prev.tls, fragment: true };
+			continue;
+		}
+		const y = for_singbox1(i == 0 ? { ...x, _chain: null } : x);
+		push(out, (y == x) ? { ...x } : y);
+	}
+	const c = out[0];
+	delete c._chain;
+	if (length(out) > 1) c._chain = slice(out, 1);
+	return c;
+};
+
+// ---- chains ------------------------------------------------------------------------------------------------------
+// A server reached through other servers (a provider's entry point, then the exit) carries them in "_chain", in
+// every form (the one above, sing-box's, Xray's): the first the one it dials through, the last the one dialed
+// directly. A fragment hop ({ type: 'fragment', fragment }, Xray: a freedom outbound with "fragment") is TLS
+// fragmentation of the one before it, not a server. engines.render makes the outbounds of it (chain_expand).
+const CHAIN_MAX = 4;
+const SB_PROXY = [ 'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'hysteria', 'tuic', 'wireguard', 'anytls', 'shadowtls', 'socks', 'http' ];
+
+function copy(o) { return json(sprintf('%J', o)); }
+
+// the tag an Xray outbound dials through: sockopt.dialerProxy, or the old proxySettings (Xray 26 refuses it:
+// "has been removed and migrated to streamSettings.sockopt.dialerProxy")
+export function xray_via(o) { return o?.streamSettings?.sockopt?.dialerProxy ?? o?.proxySettings?.tag; };
+
+// the tags the outbounds of an Xray config dial through: an outbound only these name is an entry point, no server
+export function xray_hop_tags(outbounds) {
+	const t = {};
+	for (let o in outbounds) { const v = (type(o) == 'object') ? xray_via(o) : null; if (v != null) t[v] = true; }
+	return t;
+};
+
+// an outbound of an Xray config with what it dials through -> { xray: outbound with _chain } | { error }; the
+// tags and the dialers left out (engines.render gives its own)
+export function xray_chain(outbounds, main) {
+	const by = {}, seen = {};
+	for (let o in outbounds) if (type(o) == 'object' && o.tag != null) by[o.tag] = o;
+	const strip = (o) => {
+		const x = copy(o);
+		delete x.tag; delete x.proxySettings;
+		const so = x.streamSettings?.sockopt;
+		if (so) { delete so.dialerProxy; if (!length(keys(so))) delete x.streamSettings.sockopt; }
+		return x;
+	};
+	const ch = [];
+	if (main.tag != null) seen[main.tag] = true;
+	for (let cur = main; xray_via(cur) != null; ) {
+		const t = xray_via(cur), h = by[t];
+		if (!h) return { error: sprintf('it goes through "%s", which is not in the config', t) };
+		if (seen[t]) return { error: 'its chain goes round in a circle' };
+		seen[t] = true;
+		if (h.protocol == 'freedom') { if (h.settings?.fragment) push(ch, { protocol: 'freedom', settings: { fragment: h.settings.fragment } }); }
+		else if (index(XRAY_TYPES, h.protocol) >= 0) push(ch, strip(h));
+		else return { error: sprintf('it goes through "%s" (%s): Detour runs VLESS, VMess, Trojan and Shadowsocks in a chain', t, h.protocol) };
+		if (length(ch) > CHAIN_MAX) return { error: 'a chain of more than 4 servers' };
+		cur = h;
+	}
+	const x = strip(main);
+	if (length(ch)) x._chain = ch;
+	return { xray: x };
+};
+
+// the same for sing-box outbounds ("detour": the tag it dials through) -> { outbound with _chain } | { error }
+export function singbox_hop_tags(outbounds) {
+	const t = {};
+	for (let o in outbounds) if (type(o) == 'object' && o.detour != null) t[o.detour] = true;
+	return t;
+};
+export function singbox_chain(outbounds, main) {
+	const by = {}, seen = {};
+	for (let o in outbounds) if (type(o) == 'object' && o.tag != null) by[o.tag] = o;
+	const strip = (o) => { const x = copy(o); delete x.tag; delete x.detour; return x; };
+	const ch = [];
+	if (main.tag != null) seen[main.tag] = true;
+	for (let cur = main; cur.detour != null; ) {
+		const t = cur.detour, h = by[t];
+		if (!h) return { error: sprintf('it goes through "%s", which is not in the config', t) };
+		if (seen[t]) return { error: 'its chain goes round in a circle' };
+		seen[t] = true;
+		if (h.type == 'direct') break;
+		if (index(SB_PROXY, h.type) < 0) return { error: sprintf('it goes through "%s" (%s), which is no server', t, h.type) };
+		push(ch, strip(h));
+		if (length(ch) > CHAIN_MAX) return { error: 'a chain of more than 4 servers' };
+		cur = h;
+	}
+	const x = strip(main);
+	if (length(ch)) x._chain = ch;
+	return { outbound: x };
+};
+
+// a server in an engine's form (Xray: "protocol") -> its outbounds for the config: [ the server tagged "tag", its
+// hops tagged "<prefix>-1" ... ], each dialing through the next; the last one dials directly (the underlay mark and
+// "via" go on it). The hops' tags must not start like a server's ("s1"): Xray's balancer and observatory take
+// every tag that starts with one in their selector.
+export function chain_expand(o, tag, prefix) {
+	const xr = o?.protocol != null;
+	const all = [ o, ...(type(o?._chain) == 'array' ? o._chain : []) ], out = [];
+	for (let i = 0; i < length(all); i++) {
+		const x = copy(all[i]);
+		delete x._chain;
+		x.tag = (i == 0) ? tag : sprintf('%s-%d', prefix, i);
+		push(out, x);
+	}
+	for (let i = 0; i < length(out) - 1; i++) {
+		if (xr) { out[i].streamSettings ??= {}; out[i].streamSettings.sockopt ??= {}; out[i].streamSettings.sockopt.dialerProxy = out[i + 1].tag; }
+		else out[i].detour = out[i + 1].tag;
+	}
+	return out;
+};
+
+// "host:port" of each hop, the entry point last (for the pages)
+export function chain_hosts(o) {
+	const out = [];
+	for (let h in (type(o?._chain) == 'array' ? o._chain : [])) {
+		if (h?.type == 'fragment' || h?.protocol == 'freedom') continue;
+		const v = h.protocol ? (h.settings?.vnext?.[0] ?? h.settings?.servers?.[0] ?? h.settings) : null;
+		const host = v ? v.address : h.server, port = v ? v.port : h.server_port;
+		push(out, (index(host ?? '', ':') >= 0 ? '[' + host + ']' : host) + ':' + port);
+	}
+	return out;
 };

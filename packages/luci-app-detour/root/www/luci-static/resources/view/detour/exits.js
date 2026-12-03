@@ -39,6 +39,8 @@ const callDiag = rpc.declare({ object: 'detour', method: 'exit_diag', params: [ 
 const callSetVia = rpc.declare({ object: 'detour', method: 'exit_set_via', params: [ 'name', 'via' ] });
 const callReload = rpc.declare({ object: 'detour', method: 'reload' });
 const callWake = rpc.declare({ object: 'detour', method: 'exit_wake', params: [ 'name' ] });
+const callSubServers = rpc.declare({ object: 'detour', method: 'sub_servers', params: [ 'name' ] });
+const callSubSelect = rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off' ] });
 
 // AmneziaWG masking parameters (amneziawg-tools 3.1 names, network UCI options awg_*), with what they do
 const AWG = [
@@ -168,6 +170,8 @@ return view.extend({
 		const tunnel = x.warp || x.kind == 'wireguard' || x.kind == 'amneziawg';
 		lines.push(tunnel ? protoTags(null, what) : protoTags(what[0], what.slice(1)));
 		if (x.server) lines.push(E('div', {}, _('Server: %s').format(x.server + (x.port ? ':' + x.port : ''))));
+		// a chained server: reached through these (the entry point last - the one the provider of the router sees)
+		if ((x.chain || []).length) lines.push(E('div', {}, _('Through: %s').format(x.chain.slice().reverse().join(' → '))));
 		if (x.via) lines.push(E('div', {}, _('Connects to its server through «%s»: if that exit stops, this one stops too.').format(x.via_label || x.via)));
 		if (x.warp) lines.push(warpui.summary(x));
 		if (x.last_ok && !x.idle) lines.push(E('div', { 'class': 'detour-muted' }, _('Last successful automatic check: %s').format(fmtTime(x.last_ok))));
@@ -456,6 +460,9 @@ return view.extend({
 		else if (st.code == 'all_filtered') head.push(note(_('The filters left none of the servers - the previous servers are kept. Check the countries and words in the subscription\'s settings.'), 'warning'));
 		else if (st.ok === false) head.push(note(_('The last update failed - the previous servers are kept.'), 'warning'));
 		if (st.filtered > 0 && st.code != 'all_filtered') head.push(E('div', { 'class': 'detour-muted' }, _('Left out by the filters: %d').format(st.filtered)));
+		if (st.excluded > 0) head.push(E('div', { 'class': 'detour-muted' }, _('Turned off in the choice of servers: %d').format(st.excluded)));
+		else if (st.code == 'none_chosen') head.push(note(_('No server of the subscription is chosen - the previous servers are kept.'), 'warning'));
+		if (st.over > 0) head.push(E('div', { 'class': 'detour-muted' }, _('Over the limit of %d servers, left out: %d - the limit is in the subscription\'s settings').format(st.max || 100, st.over)));
 		if (st.ua) head.push(E('div', { 'class': 'detour-muted' }, _('The provider gave the servers to «%s»').format(st.ua)));
 		if (x.via) head.push(E('div', {}, _('Connects to its servers through «%s».').format(x.via_label || x.via)));
 		const il = idleLine(x);
@@ -507,7 +514,8 @@ return view.extend({
 		};
 		list.appendChild(radio('', _('Automatically'), _('a working, fast server is chosen and re-checked every few minutes')));
 		(x.servers || []).forEach(function(s, i) {
-			list.appendChild(radio(s.key, s.name, protoText(s.proto) + (s.server ? ' · ' + s.server + (s.port ? ':' + s.port : '') : ''), i));
+			list.appendChild(radio(s.key, s.name, protoText(s.proto) + (s.server ? ' · ' + s.server + (s.port ? ':' + s.port : '') : '')
+				+ ((s.chain || []).length ? ' · ' + _('through %s').format(s.chain.slice().reverse().join(' → ')) : ''), i));
 		});
 		// which server the automatic choice uses now and the delays it measured (sing-box's own checks)
 		if (x.sub_auto && x.enabled && !x.idle) L.resolveDefault(callSubState(x.name), null).then(function(r) {
@@ -546,6 +554,7 @@ return view.extend({
 		const bSpeed = this.speedButton(x, result);
 		const bEdit = E('button', { 'class': 'btn', 'click': function() { self.editSub(x, by); } }, _('Edit'));
 		const bRemove = E('button', { 'class': 'btn cbi-button-negative', 'click': function() { self.removeExit(x); } }, _('Remove'));
+		const bChoose = E('button', { 'class': 'btn', 'title': _('Which servers of the subscription the exit uses'), 'click': function() { self.chooseServers(x.name, x.label, false); } }, _('Choose servers'));
 
 		return E('div', { 'class': 'detour-card' }, [
 			E('div', { 'class': 'detour-card-head' }, [ E('span', { 'class': 'detour-card-title' }, x.label), ' ', stateBadge(x),
@@ -553,7 +562,7 @@ return view.extend({
 			E('div', { 'class': 'detour-card-body' }, head),
 			E('details', { 'class': 'detour-details', 'open': x.pick ? '' : null }, [ E('summary', {}, _('Servers and the choice')), list ]),
 			result,
-			E('div', { 'class': 'detour-actions detour-card-actions' }, (x.idle && x.enabled) ? [ bUpdate, wakeButton(x), bEdit, bRemove ] : [ bUpdate, bCheck, bSpeed, bEdit, bRemove ])
+			E('div', { 'class': 'detour-actions detour-card-actions' }, (x.idle && x.enabled) ? [ bUpdate, wakeButton(x), bChoose, bEdit, bRemove ] : [ bUpdate, bCheck, bSpeed, bChoose, bEdit, bRemove ])
 		]);
 	},
 
@@ -573,6 +582,7 @@ return view.extend({
 			country: E('input', { 'class': 'cbi-input-text', 'value': L.toArray(s && s.country).join(', '), 'placeholder': 'DE, NL' }),
 			xcountry: E('input', { 'class': 'cbi-input-text', 'value': L.toArray(s && s.exclude_country).join(', '), 'placeholder': 'RU' }),
 			exclude: E('input', { 'class': 'cbi-input-text', 'value': L.toArray(s && s.exclude).join(', '), 'placeholder': _('e.g. Russia, test') }),
+			max: E('input', { 'class': 'cbi-input-text', 'type': 'number', 'min': '1', 'max': '500', 'value': (s && s.max) || '100' }),
 			engine: E('select', { 'class': 'cbi-input-select' }, [ [ 'singbox', 'sing-box' ], [ 'xray', 'Xray' ] ].map(function(e) {
 				return E('option', { 'value': e[0], 'selected': (((s && s.engine) || 'singbox') == e[0]) ? '' : null }, e[1]);
 			}))
@@ -587,6 +597,7 @@ return view.extend({
 			row(_('Only these countries'), f.country, _('Two-letter codes, separated by commas. The country is taken from the flag in a server\'s name (or a code at its start); a server without one is left out. Empty: all.')),
 			row(_('Not these countries'), f.xcountry, _('Two-letter codes, separated by commas.')),
 			row(_('Not servers named with'), f.exclude, _('Words separated by commas; case does not matter. The fastest server is picked among those left.')),
+			row(_('At most servers'), f.max, _('The first ones of the list, after the filters. Each server is checked now and then: on a weak router keep it small.')),
 			row(_('Present as app (User-Agent)'), f.ua, _('Some providers give servers only to certain apps (Happ, v2rayNG…). Empty: v2rayNG, v2rayN, Happ, Hiddify, sing-box are tried in turn until one gets servers.')),
 			row(_('Device id (x-hwid)'), f.hwid, _('Only if your provider counts devices. «auto»: made from the router\'s address and model, the same every time; the router\'s model and OpenWrt version go along with it.'))
 		];
@@ -597,6 +608,9 @@ return view.extend({
 		const codes = /^\s*([A-Za-z]{2}\s*([,;]\s*|$))*$/;
 		if (!codes.test(f.country.value) || !codes.test(f.xcountry.value)) throw new Error(_('Countries: two-letter codes separated by commas, like DE, NL'));
 		const set = function(k, v) { if (v) uci.set('detour', name, k, v); else uci.unset('detour', name, k); };
+		const max = f.max.value.trim();
+		if (max && !(/^\d+$/.test(max) && +max >= 1 && +max <= 500)) throw new Error(_('At most servers: a number from 1 to 500'));
+		set('max', max == '100' ? '' : max);
 		set('label', f.label.value.trim());
 		set('url', f.url.value.trim());
 		set('interval', f.interval.value == '24' ? '' : f.interval.value);
@@ -611,6 +625,55 @@ return view.extend({
 		list('exclude_country', f.xcountry.value, true);
 		list('exclude', f.exclude.value, false);
 		set('engine', f.engine.value == 'singbox' ? '' : f.engine.value);
+	},
+
+	// the choice of a subscription's servers: all the servers the filters let through, a check box each; the exit runs
+	// only those checked. A new subscription opens it at once, everything checked. Saved without a new download
+	chooseServers: function(name, label, isNew) {
+		const self = this;
+		return L.resolveDefault(callSubServers(name), null).then(function(r) {
+			if (!r || r.error) { ui.addNotification(null, E('p', (r && r.error) || _('No answer from the router')), 'danger'); return; }
+			if (!r.servers || !r.servers.length) {
+				ui.showModal([ _('Servers of «%s»').format(label) ], [ note(_('The list of servers comes with the next update of the subscription.')),
+					E('div', { 'class': 'right' }, E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close'))) ]);
+				return;
+			}
+			const boxes = [];
+			const count = E('span', { 'class': 'detour-muted' });
+			const over = E('div', {});
+			const recount = function() {
+				const n = boxes.filter(function(b) { return b.checked; }).length;
+				count.textContent = _('Chosen: %d of %d').format(n, boxes.length);
+				over.replaceChildren(n > r.max ? note(_('Only the first %d of them are used - the limit «At most servers» in the subscription\'s settings.').format(r.max), 'warning') : '');
+			};
+			const list = E('div', { 'class': 'detour-choose-list' }, r.servers.map(function(s) {
+				const b = E('input', { 'type': 'checkbox', 'checked': s.on ? '' : null, 'change': recount });
+				b.dataset.key = s.key;
+				boxes.push(b);
+				return E('label', { 'class': 'detour-server' }, [ b, ' ', E('span', {}, [ E('strong', {}, s.name),
+					E('span', { 'class': 'detour-muted' }, ' ' + protoText(s.proto) + (s.server ? ' · ' + s.server + (s.port ? ':' + s.port : '') : '')
+						+ ((s.chain || []).length ? ' · ' + _('through %s').format(s.chain.slice().reverse().join(' → ')) : '')) ]) ]);
+			}));
+			const all = function(on) { return function(ev) { ev.preventDefault(); boxes.forEach(function(b) { b.checked = on; }); recount(); }; };
+			recount();
+			const body = [
+				note(isNew
+					? _('All the servers of the subscription are on. Turn off those you do not need - other countries, servers for other purposes, ones that do not work for you: the automatic choice then picks only among those left.')
+					: _('The exit uses only the checked servers: the automatic choice picks among them. New servers of the provider come in checked.'), 'notice'),
+				E('div', { 'class': 'detour-actions' }, [ E('button', { 'class': 'btn', 'click': all(true) }, _('Select all')), ' ',
+					E('button', { 'class': 'btn', 'click': all(false) }, _('Deselect all')), ' ', count ]),
+				over, list
+			];
+			modal(_('Servers of «%s»').format(label), body, function() {
+				const off = boxes.filter(function(b) { return !b.checked; }).map(function(b) { return b.dataset.key; });
+				if (off.length == boxes.length) throw new Error(_('Choose at least one server.'));
+				return callSubSelect(name, off).then(function(res) {
+					if (!res || res.error) throw new Error((res && res.error) || _('No answer from the router'));
+					self.refresh(_('Subscription %s: %d servers in use.').format(label, res.servers || 0));
+					return true;
+				});
+			});
+		});
 	},
 
 	editSub: function(x, by) {
@@ -653,7 +716,11 @@ return view.extend({
 				return applyUci().then(function() { return callSubUpdate(n); }).then(function(r) {
 					if (!r || r.error) throw new Error((r && r.error) || _('No answer from the router'));
 					if (added) added();
-					self.refresh(_('Subscription %s added: %d servers.').format(f.label.value.trim() || n, r.servers || 0));
+					const lb = f.label.value.trim() || n;
+					// the choice of its servers right after: once this dialog is closed (modal() hides it after this)
+					self.refresh(_('Subscription %s added: %d servers.').format(lb, r.servers || 0)).then(function() {
+						window.setTimeout(function() { self.chooseServers(n + '_sub', lb, true); }, 0);
+					});
 					return true;
 				});
 			});

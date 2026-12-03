@@ -9,11 +9,12 @@
 //     list exclude_country 'RU'        # not these
 //     list exclude 'Russia'            # not servers whose name has one of these words (case does not matter)
 //     option via 'warp1'               # optional: the servers are reached through another exit
-//     option max '30'
+//     list skip '<server key>'         # servers turned off in LuCI (engines.server_key: name|address:port)
+//     option max '100'                 # at most this many servers (the first ones of the list); default 100
 //     option engine 'xray'             # singbox (default) | xray: what runs the servers
 // One exit per subscription: an engine whose servers form a group (a working, fast one is picked and
 // re-checked: sing-box urltest, Xray observatory + balancer). Formats: base64 or plain share links, a sing-box
-// config (outbounds). Each engine gets what it can run; the rest is skipped, saying why.
+// config (outbounds), Xray configs (one, or a list of them - a whole config per server, its name in "remarks"). Each engine gets what it can run; the rest is skipped, saying why.
 'use strict';
 
 import * as fs from 'fs';
@@ -23,12 +24,14 @@ import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 
 const SDIR = RUN + '/subs';
+const XRAY_SKIP = [ 'freedom', 'blackhole', 'dns', 'loopback' ];   // Xray outbounds that are no server
 const PROXY_TYPES = [ 'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'hysteria', 'tuic', 'wireguard', 'anytls', 'shadowtls' ];
 
 // code: a stable key LuCI translates (the message stays English for the CLI and the log)
 // what the provider said about the subscription itself (headers subscription-userinfo, profile-update-interval)
 // survives a failed update: it is carried over from the previous status
-// ua: the client that got the servers (kept too: it is tried first next time); filtered: servers the filters left out
+// ua: the client that got the servers (kept too: it is tried first next time); filtered: servers the filters left out;
+// over: servers past the limit (max) left out; excluded: servers turned off in LuCI (list skip)
 function status(name, ok, count, msg, code, skipped, info, extra) {
 	fs.mkdir(RUN); fs.mkdir(SDIR);
 	const f = sprintf('%s/%s.status', SDIR, name);
@@ -36,7 +39,7 @@ function status(name, ok, count, msg, code, skipped, info, extra) {
 	try { prev = json(fs.readfile(f) ?? 'null'); } catch (e) { }
 	if (info == null) info = prev?.info;
 	fs.writefile(f, sprintf('%J\n', { name, ok, count, skipped: skipped ?? 0, code, ts: time(), message: msg, info,
-		ua: extra?.ua ?? prev?.ua, filtered: extra?.filtered ?? 0 }));
+		ua: extra?.ua ?? prev?.ua, filtered: extra?.filtered ?? 0, over: extra?.over ?? 0, max: extra?.max, excluded: extra?.excluded ?? 0 }));
 }
 
 // Clients the panels know (Remnawave, Marzban, 3x-ui and others choose the format, and sometimes whether to answer at
@@ -141,6 +144,12 @@ export function parse_body(body, etype) {
 	const out = [], skipped = [], names = [];
 	// one server for the engine: sing-box takes it as it is (what only Xray reads dropped), Xray converted
 	const take = function(o, label) {
+		// a heading in the list ("⬇️ Fastest", its address a bare number like "120"): no server
+		const h = o.server ?? '';
+		if (!match(h, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) && index(h, ':') < 0 && !match(h, /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.[A-Za-z][A-Za-z0-9-]*$/)) {
+			push(skipped, sprintf('%s: not a server (the address "%s")', label ?? '?', h));
+			return;
+		}
 		if (xray) {
 			const x = links.to_xray(o);
 			if (x.error) { push(skipped, sprintf('%s: %s', label ?? o.server, x.error)); return; }
@@ -153,11 +162,42 @@ export function parse_body(body, etype) {
 		}
 		push(names, clean_label(label));
 	};
+	// Xray configs (v2rayN, Happ, Streisand: a JSON list, a config per server): of each the server it goes out
+	// through - the outbound "proxy", else the first proxy one that no other dials through - with the servers it
+	// is reached through (sockopt.dialerProxy, the old proxySettings: links.xray_chain)
+	const cfgs = (type(j) == 'array') ? j : (type(j) == 'object' ? [ j ] : []);
+	const is_xray = (c) => type(c) == 'object' && type(c.outbounds) == 'array' && length(filter(c.outbounds, (o) => type(o) == 'object' && o.protocol != null));
+	if (length(cfgs) && length(filter(cfgs, is_xray))) {
+		for (let i = 0; i < length(cfgs); i++) {
+			const c = cfgs[i];
+			if (!is_xray(c)) continue;
+			const hops = links.xray_hop_tags(c.outbounds);
+			const obs = filter(c.outbounds, (o) => type(o) == 'object' && index(XRAY_SKIP, o.protocol) < 0 && o.protocol != null);
+			const label = c.remarks ?? c.remark ?? obs[0]?.tag ?? sprintf('#%d', i + 1);
+			if (!length(obs)) { push(skipped, sprintf('%s: no server', label)); continue; }
+			const main = filter(obs, (o) => o.tag == 'proxy')[0] ?? filter(obs, (o) => !hops[o.tag])[0] ?? obs[0];
+			const xc = links.xray_chain(c.outbounds, main);
+			if (xc.error) { push(skipped, sprintf('%s: %s', label, xc.error)); continue; }
+			const r = links.from_xray(xc.xray);
+			if (r.error) { push(skipped, sprintf('%s: %s', label, r.error)); continue; }
+			take(r.outbound, label);
+		}
+		return { outbounds: out, skipped, names };
+	}
 	if (j) {
+		// sing-box outbounds; one that another dials through ("detour") is that one's entry point, not a server of
+		// its own - unless a group (selector, urltest) lists it too
 		const list = (type(j) == 'array') ? j : (j.outbounds ?? []);
+		const hops = links.singbox_hop_tags(list), grouped = {};
+		for (let o in list) if (type(o) == 'object' && type(o.outbounds) == 'array') for (let t in o.outbounds) grouped[t] = true;
 		for (let o in list) {
-			if (type(o) == 'object' && index(PROXY_TYPES, o.type) >= 0) { delete o.detour; take(o, o.tag); }   // .detour: sing-box's own field (dial through another outbound), not this project
-			else if (type(o) == 'object' && index([ 'direct', 'block', 'dns', 'selector', 'urltest' ], o.type) < 0) push(skipped, o.type);
+			if (type(o) == 'object' && index(PROXY_TYPES, o.type) >= 0) {
+				if (hops[o.tag] && !grouped[o.tag]) continue;
+				const r = links.singbox_chain(list, o);
+				if (r.error) { push(skipped, sprintf('%s: %s', o.tag ?? o.server, r.error)); continue; }
+				take(r.outbound, o.tag);
+			}
+			else if (type(o) == 'object' && !hops[o.tag] && index([ 'direct', 'block', 'dns', 'selector', 'urltest' ], o.type) < 0) push(skipped, o.type);
 		}
 		return { outbounds: out, skipped, names };
 	}
@@ -229,6 +269,72 @@ function download(name, s, url, ua, hwid, dev) {
 	return { code: r.code, body, info };
 }
 
+// a subscription exit's servers the filters let through (all_file): written by every update, read by the choice
+function write_all(xn, data) {
+	const f = engines.all_file(xn);
+	fs.mkdir(fs.dirname(f));
+	fs.writefile(f + '.tmp', ''); fs.chmod(f + '.tmp', 0600);
+	fs.writefile(f + '.tmp', sprintf('%J\n', data));
+	fs.rename(f + '.tmp', f);
+}
+function read_all(xn) {
+	try { return json(fs.readfile(engines.all_file(xn)) ?? 'null'); } catch (e) { return null; }
+}
+function as_list(v) { return type(v) == 'array' ? v : (v == null ? [] : [ '' + v ]); }
+
+// the servers chosen in LuCI (list skip: the keys of the servers turned off - a new server of the provider comes in
+// chosen; one renamed is a new one), then the limit; the engine's file, the exit, the status
+function apply(c, name, s, etype, all, allnames, meta) {
+	const skip = {};
+	for (let k in as_list(s.skip)) skip[k] = true;
+	const outs0 = [], names0 = [];
+	for (let i = 0; i < length(all); i++) {
+		if (skip[engines.server_key(all[i], allnames[i])]) continue;
+		push(outs0, all[i]); push(names0, allnames[i]);
+	}
+	const excluded = length(all) - length(outs0);
+	if (!length(outs0)) {
+		status(name, false, 0, 'no server chosen, previous servers kept', 'none_chosen', meta.skipped, null, { ua: meta.ua, filtered: meta.filtered, excluded });
+		return { error: 'no server chosen' };
+	}
+	const max = int(s.max ?? 100) || 100;
+	const outs = slice(outs0, 0, max), over = length(outs0) - length(outs);
+	// the exit is "<name>_sub" (exits and subscriptions share the UCI namespace), its tun "<name>tun"
+	const xn = name + '_sub';
+	// the file and the engine type change together: the file is in the engine's own form
+	const f = engines.write_outbound(xn, outs);
+	// the servers' names for LuCI (and for a chosen server's key): not in the outbounds, sing-box takes no unknown fields
+	fs.writefile(engines.names_file(xn), sprintf('%J\n', slice(names0, 0, max)));
+	let created = false;
+	if (c.get('detour', xn) != 'exit') {
+		if (c.get('network', xn)) return { error: xn + ' is already used by another interface' };
+		const e = engines.create_exit(xn, f, s.via, s.label ?? name, name + 'tun', etype);
+		if (e.error) return e;
+		created = true;
+	}
+	else {
+		let changed = false;
+		if ((c.get('detour', xn + '_eng', 'via') ?? '') != (s.via ?? '')) {
+			if (s.via) c.set('detour', xn + '_eng', 'via', s.via); else c.delete('detour', xn + '_eng', 'via');
+			changed = true;
+		}
+		if ((c.get('detour', xn + '_eng', 'type') ?? 'singbox') != etype) {
+			c.set('detour', xn + '_eng', 'type', etype);
+			changed = true;
+			log(sprintf('subscription %s: now on %s', name, etype == 'xray' ? 'Xray' : 'sing-box'));
+		}
+		if (changed) c.commit('detour');
+	}
+	status(name, true, length(outs), sprintf('%d servers%s%s%s%s', length(outs), meta.skipped ? sprintf(', %d skipped', meta.skipped) : '',
+		meta.filtered ? sprintf(', %d left out by the filters', meta.filtered) : '', excluded ? sprintf(', %d not chosen', excluded) : '',
+		over ? sprintf(', %d over the limit of %d', over, max) : ''),
+		'updated', meta.skipped, meta.info, { ua: meta.ua, filtered: meta.filtered, over, max, excluded });
+	log(sprintf('subscription %s: %d servers', name, length(outs)));
+	// procd restarts the engine when its generated config changed (procd "file" param)
+	run('/etc/init.d/detour reload');
+	return { name, exit: xn, engine: etype, servers: length(outs), skipped: meta.skipped, excluded, created };
+}
+
 function update_locked(name) {
 	const c = cursor();
 	const s = c.get_all('detour', name);
@@ -286,41 +392,42 @@ function update_locked(name) {
 		}
 		p.outbounds = o2; p.names = n2;
 	}
-	const max = int(s.max ?? 30) || 30;
-	const outs = slice(p.outbounds, 0, max);
-	// the exit is "<name>_sub" (exits and subscriptions share the UCI namespace), its tun "<name>tun"
-	const xn = name + '_sub';
-	// the file and the engine type change together: the file is in the engine's own form
-	const f = engines.write_outbound(xn, outs);
-	// the servers' names for LuCI (and for a chosen server's key): not in the outbounds, sing-box takes no unknown fields
-	fs.writefile(engines.names_file(xn), sprintf('%J\n', slice(p.names, 0, max)));
-	let created = false;
-	if (c.get('detour', xn) != 'exit') {
-		if (c.get('network', xn)) return { error: xn + ' is already used by another interface' };
-		const e = engines.create_exit(xn, f, s.via, s.label ?? name, name + 'tun', etype);
-		if (e.error) return e;
-		created = true;
-	}
-	else {
-		let changed = false;
-		if ((c.get('detour', xn + '_eng', 'via') ?? '') != (s.via ?? '')) {
-			if (s.via) c.set('detour', xn + '_eng', 'via', s.via); else c.delete('detour', xn + '_eng', 'via');
-			changed = true;
-		}
-		if ((c.get('detour', xn + '_eng', 'type') ?? 'singbox') != etype) {
-			c.set('detour', xn + '_eng', 'type', etype);
-			changed = true;
-			log(sprintf('subscription %s: now on %s', name, etype == 'xray' ? 'Xray' : 'sing-box'));
-		}
-		if (changed) c.commit('detour');
-	}
-	status(name, true, length(outs), sprintf('%d servers%s%s', length(outs), length(p.skipped) ? sprintf(', %d skipped', length(p.skipped)) : '',
-		filtered ? sprintf(', %d left out by the filters', filtered) : ''), 'updated', length(p.skipped), info ?? {}, { ua: s.user_agent ? null : got.ua, filtered });
-	log(sprintf('subscription %s: %d servers', name, length(outs)));
-	// procd restarts the engine when its generated config changed (procd "file" param)
-	run('/etc/init.d/detour reload');
-	return { name, exit: xn, engine: etype, servers: length(outs), skipped: length(p.skipped), created };
+	const meta = { skipped: length(p.skipped), filtered, ua: s.user_agent ? null : got.ua, info: info ?? {} };
+	// every server the filters let through, for the choice in LuCI (the servers not chosen are not in the engine's
+	// file): kept beside it, with the keys and passwords - mode 600 like it
+	write_all(name + '_sub', { engine: etype, outbounds: p.outbounds, names: p.names, ...meta });
+	return apply(c, name, s, etype, p.outbounds, p.names, meta);
 }
+
+// the choice in LuCI: off = the keys of the servers turned off. From the servers of the last update - no download
+// (a provider may count each one, or allow one device); none kept from before (a first update, another engine
+// chosen since): a full update
+function select_locked(name, off) {
+	const c = cursor();
+	const s = c.get_all('detour', name);
+	if (s?.['.type'] != 'subscription') return { error: 'no subscription ' + name };
+	if (type(off) != 'array') return { error: 'bad list of servers' };
+	const etype = (s.engine == 'xray') ? 'xray' : 'singbox';
+	const a = read_all(name + '_sub');
+	const known = {};
+	if (a?.engine == etype) for (let i = 0; i < length(a.outbounds); i++) known[engines.server_key(a.outbounds[i], a.names[i])] = true;
+	const keep = filter(uniq(map(off, (k) => '' + k)), (k) => !a || known[k]);
+	if (a && a.engine == etype && length(keep) >= length(keys(known))) return { error: 'no server chosen' };
+	if (length(keep)) c.set('detour', name, 'skip', keep); else c.delete('detour', name, 'skip');
+	c.commit('detour');
+	if (a?.engine != etype || s.enabled == '0') return update_locked(name);
+	return apply(c, name, c.get_all('detour', name), etype, a.outbounds, a.names, { skipped: a.skipped ?? 0, filtered: a.filtered ?? 0, ua: a.ua, info: null });
+}
+
+export function select(name, off) {
+	if (!match(name ?? '', /^[a-z][a-z0-9_]*$/)) return { error: 'no subscription ' + (name ?? '') };
+	const l = lock(name);
+	if (!l) return { error: 'this subscription is being updated right now' };
+	let r;
+	try { r = select_locked(name, off); } catch (e) { r = { error: 'choice failed: ' + e }; }
+	fs.rmdir(l);
+	return r;
+};
 
 export function update(name) {
 	if (!match(name ?? '', /^[a-z][a-z0-9_]*$/)) return { error: 'no subscription ' + (name ?? '') };

@@ -22,6 +22,7 @@ export function summary(o) {
 	const p = [];
 	if (o.protocol) {   // Xray
 		const ss = o.streamSettings ?? {};
+		if (o.protocol == 'hysteria') return 'Hysteria2' + (ss.finalmask?.udp ? ' · obfs' : '');
 		push(p, UP[o.protocol] ?? o.protocol);
 		if (ss.security == 'reality') push(p, 'Reality'); else if (ss.security == 'tls') push(p, 'TLS');
 		// a transport is a word only for the protocols that have one (Shadowsocks over "tcp" says nothing)
@@ -45,7 +46,7 @@ export function summary(o) {
 
 function server_of(o) {
 	if (o?.protocol) {
-		const v = o.settings?.vnext?.[0] ?? o.settings?.servers?.[0];
+		const v = o.settings?.vnext?.[0] ?? o.settings?.servers?.[0] ?? o.settings;   // flat: Hysteria
 		return { server: v?.address, port: v?.port };
 	}
 	return { server: o?.server, port: o?.server_port };
@@ -104,7 +105,8 @@ export function info() {
 				for (let i, o in outs) {
 					const nm = names[i] ?? null;
 					const sv = server_of(o);
-					push(x.servers, { key: engines.server_key(o, nm), name: nm ?? sprintf('%s:%s', sv.server, sv.port), proto: summary(o), server: sv.server, port: sv.port });
+					push(x.servers, { key: engines.server_key(o, nm), name: nm ?? sprintf('%s:%s', sv.server, sv.port), proto: summary(o), server: sv.server, port: sv.port,
+						chain: links.chain_hosts(o) });
 				}
 				const st = c.get_all('detour', sub);
 				const ss = read_json(sprintf('%s/subs/%s.status', RUN, sub));
@@ -116,6 +118,7 @@ export function info() {
 				x.proto = summary(outs[0]);
 				const sv = server_of(outs[0]);
 				x.server = sv.server; x.port = sv.port;
+				x.chain = links.chain_hosts(outs[0]);   // reached through these servers, the entry point last
 			}
 		}
 		else if (nproto == 'wireguard' || nproto == 'amneziawg') {
@@ -160,6 +163,7 @@ export function remove(name) {
 		c.delete('detour', eng);
 	}
 	fs.unlink(engines.names_file(name));
+	fs.unlink(engines.all_file(name));
 	if (sub) { c.delete('detour', sub); run(sprintf("rm -f '/tmp/detour/subs/%s.status'", sub)); }
 	c.foreach('detour', 'policy', function(p) {
 		const ex = (type(p.exit) == 'array') ? p.exit : (p.exit ? [ p.exit ] : []);
@@ -197,6 +201,26 @@ export function pick(name, key) {
 	c.commit('detour');
 	run('/etc/init.d/detour reload');
 	return { name, pick: key || null };
+};
+
+// the choice of a subscription's servers in LuCI: every server the filters let through at the last update, "on"
+// unless turned off (the subscription's list skip); the exit runs only those on
+export function sub_servers(name) {
+	const c = cursor();
+	const sub = sub_of(c, name);
+	if (!sub) return { error: name + ' is not a subscription exit' };
+	const a = read_json(engines.all_file(name));
+	if (!a) return { name, servers: null };   // not updated since the choice came: the next update keeps them
+	const sk = c.get('detour', sub, 'skip');
+	const off = {};
+	for (let k in (type(sk) == 'array' ? sk : (sk ? [ sk ] : []))) off[k] = true;
+	const out = [];
+	for (let i, o in a.outbounds) {
+		const nm = a.names?.[i] ?? null, sv = server_of(o), key = engines.server_key(o, nm);
+		push(out, { key, name: nm ?? sprintf('%s:%s', sv.server, sv.port), proto: summary(o), server: sv.server, port: sv.port,
+			chain: links.chain_hosts(o), on: !off[key] });
+	}
+	return { name, servers: out, max: int(c.get('detour', sub, 'max') ?? 100) || 100 };
 };
 
 // the configuration of a proxy exit, for the editor (an admin's LuCI session; it holds the exit's secrets)
@@ -271,8 +295,11 @@ export function export_exit(name) {
 	if (eng) {
 		const o = outbounds_of(c.get('detour', eng, 'outbound'))[0];
 		if (!o) return { error: 'the configuration file is missing' };
-		out.link = o.protocol ? null : links.to_link(o, label);
-		out.text = out.link ?? sprintf('%.J\n', o);
+		// a chained server: no link can say it - its outbounds, each dialing through the next (an Xray config, or
+		// sing-box outbounds with "detour")
+		const chained = type(o._chain) == 'array' && length(o._chain);
+		out.link = (o.protocol || chained) ? null : links.to_link(o, label);
+		out.text = out.link ?? sprintf('%.J\n', chained ? (o.protocol ? { outbounds: links.chain_expand(o, 'proxy', 'hop') } : links.chain_expand(o, 'proxy', 'hop')) : o);
 		out.filename = safe + (out.link ? '.txt' : '.json');
 	}
 	else {

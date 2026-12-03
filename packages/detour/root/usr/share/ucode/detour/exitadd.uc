@@ -242,6 +242,18 @@ function from_clash(p) {
 // --- Amnezia vpn:// ---------------------------------------------------------------------------------------------
 
 // vpn://<base64url of qCompress(JSON)>: 4 bytes of length, then a zlib stream (newer keys: plain JSON)
+// the servers of Xray outbounds, each with the ones it dials through (links.xray_chain); one that is only
+// another's entry point is no server of its own
+function xray_servers(list) {
+	const out = [], hops = links.xray_hop_tags(list);
+	for (let o in list) {
+		if (type(o) != 'object' || index(XRAY_PROTOS, o.protocol) < 0 || hops[o.tag]) continue;
+		const r = links.xray_chain(list, o);
+		push(out, r.error ? { error: sprintf('%s: %s', o.tag ?? o.protocol, r.error) } : { xray: r.xray, label: o.tag });
+	}
+	return out;
+}
+
 function amnezia(link) {
 	const raw = b64any(substr(trim(link), 6));
 	if (!raw) return { error: 'vpn://: not base64' };
@@ -269,8 +281,7 @@ function amnezia(link) {
 		if (c.xray?.last_config) {
 			let x = null;
 			try { x = json(c.xray.last_config); } catch (e) { }
-			for (let o in x?.outbounds ?? [])
-				if (index(XRAY_PROTOS, o.protocol) >= 0) push(out, { xray: o, label: name });
+			for (let r in xray_servers(x?.outbounds ?? [])) { r.label = name; push(out, r); }
 		}
 	}
 	if (!length(out)) return { error: 'vpn://: no AmneziaWG, WireGuard or Xray in the key (other Amnezia protocols are not supported)' };
@@ -280,15 +291,17 @@ function amnezia(link) {
 // --- what is in a text ------------------------------------------------------------------------------------------
 
 function from_json(j) {
-	const out = [];
-	const take = (o) => {
-		if (type(o) != 'object') return;
-		if (index(PROXY_TYPES, o.type) >= 0) { const x = { ...o }; delete x.tag; delete x.detour; push(out, { outbound: x, label: o.tag }); }   // .detour: sing-box's own field (dial through another outbound), not this project
-		else if (index(XRAY_PROTOS, o.protocol) >= 0) push(out, { xray: o, label: o.tag });
-	};
-	if (type(j) == 'array') for (let o in j) take(o);
-	else if (type(j?.outbounds) == 'array') for (let o in j.outbounds) take(o);
-	else take(j);
+	const list = (type(j) == 'array') ? j : (type(j?.outbounds) == 'array' ? j.outbounds : [ j ]);
+	const out = xray_servers(list);
+	// sing-box outbounds: a server with the ones it dials through ("detour"); one that is only another's entry
+	// point is no server of its own
+	const hops = links.singbox_hop_tags(list), grouped = {};
+	for (let o in list) if (type(o) == 'object' && type(o.outbounds) == 'array') for (let t in o.outbounds) grouped[t] = true;
+	for (let o in list) {
+		if (type(o) != 'object' || index(PROXY_TYPES, o.type) < 0 || (hops[o.tag] && !grouped[o.tag])) continue;
+		const r = links.singbox_chain(list, o);
+		push(out, r.error ? { error: sprintf('%s: %s', o.tag ?? o.server, r.error) } : { outbound: r.outbound, label: o.tag });
+	}
 	return out;
 }
 
@@ -381,7 +394,7 @@ function describe(x) {
 	const en = engines_of(x);
 	if (!length(en.can)) return { error: en.why.singbox ?? en.why.xray };
 	return { kind: default_engine(en.can), engines: en.can, label: x.label, proto: summary(o),
-		server: v ? v.address : o.server, port: v ? v.port : o.server_port };
+		server: v ? v.address : o.server, port: v ? v.port : o.server_port, chain: links.chain_hosts(o) };
 }
 
 // what a text holds, without secrets: [{ kind, engines, label, proto, server, port } | { error }]; installed: the

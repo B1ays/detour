@@ -243,6 +243,14 @@ case 'exit-pick': {
 	const r = exitui.pick(ARGV[1], (ARGV[2] == '-') ? null : ARGV[2]);
 	printf('%.J\n', r); exit(r.error ? 1 : 0);
 }
+case 'sub-select': {
+	// detour sub-select <subscription exit> <JSON list of the keys of the servers turned off | @file>
+	const m = match(ARGV[1] ?? '', /^(.+)_sub$/);
+	let off = null;
+	try { off = json(arg_text(ARGV[2]) ?? ''); } catch (e) { }
+	const r = !m ? { error: 'not a subscription exit' } : (type(off) != 'array') ? { error: 'bad list of servers' } : subs.select(m[1], off);
+	printf('%.J\n', r); exit(r.error ? 1 : 0);
+}
 case 'exit-config-set': {
 	// detour exit-config-set <exit> '<outbound JSON>'
 	const r = exitui.outbound_set(ARGV[1], arg_text(ARGV[2]));
