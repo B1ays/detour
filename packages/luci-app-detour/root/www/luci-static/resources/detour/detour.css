@@ -350,6 +350,8 @@ textarea.detour-code {
 	background: var(--cbi-section-background-color, var(--background-color-high, #fff)); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
 .detour-chart-tip.detour-chart-tip-left { transform: translateX(calc(-100% - 10px)); }
 .detour-chart-tip[hidden] { display: none; }
+/* "hidden" hides on these pages too where the theme gives the element a display of its own (.cbi-value: flex) */
+[hidden] { display: none !important; }
 .detour-chart-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin-top: .75rem; padding-top: .75rem;
 	border-top: 1px solid var(--border-color-medium, rgba(128, 128, 128, .3)); }
 .detour-chart-stat { padding: 0 1rem; border-inline-start: 1px solid var(--border-color-medium, rgba(128, 128, 128, .3)); }

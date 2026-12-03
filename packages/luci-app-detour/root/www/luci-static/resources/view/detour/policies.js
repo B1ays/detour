@@ -58,7 +58,8 @@ return view.extend({
 		const choose = function(k) {
 			kind = k;
 			label.placeholder = ph[k];
-			exitRow.hidden = k != 'vpn';
+			// (not "hidden": the theme's .cbi-value { display: flex } shows the row all the same)
+			exitRow.style.display = k == 'vpn' ? '' : 'none';
 			cards.querySelectorAll('.detour-kind').forEach(function(c) { c.classList.toggle('on', c.dataset.kind == k); });
 		};
 		const cards = E('fieldset', { 'class': 'detour-kinds' }, [ E('legend', {}, _('Type of policy')) ].concat(kinds.map(function(k) {
