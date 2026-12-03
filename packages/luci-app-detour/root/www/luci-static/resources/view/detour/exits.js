@@ -49,9 +49,13 @@ const AWG = [
 	[ 'jmax', _('Junk size to (Jmax)'), _('Largest junk packet, bytes.') ],
 	[ 's1', _('Handshake padding (S1)'), _('Random bytes added to the handshake start. Must match the server.') ],
 	[ 's2', _('Answer padding (S2)'), _('Random bytes added to the handshake answer. Must match the server.') ],
+	[ 's3', _('Cookie padding (S3)'), _('Random bytes added to the cookie message. Must match the server.') ],
+	[ 's4', _('Data padding (S4)'), _('Random bytes added to every data packet. Must match the server.') ],
 	[ 'h1', 'H1', _('Packet type numbers (H1–H4) replace the standard WireGuard ones. Must match the server; WARP uses 1, 2, 3, 4.') ],
 	[ 'h2', 'H2', '' ], [ 'h3', 'H3', '' ], [ 'h4', 'H4', '' ],
-	[ 'i1', _('Imitation packet (I1)'), _('A packet that looks like another protocol (for example QUIC) sent before the handshake. For WARP Detour makes it itself.') ]
+	[ 'i1', _('Imitation packet (I1)'), _('A packet that looks like another protocol (for example QUIC) sent before the handshake. For WARP Detour makes it itself.') ],
+	[ 'content_padding_addition', _('Content padding (ContentPaddingAddition)'), _('AmneziaWG 3.1: a random amount of bytes added to the packets, a range like 32-128. Must match the server.') ],
+	[ 'header_protection_key', _('Header protection key (HeaderProtectionKey)'), _('AmneziaWG 3.1: hides the packet types. Must match the server; without it the server drops every packet.'), true ]
 ];
 
 function busy(btn, on) { btn.disabled = on; btn.classList.toggle('spinning', on); }
@@ -407,7 +411,8 @@ return view.extend({
 			body.push(E('div', { 'class': 'cbi-value-description' }, _('Makes the tunnel look unlike WireGuard so the provider does not cut it. The values must match the server (your VPN provider gives them in the config).')));
 			AWG.forEach(function(a) {
 				const v = uci.get('network', iface, 'awg_' + a[0]);
-				fields[a[0]] = E(a[0] == 'i1' ? 'textarea' : 'input', a[0] == 'i1' ? { 'class': 'cbi-input-textarea detour-code', 'rows': 3 } : { 'class': 'cbi-input-text', 'value': v || '' }, a[0] == 'i1' ? (v || '') : null);
+				fields[a[0]] = E(a[0] == 'i1' ? 'textarea' : 'input', a[0] == 'i1' ? { 'class': 'cbi-input-textarea detour-code', 'rows': 3 }
+					: a[3] ? { 'class': 'cbi-input-password', 'type': 'password', 'value': v || '' } : { 'class': 'cbi-input-text', 'value': v || '' }, a[0] == 'i1' ? (v || '') : null);
 				body.push(row(a[1], fields[a[0]], a[2]));
 			});
 		}

@@ -1,12 +1,27 @@
-// WireGuard / AmneziaWG exits as netifd interfaces: from a .conf (wg-quick INI, AmneziaWG keys Jc..I5), from a
+// WireGuard / AmneziaWG exits as netifd interfaces: from a .conf (wg-quick INI, AmneziaWG keys Jc..I5 and 3.1's), from a
 // wireguard:// link, into network UCI (proto wireguard | amneziawg, a peer section), and back into a .conf for export.
 // Used when adding an exit from a link or a file, and for its export.
 'use strict';
 
 import { M_UNDERLAY } from 'detour.core';
 
-// AmneziaWG masking keys (amneziawg-tools 3.1 names; UCI options awg_jc .. awg_i5)
-export const AWG_KEYS = [ 'Jc', 'Jmin', 'Jmax', 'S1', 'S2', 'S3', 'S4', 'H1', 'H2', 'H3', 'H4', 'I1', 'I2', 'I3', 'I4', 'I5' ];
+// AmneziaWG keys of [Interface] (amneziawg-tools 3.1 names): the masking (Jc .. I5) and what 3.1 added - header
+// protection, content padding, the timers as ranges, random trailers, no cookies. All of them must match the server:
+// one dropped and the server takes no packet ("Unknown message"). UCI options: awg_jc .. awg_i5,
+// awg_header_protection_key .. awg_disable_cookies (netifd's proto amneziawg)
+export const AWG_KEYS = [ 'Jc', 'Jmin', 'Jmax', 'S1', 'S2', 'S3', 'S4', 'H1', 'H2', 'H3', 'H4', 'I1', 'I2', 'I3', 'I4', 'I5',
+	'HeaderProtectionKey', 'ContentPaddingAddition', 'RekeyAfterTime', 'RekeyTimeout', 'RejectAfterTime', 'KeepaliveTimeout',
+	'MaxHandshakeAttempts', 'RandomTrailers', 'DisableCookies' ];
+const AWG_BOOL = { RandomTrailers: true, DisableCookies: true };   // on/off in a .conf, 1/0 in UCI
+// the UCI option of a key: "HeaderProtectionKey" -> "awg_header_protection_key", "Jmin" -> "awg_jmin"
+export function awg_opt(k) { return 'awg_' + lc(replace(k, /([a-z0-9])([A-Z])/g, (m, a, b) => a + '_' + b)); };
+// a key as other clients write it ("jc", "content-padding-addition", "header_protection_key") -> its .conf name
+export function awg_key(name) {
+	const n = lc(replace('' + (name ?? ''), /[-_ ]/g, ''));
+	for (let k in AWG_KEYS) if (lc(k) == n) return k;
+	return null;
+};
+function on(v) { return index([ '1', 'on', 'true', 'yes' ], lc('' + v)) >= 0; }
 // the key every Cloudflare WARP endpoint presents: a WG/AWG exit with this peer is WARP
 export const WARP_PUB = 'bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=';
 
@@ -36,6 +51,8 @@ function masked(I) {
 		if (match(k, /^[JS]/) && int(v) != 0) return true;
 		if (match(k, /^H([1-4])$/) && v != substr(k, 1)) return true;
 		if (match(k, /^I/)) return true;
+		if (k == 'HeaderProtectionKey' || k == 'ContentPaddingAddition') return true;
+		if (AWG_BOOL[k] && on(v)) return true;
 	}
 	return false;
 }
@@ -76,7 +93,7 @@ export function from_link(link) {
 		if (i > 0) q[lc(substr(kv, 0, i))] = pct(substr(kv, i + 1));
 	}
 	const I = { PrivateKey: pct(m[2]), Address: q.address ?? q.ip ?? '', MTU: q.mtu };
-	for (let k in AWG_KEYS) if (q[lc(k)] != null) I[k] = q[lc(k)];
+	for (let n, v in q) { const k = awg_key(n); if (k) I[k] = v; }
 	const P = { PublicKey: q.publickey ?? q.peer_public_key ?? q.pbk, PresharedKey: q.presharedkey ?? q.psk,
 		Endpoint: replace(m[3], /\/$/, ''), PersistentKeepalive: q.keepalive };
 	const r = build(I, P, 'link');
@@ -94,9 +111,14 @@ export function write(c, n, e) {
 	c.set('network', n, 'addresses', e.net.addresses);
 	c.set('network', n, 'mtu', '' + e.net.mtu);
 	c.set('network', n, 'fwmark', sprintf('0x%x', M_UNDERLAY));
-	for (let k in AWG_KEYS) c.delete('network', n, 'awg_' + lc(k));
+	for (let k in AWG_KEYS) c.delete('network', n, awg_opt(k));
 	if (e.net.awg)
-		for (let k in AWG_KEYS) if (e.net.awg[k] != null && length('' + e.net.awg[k])) c.set('network', n, 'awg_' + lc(k), e.net.awg[k]);
+		for (let k in AWG_KEYS) {
+			const v = e.net.awg[k];
+			if (v == null || !length('' + v)) continue;
+			if (AWG_BOOL[k]) { if (on(v)) c.set('network', n, awg_opt(k), '1'); }
+			else c.set('network', n, awg_opt(k), '' + v);
+		}
 	const old = [];
 	for (let t in [ 'wireguard_' + n, 'amneziawg_' + n ]) c.foreach('network', t, (s) => push(old, s['.name']));
 	for (let s in old) c.delete('network', s);
@@ -117,7 +139,12 @@ export function to_conf(c, iface) {
 	const addrs = (type(s.addresses) == 'array') ? s.addresses : split(s.addresses ?? '', /\s+/);
 	if (length(addrs)) push(L, 'Address = ' + join(', ', addrs));
 	if (s.mtu) push(L, 'MTU = ' + s.mtu);
-	if (s.proto == 'amneziawg') for (let k in AWG_KEYS) if (s['awg_' + lc(k)] != null) push(L, k + ' = ' + s['awg_' + lc(k)]);
+	if (s.proto == 'amneziawg') for (let k in AWG_KEYS) {
+		const v = s[awg_opt(k)];
+		if (v == null) continue;
+		if (AWG_BOOL[k]) { if (on(v)) push(L, k + ' = on'); }
+		else push(L, k + ' = ' + v);
+	}
 	push(L, '', '[Peer]', 'PublicKey = ' + peer.public_key);
 	if (peer.preshared_key) push(L, 'PresharedKey = ' + peer.preshared_key);
 	push(L, 'AllowedIPs = 0.0.0.0/0');

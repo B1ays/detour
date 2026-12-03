@@ -227,7 +227,7 @@ function from_clash(p) {
 		break;
 	case 'wireguard': {
 		const I = { PrivateKey: p['private-key'], Address: p.ip, MTU: p.mtu };
-		for (let k, v in p['amnezia-wg-option'] ?? {}) I[uc(substr(k, 0, 1)) + substr(k, 1)] = '' + v;
+		for (let k, v in p['amnezia-wg-option'] ?? {}) { const n = wgconf.awg_key(k); if (n) I[n] = (type(v) == 'bool') ? (v ? 'on' : 'off') : '' + v; }
 		const r = wgconf.from_conf(sprintf('[Interface]\nPrivateKey = %s\nAddress = %s\n%s%s[Peer]\nPublicKey = %s\n%sEndpoint = %s:%s\n',
 			I.PrivateKey, I.Address ?? '', I.MTU ? 'MTU = ' + I.MTU + '\n' : '',
 			join('', map(filter(wgconf.AWG_KEYS, (k) => I[k] != null), (k) => k + ' = ' + I[k] + '\n')),

@@ -126,7 +126,7 @@ export function info() {
 			let peer = null;
 			c.foreach('network', nproto + '_' + iface, (p) => { if (!peer) peer = p; });
 			x.server = peer?.endpoint_host; x.port = peer?.endpoint_port;
-			const masked = nproto == 'amneziawg' && (int(c.get('network', iface, 'awg_jc') ?? 0) > 0 || c.get('network', iface, 'awg_i1'));
+			const masked = nproto == 'amneziawg' && (int(c.get('network', iface, 'awg_jc') ?? 0) > 0 || c.get('network', iface, 'awg_i1') || c.get('network', iface, 'awg_header_protection_key'));
 			x.proto = (nproto == 'amneziawg' ? 'AmneziaWG' : 'WireGuard') + (masked ? ' · ' + 'masking' : '');
 			x.mtu = c.get('network', iface, 'mtu');
 		}

@@ -44,6 +44,23 @@ VPN=$(ucode -e '
 	const n = length(s);
 	const raw = chr((n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255) + z.deflate(s);
 	print("vpn://" + replace(replace(replace(b64enc(raw), "+", "-"), "/", "_"), /=+$/, ""));' "$AWG")
+# AmneziaWG 3.1: header protection, content padding, the timers, the flags - kept into UCI (netifd's option names)
+# and back into the export; one dropped and the server takes no packet ("Unknown message")
+A31=$(printf '[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nJc = 5\nJmin = 61\nJmax = 190\nS1 = 88\nS2 = 47\nS3 = 29\nS4 = 17\nH1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\nHeaderProtectionKey = c2VjcmV0LWhlYWRlci1rZXktZm9yLXRoZS10ZXN0cw==\nContentPaddingAddition = 32-128\nRekeyAfterTime = 100-200\nRandomTrailers = on\nDisableCookies = off\n\n[Peer]\nPublicKey = %s\nEndpoint = 203.0.113.7:51820\n' "$K1" "$P2")
+mkdir -p /tmp/t25uci; : > /tmp/t25uci/network
+R=$(ucode -L /usr/share/ucode -e 'import * as w from "detour.wgconf"; import { cursor } from "uci";
+	const c = cursor("/tmp/t25uci"); const e = w.from_conf(ARGV[0]); w.write(c, "t25a", e);
+	const s = c.get_all("network", "t25a");
+	print(e.kind, " ", s.awg_header_protection_key, " ", s.awg_content_padding_addition, " ", s.awg_rekey_after_time, " ", s.awg_random_trailers, " ", s.awg_disable_cookies ?? "-", " ", s.awg_s4, "\n");
+	print(w.to_conf(c, "t25a"));' -- "$A31")
+L1=$(echo "$R" | head -n 1)
+[ "$L1" = "awg c2VjcmV0LWhlYWRlci1rZXktZm9yLXRoZS10ZXN0cw== 32-128 100-200 1 - 17" ] && ok "AmneziaWG 3.1 keys into UCI (awg_header_protection_key ..., RandomTrailers 1, DisableCookies off left out)" || bad "awg 3.1 uci: $L1"
+echo "$R" | grep -qx 'HeaderProtectionKey = c2VjcmV0LWhlYWRlci1rZXktZm9yLXRoZS10ZXN0cw==' && echo "$R" | grep -qx 'ContentPaddingAddition = 32-128' && echo "$R" | grep -qx 'RandomTrailers = on' \
+	&& ok "and back into the export" || bad "awg 3.1 export: $R"
+R=$(ucode -L /usr/share/ucode -e 'import * as w from "detour.wgconf"; const e = w.from_link(ARGV[0]); print(e.kind, " ", e.net.awg.ContentPaddingAddition, " ", e.net.awg.HeaderProtectionKey);' -- \
+	"wireguard://$(echo "$K1" | sed 's/+/%2B/g; s/\//%2F/g; s/=/%3D/g')@203.0.113.7:51820?publickey=$(echo "$P2" | sed 's/+/%2B/g; s/\//%2F/g; s/=/%3D/g')&address=10.8.0.2/32&content-padding-addition=32-128&header_protection_key=abc#x")
+[ "$R" = "awg 32-128 abc" ] && ok "a link: content-padding-addition, header_protection_key recognised" || bad "awg 3.1 link: $R"
+rm -rf /tmp/t25uci
 R=$(parse "$VPN"); [ "$(echo "$R" | jsonfilter -e '@.candidates[0].kind')" = awg ] && [ "$(echo "$R" | jsonfilter -e '@.candidates[0].label')" = 'Amnezia lab' ] \
 	&& ok "Amnezia vpn:// key (zlib): AmneziaWG, its name" || bad "vpn://: $R"
 SB=$(printf '{"outbounds":[{"type":"shadowsocks","tag":"one","server":"10.199.1.2","server_port":8443,"method":"2022-blake3-aes-128-gcm","password":"%s"},{"type":"direct","tag":"direct"},{"type":"vless","tag":"two","server":"x.example.org","server_port":443,"uuid":"11111111-2222-3333-4444-555555555555"}]}' "$PW")
