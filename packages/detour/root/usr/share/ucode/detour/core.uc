@@ -13,6 +13,11 @@ export const PERSIST = '/etc/detour';
 // transport underlay (WG fwmark, sing-box routing_mark, Xray sockopt.mark) + zapret nfqws packets
 export const M_UNDERLAY = 0x10000000;
 export const M_SKIP = 0x50000000;
+// ct mark bits of "Connections → Failed" (failed.uc): the device sent a request / data came back to it. Set by the
+// packets themselves (nft.uc, chains ctflags*), so they outlive the byte counters, which nlbwmon zeroes every 30 s.
+// Above any fw_mask layout; the fwmark bits of M_SKIP are meta marks of packets, never kept in the ct mark.
+export const CT_SENT = 0x80000000;
+export const CT_GOT = 0x20000000;
 
 // fwmark layout: two bytes, the policy id below the exit id - 0x00EEPP00 by default. main.fw_mask moves them
 // (any 0xffff << n up to bit 27, clear of M_SKIP): pbr (0x00ff0000) and mwan3 (0x3f00) use the default's bits.

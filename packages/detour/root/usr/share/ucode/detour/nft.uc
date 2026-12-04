@@ -4,7 +4,7 @@
 'use strict';
 
 import * as fs from 'fs';
-import { hex, run, log, M_SKIP, RUN, PRIVATE4, PRIVATE6, pol_mark as core_pol_mark, uid_of } from 'detour.core';
+import { hex, run, log, M_SKIP, CT_SENT, CT_GOT, RUN, PRIVATE4, PRIVATE6, pol_mark as core_pol_mark, uid_of } from 'detour.core';
 
 const T = 'inet detour';
 
@@ -24,7 +24,7 @@ function pol_chained(p) { return p.enabled && !p.direct; }
 // names of sets/chains/maps this config needs
 function wanted(cfg) {
 	const sets = { lan_ifs: 1, bypass4: 1, bypass6: 1, exit_devs: 1, doh4: 1, doh6: 1 };
-	const chains = { classify: 1, prerouting: 1, output: 1, killswitch: 1, v6block: 1, dnsredir: 1, dotblock: 1, blockrej: 1, podirect: 1 };
+	const chains = { classify: 1, prerouting: 1, output: 1, killswitch: 1, v6block: 1, dnsredir: 1, dotblock: 1, blockrej: 1, podirect: 1, ctflags: 1, ctflags_out: 1 };
 	for (let p in cfg.policies) {
 		for (let k in [ 'dev', 'dst4', 'dst6', 'dom4', 'dom6', 'src4', 'src6', 'ifs' ]) sets[sprintf('%s_p%d', k, p.id)] = 1;
 		for (let k in [ 'l4', 'l6', 'lv4', 'lv6' ]) chains[sprintf('%s_p%d', k, p.id)] = 1;
@@ -117,10 +117,12 @@ export function render(cfg, active, opts) {
 	add('\tchain v6block { type filter hook forward priority filter - 10; policy accept; }');
 	add('\tchain dnsredir { type nat hook prerouting priority dstnat - 5; policy accept; }');
 	add('\tchain dotblock { type filter hook forward priority filter - 11; policy accept; }');
+	add('\tchain ctflags { type filter hook prerouting priority mangle - 6; policy accept; }');
+	add('\tchain ctflags_out { type filter hook output priority mangle - 6; policy accept; }');
 	add('}');
 
 	// 2. flush rules and static data (dom* sets are left alone)
-	const chains = [ 'classify', 'prerouting', 'output', 'killswitch', 'v6block', 'dnsredir', 'dotblock', 'blockrej', 'podirect' ];
+	const chains = [ 'classify', 'prerouting', 'output', 'killswitch', 'v6block', 'dnsredir', 'dotblock', 'blockrej', 'podirect', 'ctflags', 'ctflags_out' ];
 	for (let e in cfg.exits) { push(chains, sprintf('exit%d', e.id)); push(chains, sprintf('ks%d', e.id)); }
 	for (let p in cfg.policies) if (pol_chained(p)) push(chains, sprintf('pol%d', p.id));
 	for (let p in cfg.policies) { push(chains, sprintf('lv4_p%d', p.id)); push(chains, sprintf('lv6_p%d', p.id)); }
@@ -230,6 +232,15 @@ export function render(cfg, active, opts) {
 	add(sprintf('add rule %s prerouting meta mark & %s != 0 ct mark set meta mark & %s', T, hex(K.both), hex(K.both)));
 	// no policy took it (or a "Directly" one did): remembered, so the rest of the flow skips classify
 	add(sprintf('add rule %s prerouting meta nfproto ipv4 meta mark & %s == 0 ct mark set ct mark & %s | %s', T, hex(K.both), keep, hex(K.direct)));
+
+	// 8a. "Connections → Failed" (failed.uc): did the device send a request (a packet of 200 bytes and more: a TLS
+	// ClientHello, an HTTP request) and did data come back (more than the headers of an ACK: 120 bytes) - kept in the
+	// ct mark by the packets, which the byte counters cannot tell: nlbwmon zeroes them every 30 s. The answers come
+	// in from outside (prerouting) or from the router itself (output: a local proxy's side of the connection)
+	const got = sprintf('meta l4proto tcp ct direction reply ct mark & %s == 0 meta length > 120 ct mark set ct mark | %s', hex(CT_GOT), hex(CT_GOT));
+	add(sprintf('add rule %s ctflags meta l4proto tcp ct direction original ct mark & %s == 0 meta length > 200 ct mark set ct mark | %s', T, hex(CT_SENT), hex(CT_SENT)));
+	add(sprintf('add rule %s ctflags %s', T, got));
+	add(sprintf('add rule %s ctflags_out %s', T, got));
 
 	// 9. router's own traffic (type route: routing is redone after the mark change)
 	add(sprintf('add rule %s output meta mark & %s != 0 return comment "underlay 0x10000000 + nfqws 0x40000000"', T, hex(M_SKIP)));

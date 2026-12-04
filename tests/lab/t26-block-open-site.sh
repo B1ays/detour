@@ -74,7 +74,9 @@ t0=$(date +%s); r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://9.9
 nx() { Q=$(cl "nslookup $1 192.168.1.1"); echo "$Q" | grep -qiE "NXDOMAIN|can't find" && ! echo "$Q" | grep -q '^Address: [0-9.]*$'; }
 nx example.org && ok "a blocked domain: no such name" || bad "example.org resolves: $(cl "nslookup example.org 192.168.1.1" | tail -3)"
 nx example.net && ok "a domain list into Block: no such name" || bad "example.net resolves"
-grep -rq 'address=/example.net/$' /tmp/dnsmasq*.d/detour-list-zl_dom.conf && ok "list file: address=/…/ (no set)" || bad "list conf: $(cat /tmp/dnsmasq*.d/detour-list-zl_dom.conf | head -2)"
+# a Block policy's lists: one file of the policy (detour-block-p<id>.conf), address=/…/ and no set
+grep -q 'address=/example.net/$' /tmp/dnsmasq*.d/detour-block-p9.conf && ! ls /tmp/dnsmasq*.d/detour-list-zl_dom.conf >/dev/null 2>&1 \
+	&& ok "list file: the policy's detour-block-p9.conf, address=/…/ (no set)" || bad "list conf: $(ls /tmp/dnsmasq*.d/; head -2 /tmp/dnsmasq*.d/detour-block-p9.conf 2>&1)"
 b0=$(ubus call detour status | jsonfilter -e '@.blocked'); cl "curl -s -m 5 -o /dev/null https://9.9.9.9/"
 [ "$(ubus call detour status | jsonfilter -e '@.blocked')" -gt "${b0:-0}" ] && ok "status counts what was refused ($(ubus call detour status | jsonfilter -e '@.blocked'))" || bad "blocked counter"
 [ "$(pst zblock block)" = true ] && ok "status: block" || bad "status block"

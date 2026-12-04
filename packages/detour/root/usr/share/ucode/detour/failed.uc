@@ -3,9 +3,13 @@
 // every connection that ends (conntrack -E -e DESTROY, TCP); how it ended says what happened:
 //   no answer   the server never answered the connection ([UNREPLIED]): the address is blocked (its packets dropped)
 //               or the server is down;
-//   cut off     the server took the connection, the device sent its request (400 bytes and more: a TLS ClientHello),
-//               and nothing came back but the handshake (1200 bytes at most): typical of DPI that drops or resets a
-//               connection by the site's name.
+//   cut off     the server took the connection, the device sent its request (a TLS ClientHello) and no data came
+//               back: typical of DPI that drops or resets a connection by the site's name. Both are bits of the ct
+//               mark, set by the packets (nft.uc, ctflags): the byte counters of the event are only what came since
+//               nlbwmon last zeroed them (every 30 s) - a connection cut off and closed a minute later had 0 bytes,
+//               a long one that worked could look cut off. More than 1200 bytes back is an answer anyway (a flow
+//               offloaded past the rules gets no bits, or only the request's); without the bits (Detour off,
+//               offloaded) the bytes decide: 400 and more sent, 1200 at most back.
 // The ones that worked are counted too: a site that fails once in a hundred is not blocked. The name is the one the
 // device asked DNS for (detour.dnsnames). Read every 15 s into memory: the last day, at most ~1000 sites; the file of
 // the events is emptied at every reading. main.conn_failed '0': off.
@@ -53,7 +57,11 @@ function parse(l) {
 		else if (x.dport == null && k == 'dport' && match(v, /^[0-9]+$/)) x.dport = int(v);
 	}
 	if (!x.src || !x.dst) return null;
+	const m = x.mark ?? 0;
 	if (index(l, '[UNREPLIED]') >= 0) x.kind = 'no_answer';
+	// (offloaded - fw4 flow_offloading - the flow's packets pass the rules by: no bits, or the request's alone)
+	else if ((m & core.CT_GOT) || (x.down ?? 0) > 1200) x.kind = 'ok';
+	else if (m & core.CT_SENT) x.kind = 'cut';
 	else if ((x.up ?? 0) >= 400 && (x.down ?? 0) <= 1200) x.kind = 'cut';
 	else x.kind = 'ok';
 	return x;

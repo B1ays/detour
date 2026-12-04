@@ -64,6 +64,8 @@ conntrack -D -d 1.1.1.1 >/dev/null 2>&1
 # the emulated router applies a reload of all rules in a few seconds: a few tries
 for i in 1 2 3 4; do r=$(cl "curl -s -m 10 -o /dev/null -w '%{http_code}' https://1.1.1.1/cdn-cgi/trace"); [ "$r" = 200 ] && break; sleep 3; done
 m=$(conntrack -L -p tcp -s $CL -d 1.1.1.1 2>/dev/null | sed -n 's/.*mark=\([0-9]*\).*/\1/p' | head -1)
+# the policy and exit bytes only: the ct mark also has the bits of "Connections → Failed" (0x80000000, 0x20000000)
+[ -n "$m" ] && m=$(( m & 0x0ffff000 ))
 [ "$r" != 000 ] && [ "$m" = $(( ((EX << 8) | PV) << 12 )) ] && ok "policy traffic through the exit with the moved marks (http $r, mark $m)" || bad "moved marks: http=$r mark=$m want $(( ((EX << 8) | PV) << 12 ))"
 [ -z "$(errs)" ] && ok "no config errors" || bad "errors: $(errs)"
 uci delete detour.main.fw_mask; uci commit detour; ubus call detour reload >/dev/null

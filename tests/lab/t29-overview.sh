@@ -22,7 +22,8 @@ l3=$(ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -n1)
 [ -n "$dev" ] && ok "the provider's line: $dev (default route on $l3)" || bad "no wan: $R"
 [ -n "$(echo "$R" | jsonfilter -e '@.exits.warp[0]')" ] && [ -n "$(echo "$R" | jsonfilter -e '@.exits.sbx[0]')" ] && ok "exit counters (warp, sbx)" || bad "exits: $R"
 t1=$(echo "$R" | jsonfilter -e '@.t'); w1=$(echo "$R" | jsonfilter -e '@.wan.rx')
-ping -c3 -i 0.3 1.1.1.1 >/dev/null 2>&1; sleep 1
+# busybox ping takes whole seconds only (-i 0.3 is refused: no packet at all)
+ping -c3 -W 2 1.1.1.1 >/dev/null 2>&1; sleep 1
 R2=$(ubus call detour rates)
 [ "$(echo "$R2" | jsonfilter -e '@.t')" -gt "$t1" ] && [ "$(echo "$R2" | jsonfilter -e '@.wan.rx')" -gt "$w1" ] && ok "they grow, the time goes on" || bad "t/rx: $t1 $w1 -> $R2"
 
