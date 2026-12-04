@@ -12,7 +12,12 @@ THRU=5; QUIET=2
 cnt() { s=0; for n in 1 2; do c=$(ip netns exec ex$n nft list chain ip exnat cnt 2>/dev/null | sed -n 's/.*counter packets \([0-9]*\).*/\1/p'); s=$((s + ${c:-0})); done; echo $s; }
 in_ns() { ip netns exec $NS "$@"; }
 LAN0=$(uci -q get detour.main.lan_dev)
+SX0=$(uci -q get detour.socks.enabled); SP0=$(uci -q get detour.socks.port); SPOL0=$(uci -q get detour.socks.policy)
+PUB=198.51.100.250
 cleanup() {
+	ip route del $PUB/32 2>/dev/null
+	uci -q get detour.socks >/dev/null && { uci set detour.socks.enabled=${SX0:-0}; uci set detour.socks.port=${SP0:-10808}
+		if [ -n "$SPOL0" ]; then uci set detour.socks.policy="$SPOL0"; else uci -q delete detour.socks.policy; fi; }
 	ip netns del $NS 2>/dev/null; ip link del $V 2>/dev/null
 	uci -q delete network.awgsrv; uci -q delete network.awgsrv_c
 	uci -q del_list firewall.@zone[0].network=awgsrv
@@ -86,6 +91,21 @@ nft flush set inet detour dom4_p1 2>/dev/null; killall -HUP dnsmasq; sleep 1
 k0=$(rc); in_ns nslookup ifconfig.me 8.8.8.8 >/dev/null 2>&1; k1=$(rc)
 [ $((k1 - k0)) -gt 0 ] && ok "a query to 8.8.8.8 was redirected to the router (+$((k1 - k0)))" || bad "DNS to 8.8.8.8 not redirected"
 nft list set inet detour dom4_p1 2>/dev/null | grep -q elements && ok "and it filled the policy's set" || bad "the set stayed empty"
+
+echo "== the local SOCKS proxy through a policy, for a client of the server from a public address"
+# the tunnel's packets to such a client, when they carry the proxy's answers, are sent for the proxy's socket (user
+# dtsocks, which the output chain sends through its policy): they must go back the way the tunnel came - not into the
+# policy's exit (the client got nothing: BE7000, an AmneziaWG client from the internet)
+ip -n $NS addr add $PUB/32 dev $VP; ip -n $NS route replace 192.168.1.1/32 dev $VP src $PUB
+in_ns wg set wgc peer "$(cat $D/awgs.pub)" endpoint 192.168.1.1:51900   # its cached route (and source) dropped
+ip route add $PUB/32 dev br-lan
+uci -q get detour.socks >/dev/null || uci set detour.socks=socks
+uci set detour.socks.enabled=1; uci set detour.socks.port=10808; uci set detour.socks.policy=vpn; uci commit detour
+/etc/init.d/detour reload; sleep 8
+in_ns ping -c2 -W3 10.77.0.1 >/dev/null
+wg show awgsrv endpoints | grep -q "$PUB:" && ok "the client's tunnel comes from $PUB" || bad "endpoint: $(wg show awgsrv endpoints)"
+r=$(in_ns curl -s -m 10 -o /dev/null -w '%{http_code}' --socks5-hostname 10.77.0.1:10808 https://www.gstatic.com/generate_204)
+[ "$r" = 204 ] && ok "the proxy on 10.77.0.1 answers the client (http $r)" || bad "proxy through the tunnel: http $r"
 
 echo "== cleanup"
 cleanup >/dev/null 2>&1

@@ -244,6 +244,11 @@ export function render(cfg, active, opts) {
 
 	// 9. router's own traffic (type route: routing is redone after the mark change)
 	add(sprintf('add rule %s output meta mark & %s != 0 return comment "underlay 0x10000000 + nfqws 0x40000000"', T, hex(M_SKIP)));
+	// answers to connections that came from outside (a service of the router, the tunnel of a VPN server on it) go
+	// back the way they came: never classified. A VPN server's kernel module sends a client's tunnel packets for the
+	// socket of what it carries - the local proxy's (user dtsocks) went into the proxy's policy and its exit, and a
+	// client from the internet got no answer from the proxy
+	add(sprintf('add rule %s output ct direction reply return comment "answers to connections from outside"', T));
 	// a flow of an exempt user stays direct to its end: the packets the kernel sends for it without a socket (the
 	// last ACK of TIME_WAIT, a RST) have no uid and would be classified - and then dropped by the kill-switch
 	add(sprintf('add rule %s output ct mark & %s == %s return comment "decided: directly"', T, hex(K.both), hex(K.direct)));

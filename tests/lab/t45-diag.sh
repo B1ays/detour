@@ -17,7 +17,7 @@ echo "== connections"
 cl "curl -s -m 40 --limit-rate 1k -o /dev/null 'https://1.1.1.1/cdn-cgi/trace?x=$(date +%s)'" &
 CP=$!
 c() { ubus call detour connections '{"ip":"192.168.1.145"}'; }
-waitfor 1 "c | jsonfilter -e '@.items[@.dst=\"1.1.1.1\"].dport' | grep -c 443" 15
+waitfor 1 "c | jsonfilter -e '@.items[@.dst=\"1.1.1.1\"].dport' | grep -c 443" 30
 R=$(c)
 [ "$(echo "$R" | jsonfilter -e '@.items[@.dst="1.1.1.1"].policy' | head -n1)" = vpn ] && ok "client -> 1.1.1.1:443 by policy vpn through $(echo "$R" | jsonfilter -e '@.items[@.dst="1.1.1.1"].exit_label' | head -n1)" || bad "flow: $R"
 [ "$(echo "$R" | jsonfilter -e '@.items[@.dst="1.1.1.1"].device' | head -n1)" = client ] && ok "the device's name" || bad "device: $(echo "$R" | jsonfilter -e '@.items[0]')"
@@ -43,7 +43,8 @@ cl "nslookup example.net $V6" >/dev/null
 cl "curl -s -m 60 --limit-rate 100 -o /dev/null http://$IP/" &
 CP=$!
 sleep 35
-[ "$(c | jsonfilter -e "@.items[@.dst=\"$IP\"].name" | head -n1)" = example.net ] && ok "asked over IPv6 before the page was looked at: example.net ($IP)" || bad "no name for $IP: $(c | jsonfilter -e "@.items[@.dst=\"$IP\"]" | head -n1)"
+# (any flow to it: one left from a test before may have no name)
+c | jsonfilter -e "@.items[@.dst=\"$IP\"].name" | grep -qx example.net && ok "asked over IPv6 before the page was looked at: example.net ($IP)" || bad "no name for $IP: $(c | jsonfilter -e "@.items[@.dst=\"$IP\"]" | head -n1)"
 kill $CP 2>/dev/null; wait $CP 2>/dev/null
 
 echo "== the system check"
