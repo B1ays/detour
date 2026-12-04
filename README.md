@@ -23,7 +23,6 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - [Building from source](#building-from-source)
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
-- [Notes on Xiaomi BE7000](#notes-on-xiaomi-be7000)
 - [Limitations](#limitations)
 - [License](#license)
 
@@ -536,15 +535,11 @@ cat /tmp/detour/engines.err                   # engine errors
 | No notifications | Settings → test message; `notify_queued` in `detour status`. |
 | Configuration errors | Overview or `detour check`. |
 
-## Notes on Xiaomi BE7000
-
-- OpenWrt builds for the BE7000 with the `apk` package manager are supported.
-- Hardware flow offloading (PPE) has not been tested. With software offloading, connections that fall under new rules are reset so they cannot bypass the tunnel.
-
 ## Limitations
 
 - Only IPv4 goes through tunnels; IPv6 for policy traffic is rejected.
-- No schedules, ad blocking or remote access to the home network through the VPN.
+- Hardware flow offloading has not been tested. With software offloading, connections that fall under new rules are reset so they cannot bypass the tunnel.
+- No schedules or remote access to the home network through the VPN.
 - Devices' DNS over HTTPS to a resolver that is not in doh.txt (a private one, a CDN address) bypasses domain rules; DoT/DoQ is refused. The public resolvers' addresses refuse HTTPS to the home network altogether (https://1.1.1.1 too), and a device in strict "secure DNS" mode loses its DNS: switch doh_block off for it.
 
 ## License
