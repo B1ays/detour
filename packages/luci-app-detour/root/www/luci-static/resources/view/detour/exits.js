@@ -341,7 +341,9 @@ return view.extend({
 		const label = this.labelField(x);
 		const via = this.viaSelect(x, x.via || '', by);
 		const link = E('textarea', { 'class': 'cbi-input-textarea', 'rows': 2, 'placeholder': 'vless://… / trojan://… / ss://… / hysteria2://…' });
-		const cfg = E('textarea', { 'class': 'cbi-input-textarea detour-code', 'rows': 14, 'spellcheck': 'false' }, _('Loading…'));
+		// JSON as code: indented by 2 spaces, long lines scroll instead of wrapping (the router's %.J indents by tabs: 8
+		// columns each, a nested value ended up at the right edge, wrapped under itself)
+		const cfg = E('textarea', { 'class': 'cbi-input-textarea detour-code detour-json', 'rows': 14, 'spellcheck': 'false', 'wrap': 'off' }, _('Loading…'));
 		// the fields of the server (sing-box exits); JSON stays for what the form does not show
 		const fieldsBox = E('div', {}, E('em', {}, _('Loading…')));
 		let cfgOrig = null, form = null, fieldsOrig = null;
@@ -353,10 +355,10 @@ return view.extend({
 				fieldsBox.replaceChildren(E('em', {}, _('The configuration could not be read.')));
 				return;
 			}
-			cfgOrig = r.config || '';
-			cfg.value = cfgOrig;
 			let o = null;
-			try { o = JSON.parse(cfgOrig); } catch (e) { }
+			try { o = JSON.parse(r.config || ''); } catch (e) { }
+			cfgOrig = o ? JSON.stringify(o, null, 2) : (r.config || '');
+			cfg.value = cfgOrig;
 			if (o && outform.supported(o)) {
 				form = outform.build(o);
 				fieldsBox.replaceChildren(form.node);
