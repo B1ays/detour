@@ -152,6 +152,11 @@ R="$(check txc_sub 0) $(check txc_sub 1) $(check txc_sub 2) $(check txc_sub 3)"
 [ "$R" = "ok ok ok fail" ] && ok "checks: through the entry point ok (both), the entry point itself ok, the final directly fails" || bad "checks: $R"
 R=$(ubus call detour exits_info | jsonfilter -e '@.exits[@.name="txc_sub"].servers[0].chain[0]')
 [ "$R" = "10.199.2.2:8444" ] && ok "LuCI: server 1 through 10.199.2.2:8444" || bad "chain for LuCI: $R"
+# its "i" in the choice of servers: the server it goes through, described as the server itself is
+I=$(ubus call detour sub_server_info '{"name":"txc_sub","index":0}')
+[ "$(echo "$I" | jsonfilter -e '@.chain[0].server')" = 10.199.2.2 ] && [ "$(echo "$I" | jsonfilter -e '@.chain[0].port')" = 8444 ] && echo "$I" | jsonfilter -e '@.chain[0].proto' | grep -q . \
+	&& [ -z "$(ubus call detour sub_server_info '{"name":"txc_sub","index":3}' | jsonfilter -e '@.chain[0]')" ] \
+	&& ok "sub_server_info: server 1 through 10.199.2.2:8444 ($(echo "$I" | jsonfilter -e '@.chain[0].proto')), server 4 through none" || bad "info chain: $I"
 
 echo "== sing-box outbounds with a chain, on sing-box"
 cp $T/sc.json /www/t50-sc.json
@@ -173,6 +178,8 @@ sing-box check -c $S >/dev/null 2>&1 && ok "sing-box accepts it" || bad "sing-bo
 healthy tsc_sub 90 && ok "healthy" || bad "tsc not healthy"
 R="$(check tsc_sub 0) $(check tsc_sub 1)"
 [ "$R" = "ok fail" ] && ok "checks: through the SOCKS entry point ok, directly fails" || bad "sb checks: $R"
+R=$(ubus call detour sub_server_info '{"name":"tsc_sub","index":0}' | jsonfilter -e '@.chain[0].proto')
+echo "$R" | grep -q SOCKS && ok "sub_server_info (sing-box): server 1 through a SOCKS entry point" || bad "sb info chain: $R"
 
 echo "== an exit from a full Xray config with a chain"
 echo "{ \"outbounds\": [ $(FIN ', "sockopt": { "dialerProxy": "entry" }' ', "tag": "proxy"'), $(ENT), { \"tag\": \"direct\", \"protocol\": \"freedom\" } ] }" > $T/xfull.json

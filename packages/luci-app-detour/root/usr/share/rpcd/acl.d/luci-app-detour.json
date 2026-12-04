@@ -8,6 +8,7 @@
 					"exits_info",
 					"sub_state",
 					"sub_servers",
+					"sub_server_info",
 					"traffic",
 					"devices",
 					"catalog_names",

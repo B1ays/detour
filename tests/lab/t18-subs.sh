@@ -143,6 +143,13 @@ R=$(detour sub-select pu_sub "$(jl "$(keys 0)" "$(keys 1)" "$(keys 2)" "$(keys 3
 [ $? != 0 ] && echo "$R" | grep -q 'no server chosen' && [ "$(names | tr '|' '\n' | grep -c .)" = 4 ] && ok "all turned off: refused, the servers kept" || bad "all off: $R / $(names)"
 detour sub-select pu_sub '[]' >/dev/null
 [ "$(names | tr '|' '\n' | grep -c .)" = 5 ] && [ -z "$(uci -q get detour.pu.skip)" ] && ok "[]: all on again" || bad "all on: $(names)"
+# the "i" of a server: what it is and all its parameters, no secret in it (read access: no secrets)
+I=$(ubus call detour sub_server_info '{"name":"pu_sub","index":0}')
+[ "$(echo "$I" | jsonfilter -e @.name)" = "🇩🇪 DE-1" ] && [ "$(echo "$I" | jsonfilter -e @.server)" = 10.199.1.2 ] && [ "$(echo "$I" | jsonfilter -e @.port)" = 8443 ] \
+	&& echo "$I" | jsonfilter -e @.proto | grep -q Shadowsocks && echo "$I" | jsonfilter -e '@.main[*]' | grep -q '"cipher", "2022-blake3-aes-128-gcm"' \
+	&& ok "sub_server_info: name, address, protocol, cipher" || bad "info: $I"
+echo "$I" | jsonfilter -e '@.params[*]' | grep -q '"password", "\*\*\*"' && ! echo "$I" | grep -qF "$PW" && ok "its password hidden" || bad "a secret in the info"
+ubus call detour sub_server_info '{"name":"pu_sub","index":99}' | grep -q 'no such server' && ok "a wrong index refused" || bad "index 99 not refused"
 [ "$(ls -l /etc/detour/engines/pu_sub.all.json | cut -c1-10)" = "-rw-------" ] && ok "the list of all the servers: mode 600" || bad "all.json mode"
 curl -s --data-binary @/tmp/l.txt $S/set/links >/dev/null
 

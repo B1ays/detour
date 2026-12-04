@@ -40,6 +40,7 @@ const callSetVia = rpc.declare({ object: 'detour', method: 'exit_set_via', param
 const callReload = rpc.declare({ object: 'detour', method: 'reload' });
 const callWake = rpc.declare({ object: 'detour', method: 'exit_wake', params: [ 'name' ] });
 const callSubServers = rpc.declare({ object: 'detour', method: 'sub_servers', params: [ 'name' ] });
+const callSubServerInfo = rpc.declare({ object: 'detour', method: 'sub_server_info', params: [ 'name', 'index' ] });
 const callSubSelect = rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off' ] });
 
 // AmneziaWG masking parameters (amneziawg-tools 3.1 names, network UCI options awg_*), with what they do
@@ -571,6 +572,46 @@ return view.extend({
 		]);
 	},
 
+	// one server of a subscription in detail (the "i" in the choice of servers): what it is, the servers it goes
+	// through, every parameter (the router hides the secrets)
+	serverDetails: function(r) {
+		const words = {
+			transport: _('Transport'), security: _('Security'), sni: _('Server name (SNI)'), fp: _('TLS fingerprint'), alpn: 'ALPN',
+			pbk: _('Reality public key'), spx: 'SpiderX', insecure: _('Certificate not checked'), flow: 'Flow', encryption: _('Encryption'),
+			cipher: _('Cipher'), path: _('Path'), host: _('Host'), service: _('gRPC service'), mode: _('XHTTP mode'), ports: _('Port range'),
+			obfs: _('Obfuscation'), mux: _('Multiplexing'), up: _('Upload, Mbit/s'), down: _('Download, Mbit/s')
+		};
+		const val = function(v) { return (v === true) ? _('yes') : (v === false) ? _('no') : String(v); };
+		const table = function(rows, mono) {
+			return E('table', { 'class': 'table detour-kv' + (mono ? ' detour-kv-mono' : '') }, rows.map(function(p) {
+				return E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td' }, p[0]), E('td', { 'class': 'td' }, val(p[1])) ]);
+			}));
+		};
+		const about = function(s) {
+			const rows = [ [ _('Protocol'), protoText(s.proto) ] ];
+			if (s.server) rows.push([ _('Address'), s.server ], [ _('Port'), s.port != null ? s.port : '' ]);
+			(s.main || []).forEach(function(m) { rows.push([ words[m[0]] || m[0], m[1] ]); });
+			return table(rows);
+		};
+		const body = [ about(r) ];
+		// the chain as the list shows it: the entry point first
+		const hops = (r.chain || []).slice().reverse();
+		hops.forEach(function(h, k) {
+			body.push(E('h5', {}, (h.proto == 'fragment') ? _('Before it: fragmentation of the first packets')
+				: _('Through server %d of %d').format(k + 1, hops.length)));
+			// fragmentation: its settings (which packets, the sizes of the pieces, the pause between them)
+			body.push((h.proto == 'fragment') ? table(h.params || [], true) : about(h));
+		});
+		const all = [ E('summary', {}, _('All the parameters (%s)').format(r.engine == 'xray' ? 'Xray' : 'sing-box')), table(r.params || [], true) ];
+		hops.forEach(function(h, k) {
+			if (h.proto == 'fragment') return;
+			all.push(E('h5', {}, _('Through server %d of %d').format(k + 1, hops.length)), table(h.params || [], true));
+		});
+		body.push(E('details', { 'class': 'detour-details' }, all));
+		body.push(E('div', { 'class': 'detour-muted' }, _('UUIDs, passwords and keys are not shown (***).')));
+		return E('div', { 'class': 'detour-server-info' }, body);
+	},
+
 	intervalText: function(h) {
 		return { 6: _('6 hours'), 12: _('12 hours'), 24: _('day'), 168: _('week') }[h] || _('%d hours').format(h);
 	},
@@ -651,13 +692,31 @@ return view.extend({
 				count.textContent = _('Chosen: %d of %d').format(n, boxes.length);
 				over.replaceChildren(n > r.max ? note(_('Only the first %d of them are used - the limit «At most servers» in the subscription\'s settings.').format(r.max), 'warning') : '');
 			};
-			const list = E('div', { 'class': 'detour-choose-list' }, r.servers.map(function(s) {
+			const list = E('div', { 'class': 'detour-choose-list' }, r.servers.map(function(s, i) {
 				const b = E('input', { 'type': 'checkbox', 'checked': s.on ? '' : null, 'change': recount });
 				b.dataset.key = s.key;
 				boxes.push(b);
-				return E('label', { 'class': 'detour-server' }, [ b, ' ', E('span', {}, [ E('strong', {}, s.name),
+				const label = E('label', { 'class': 'detour-server' }, [ b, ' ', E('span', {}, [ E('strong', {}, s.name),
 					E('span', { 'class': 'detour-muted' }, ' ' + protoText(s.proto) + (s.server ? ' · ' + s.server + (s.port ? ':' + s.port : '') : '')
 						+ ((s.chain || []).length ? ' · ' + _('through %s').format(s.chain.slice().reverse().join(' → ')) : '')) ]) ]);
+				// the server's configuration in detail, under its row (a second dialog would close this one)
+				const info = E('div', { 'class': 'detour-server-info-box', 'hidden': '' });
+				const bi = E('button', { 'class': 'btn detour-info-btn', 'title': _('Details of this server'), 'click': function(ev) {
+					ev.preventDefault();
+					// open: "×" closes it; closed: "i"
+					const shown = function(on) { info.hidden = !on; bi.textContent = on ? '×' : 'i'; bi.title = on ? _('Hide the details') : _('Details of this server'); };
+					if (info.firstChild) { shown(info.hidden); return; }
+					// loading: a spinner in place of the "i" (LuCI's "spinning" puts it beside the text and widens the button)
+					bi.disabled = true; bi.classList.add('detour-info-loading'); bi.textContent = '';
+					return L.resolveDefault(callSubServerInfo(name, i), null).then(function(d) {
+						info.replaceChildren((!d || d.error) ? note((d && d.error) || _('No answer from the router'), 'warning') : self.serverDetails(d));
+						shown(true);
+					}).finally(function() {
+						bi.disabled = false; bi.classList.remove('detour-info-loading');
+						if (!bi.textContent) bi.textContent = 'i';
+					});
+				} }, 'i');
+				return E('div', {}, [ E('div', { 'class': 'detour-choose-row' }, [ label, bi ]), info ]);
 			}));
 			const all = function(on) { return function(ev) { ev.preventDefault(); boxes.forEach(function(b) { b.checked = on; }); recount(); }; };
 			recount();

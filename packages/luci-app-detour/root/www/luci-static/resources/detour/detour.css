@@ -184,6 +184,47 @@ pre.detour-key {
 	color: var(--success-color, #2e7d32);
 }
 .detour-delay.bad { color: var(--error-color, #c62828); }
+/* the "i" of a server in the choice of servers: a round button, as high as wide; its details open under the row */
+.detour-choose-row {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+}
+.detour-choose-row .detour-server { flex: 1; align-items: center; }
+.detour-choose-row .detour-server input { flex: none; margin: 0; }
+.btn.detour-info-btn {
+	flex: none;
+	box-sizing: border-box;
+	width: 1.7em;
+	height: 1.7em;
+	min-width: 0;
+	min-height: 0;
+	padding: 0;
+	border-radius: 50%;
+	line-height: 1;
+	font: italic bold .9em/1 Georgia, serif;
+	text-align: center;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+/* loading: a ring in place of the "i" */
+.btn.detour-info-btn.detour-info-loading::after {
+	content: '';
+	width: .8em;
+	height: .8em;
+	box-sizing: border-box;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: detour-info-spin .8s linear infinite;
+}
+@keyframes detour-info-spin { to { transform: rotate(360deg); } }
+.detour-server-info-box { margin: .2rem 0 .6rem 1.6rem; }
+table.detour-kv { width: 100%; margin: .3rem 0 .8rem; }
+table.detour-kv td { padding: .2rem .5rem; vertical-align: top; overflow-wrap: anywhere; }
+table.detour-kv td:first-child { width: 35%; color: var(--text-color-medium, #666); }
+table.detour-kv-mono td { font-family: monospace; font-size: .85em; }
 textarea.detour-code {
 	font-family: monospace;
 	font-size: .85em;

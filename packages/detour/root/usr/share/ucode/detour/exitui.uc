@@ -223,6 +223,103 @@ export function sub_servers(name) {
 	return { name, servers: out, max: int(c.get('detour', sub, 'max') ?? 100) || 100 };
 };
 
+// --- one server of a subscription, in detail (the "i" in the choice of servers in LuCI): what it is and every parameter of its
+// configuration, the secrets hidden (UUIDs, passwords, keys: the same rule as exits_info - read access, no secrets)
+const SECRET = /^(uuid|id|password|pass|private_?key|privatekey|pre_?shared_?key|presharedkey|psk|auth|auth_str|auth_string|token|secret|seed|short_?ids?|shortids?)$/;
+
+// the value at "a.b.0.c", or null
+function at(o, p) {
+	let v = o;
+	for (let k in split(p, '.')) {
+		if (v == null) return null;
+		v = (type(v) == 'array') ? v[int(k)] : (type(v) == 'object' ? v[k] : null);
+	}
+	return v;
+}
+
+// the first of the paths that has a value (a list as "a, b")
+function first(o, paths) {
+	for (let p in paths) {
+		const v = at(o, p);
+		if (v == null || v === '' || (type(v) == 'array' && !length(v)) || type(v) == 'object') continue;
+		return (type(v) == 'array') ? join(', ', v) : v;
+	}
+	return null;
+}
+
+// what LuCI names (the ids it has words for) -> where it is in a sing-box and in an Xray outbound
+const MAIN = [
+	[ 'transport', [ 'transport.type' ], [ 'streamSettings.network' ] ],
+	[ 'security', [], [ 'streamSettings.security' ] ],
+	[ 'sni', [ 'tls.server_name' ], [ 'streamSettings.tlsSettings.serverName', 'streamSettings.realitySettings.serverName' ] ],
+	[ 'fp', [ 'tls.utls.fingerprint' ], [ 'streamSettings.tlsSettings.fingerprint', 'streamSettings.realitySettings.fingerprint' ] ],
+	[ 'alpn', [ 'tls.alpn' ], [ 'streamSettings.tlsSettings.alpn' ] ],
+	[ 'pbk', [ 'tls.reality.public_key' ], [ 'streamSettings.realitySettings.publicKey', 'streamSettings.realitySettings.password' ] ],
+	[ 'spx', [], [ 'streamSettings.realitySettings.spiderX' ] ],
+	[ 'insecure', [ 'tls.insecure' ], [ 'streamSettings.tlsSettings.allowInsecure' ] ],
+	[ 'flow', [ 'flow' ], [ 'settings.vnext.0.users.0.flow' ] ],
+	[ 'encryption', [], [ 'settings.vnext.0.users.0.encryption' ] ],
+	[ 'cipher', [ 'method', 'security' ], [ 'settings.servers.0.method', 'settings.vnext.0.users.0.security' ] ],
+	[ 'path', [ 'transport.path' ], [ 'streamSettings.wsSettings.path', 'streamSettings.xhttpSettings.path', 'streamSettings.splithttpSettings.path',
+		'streamSettings.httpupgradeSettings.path', 'streamSettings.httpSettings.path' ] ],
+	[ 'host', [ 'transport.host', 'transport.headers.Host' ], [ 'streamSettings.wsSettings.host', 'streamSettings.wsSettings.headers.Host',
+		'streamSettings.xhttpSettings.host', 'streamSettings.splithttpSettings.host', 'streamSettings.httpupgradeSettings.host', 'streamSettings.httpSettings.host' ] ],
+	[ 'service', [ 'transport.service_name' ], [ 'streamSettings.grpcSettings.serviceName' ] ],
+	[ 'mode', [], [ 'streamSettings.xhttpSettings.mode' ] ],
+	[ 'ports', [ 'server_ports' ], [] ],
+	[ 'obfs', [ 'obfs.type' ], [] ],
+	[ 'mux', [ 'multiplex.protocol' ], [ 'mux.enabled' ] ],
+	[ 'up', [ 'up_mbps' ], [] ],
+	[ 'down', [ 'down_mbps' ], [] ]
+];
+
+// every parameter as "path = value"; a secret as "***" (Reality's "password" in Xray is its public key: shown)
+function flat(v, path, key, out) {
+	const secret = key != null && match(lc(key), SECRET) && !match(path, /realitySettings\.password$/);
+	if (type(v) == 'object') {
+		for (let k, x in v) {
+			if (path == '' && (k == 'tag' || k == 'detour' || k == '_chain')) continue;
+			flat(x, length(path) ? path + '.' + k : k, k, out);
+		}
+	}
+	else if (type(v) == 'array' && length(filter(v, (x) => type(x) == 'object' || type(x) == 'array'))) {
+		for (let i, x in v) flat(x, sprintf('%s[%d]', path, i), key, out);
+	}
+	else if (v != null) push(out, [ path, secret ? '***' : ((type(v) == 'array') ? join(', ', v) : v) ]);
+}
+
+function describe(o) {
+	if (o?.type == 'fragment' || (o?.protocol == 'freedom'))
+		return { proto: 'fragment', main: [], params: (function() { const p = []; flat(o, '', null, p); return p; })() };
+	const xr = o?.protocol != null;
+	const main = [];
+	for (let m in MAIN) {
+		const v = first(o, xr ? m[2] : m[1]);
+		if (v != null) push(main, [ m[0], v ]);
+	}
+	const params = [];
+	flat(o, '', null, params);
+	const sv = server_of(o);
+	return { proto: summary(o), type: xr ? o.protocol : o?.type, engine: xr ? 'xray' : 'singbox', server: sv.server, port: sv.port, main, params };
+}
+
+export function sub_server(name, index) {
+	const c = cursor();
+	const eng = engine_of(c, name);
+	if (!eng || !sub_of(c, name)) return { error: name + ' is not a subscription exit' };
+	// the index of the choice of servers (sub_servers): every server the filters let through, those turned off too
+	const a = read_json(engines.all_file(name));
+	const outs = (type(a?.outbounds) == 'array') ? a.outbounds : [];
+	const i = int(index ?? -1);
+	if (i < 0 || i >= length(outs)) return { error: 'no such server in the subscription' };
+	const names = a.names ?? [];
+	const o = outs[i];
+	const sv = server_of(o);
+	// the servers it is reached through, the entry point last (as the row says: "through A → B")
+	const chain = map(type(o._chain) == 'array' ? o._chain : [], describe);
+	return { exit: name, index: i, name: names[i] ?? sprintf('%s:%s', sv.server, sv.port), key: engines.server_key(o, names[i]), ...describe(o), chain };
+};
+
 // the configuration of a proxy exit, for the editor (an admin's LuCI session; it holds the exit's secrets)
 export function outbound_get(name) {
 	const c = cursor();

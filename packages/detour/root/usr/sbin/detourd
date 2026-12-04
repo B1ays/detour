@@ -1814,6 +1814,7 @@ conn.publish('detour', logged({
 	exit_remove:     { call: (req) => cli_job(req, [ 'exit-remove', req.args.name ], true), args: { name: '', ...S } },
 	exit_pick:       { call: (req) => cli_job(req, [ 'exit-pick', req.args.name, length(req.args.key ?? '') ? req.args.key : '-' ]), args: { name: '', key: '', ...S } },
 	sub_servers:     { call: (req) => exitui.sub_servers(req.args.name ?? ''), args: { name: '', ...S } },
+	sub_server_info: { call: (req) => exitui.sub_server(req.args.name ?? '', req.args.index), args: { name: '', index: 0, ...S } },
 	sub_select:      { call: (req) => (type(req.args.off) == 'array') ? cli_job(req, [ 'sub-select', req.args.name, secret_arg(sprintf('%J', req.args.off)) ])
 		: { error: 'missing argument' }, args: { name: '', off: [], ...S } },
 	exit_config_get: { call: (req) => exitui.outbound_get(req.args.name), args: { name: '', ...S } },
