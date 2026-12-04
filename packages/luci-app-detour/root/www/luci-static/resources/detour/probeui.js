@@ -51,15 +51,15 @@ function slots(h, win) {
 }
 
 return baseclass.extend({
-	// names: the exits, in order; returns the element (it polls while it is shown; box.redraw() when it is shown again)
-	render: function(names) {
+	// names: the exits, in order; first: the one shown first (by default the first of them); returns the element (it polls while it is shown; box.redraw() when it is shown again)
+	render: function(names, first) {
 		if (!names.length) return E('div');
-		const st = { name: names[0], win: 'min10', h: null };
+		const st = { name: (first && names.indexOf(first) >= 0) ? first : names[0], win: 'min10', h: null };
 		const c = chart.create(function() { draw(); });
 		const head = E('div', { 'class': 'detour-chart-head detour-probe-count' });
 		const foot = E('div', { 'class': 'detour-muted' });
 		const pick = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Exit'), 'change': function() { st.name = pick.value; st.h = null; load(); } },
-			names.map(function(n) { return E('option', { 'value': n }, pu.exitLabel(n)); }));
+			names.map(function(n) { return E('option', { 'value': n, 'selected': n == st.name ? '' : null }, pu.exitLabel(n)); }));
 		// the week and the month need the hours: asked for at once when chosen
 		const winSel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Period'), 'change': function() {
 			st.win = winSel.value;

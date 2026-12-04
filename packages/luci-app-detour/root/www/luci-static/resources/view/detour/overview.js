@@ -309,7 +309,7 @@ return view.extend({
 	},
 
 	// the chart in two modes: the speed now (the last 5 minutes) or the traffic statistics of a period
-	chartBox: function() {
+	chartBox: function(st) {
 		const self = this;
 		this.mode = 'speed';
 		this.period = 'day';
@@ -318,7 +318,11 @@ return view.extend({
 		const statsPart = E('div', { 'style': 'display:none' }, [ trafficui.periodTabs(this.period, function(p) { return self.loadTraffic(p); }), this.stats.el, this.stats.notes ]);
 		// the checks of the exits: the delay of each one's checks and its failures (detour.probeui)
 		const names = uci.sections('detour', 'exit').filter(function(e) { return e.enabled != '0'; }).map(function(e) { return e['.name']; });
-		const probeBox = names.length ? probeui.render(names) : null;
+		// opened on the exit that carries traffic: the one in use by the first policy that has one (the order of the
+		// policies), else the first that is started, else the first of the list
+		const used = ((st && st.policies) || []).map(function(p) { return p.active; }).filter(function(n) { return n && names.indexOf(n) >= 0; })[0]
+			|| ((st && st.exits) || []).filter(function(e) { return !e.idle && names.indexOf(e.name) >= 0; }).map(function(e) { return e.name; })[0];
+		const probeBox = names.length ? probeui.render(names, used) : null;
 		const probes = E('div', { 'class': 'detour-chart-card', 'style': 'display:none' }, [
 			E('div', { 'class': 'detour-chart-head' }, [ E('div', {}, [ E('div', { 'class': 'detour-chart-title' }, _('Checks of the exits')),
 				E('div', { 'class': 'detour-chart-sub' }, _('The delay of the checks that got through; red: checks that failed.')) ]) ]),
@@ -406,7 +410,7 @@ return view.extend({
 			css(),
 			E('h2', {}, _('Detour')),
 			E('div', { 'class': 'cbi-section' }, [ E('div', { 'class': 'detour-node' }, [ E('div', { 'class': 'detour-result detour-lines' }, [ E('div', { 'class': 'detour-vpn-row' }, [ this.vpnSwitch(on), wzButton ]), this.renderIp(st), this.adsBox = E('div', { 'style': 'display:none' }), this.renderAlerts(st), wzButtonLow ]) ]) ]),
-			E('div', { 'class': 'cbi-section' }, this.chartBox()),
+			E('div', { 'class': 'cbi-section' }, this.chartBox(st)),
 			this.exitsCard = E('div', { 'class': 'cbi-section', 'style': 'display:none' }, [ E('h3', {}, _('By exit')), this.exitsSub, this.exitsTraffic ]),
 			E('div', { 'class': 'cbi-section' }, [ E('h3', {}, _('Exits')), this.renderExits(st) ]),
 			this.checksBox = E('div', { 'class': 'cbi-section' }, this.renderChecks(null)),
