@@ -86,7 +86,13 @@ function read() {
 
 function start() {
 	if (cap || !available() || (mode() == 'off' && !adstats.enabled())) return;
+	// the home networks with DHCP, and Detour's own (main.lan_dev): a VPN server on the router (awgsrv) has no DHCP -
+	// its clients' DNS answers were never read (no names, no ad statistics for them)
 	const devs = keys(traffic.home_devs() ?? {});
+	let ld = cursor().get('detour', 'main', 'lan_dev') ?? 'br-lan';
+	for (let w in (type(ld) == 'array' ? ld : [ ld ]))
+		for (let d in split(trim('' + w), /[ \t]+/))
+			if (length(d) && index(devs, d) < 0 && fs.access('/sys/class/net/' + d)) push(devs, d);
 	fs.mkdir(core.RUN); fs.mkdir(DIR);
 	// a reading left by a daemon that did not end cleanly (a crash, kill -9) would run on beside this one
 	for (let pf in fs.glob(DIR + '/*.pid') ?? []) {

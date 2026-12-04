@@ -84,6 +84,19 @@ uci -q delete detour.main.lan_dev; uci add_list detour.main.lan_dev=br-lan; uci 
 /etc/init.d/detour reload; sleep 5
 L=$(nft list set inet detour lan_ifs | tr -d '\n\t')
 echo "$L" | grep -q '"br-lan"' && echo "$L" | grep -q '"awgsrv"' && ok "lan_dev as a list: both in lan_ifs" || bad "lan_ifs (list): $L"
+# the DNS answers its clients get are read on awgsrv too (it has no DHCP, it is a home network by main.lan_dev):
+# the names of their connections, their ad statistics
+ps w | grep -q "[t]cpdump -i awgsrv" && ok "DNS answers read on awgsrv" || bad "no reading on awgsrv: $(ps w | grep '[t]cpdump')"
+in_ns nslookup example.net 10.77.0.1 >/dev/null 2>&1
+EIP=$(in_ns nslookup example.net 10.77.0.1 2>/dev/null | awk '/^Address: [0-9.]+$/{print $2; exit}')
+in_ns curl -s -m 40 --limit-rate 100 -o /dev/null http://$EIP/ &
+CP=$!; n=
+for i in $(seq 1 20); do
+	n=$(ubus call detour connections '{"ip":"10.77.0.2"}' | jsonfilter -e "@.items[@.dst=\"$EIP\"].name" | grep -x example.net | head -n1)
+	[ -n "$n" ] && break; sleep 2
+done
+kill $CP 2>/dev/null; wait $CP 2>/dev/null
+[ "$n" = example.net ] && ok "a client's connection has its name: example.net ($EIP)" || bad "no name: $(ubus call detour connections '{"ip":"10.77.0.2"}' | jsonfilter -e "@.items[@.dst=\"$EIP\"]")"
 # a client asking another resolver: port 53 is taken to the router's dnsmasq, so domain policies still see it
 # (dnsmasq fills a set from an upstream answer, not from its cache: the cache is dropped first)
 rc() { nft list chain inet detour dnsredir | sed -n 's/.*dport 53 counter packets \([0-9]*\).*/\1/p'; }
