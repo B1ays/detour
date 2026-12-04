@@ -390,7 +390,12 @@ return view.extend({
 			E('span', { 'class': 'detour-muted' }, _('%d–%d of %d').format(from + 1, from + page.length, rows.length) + (this.st.conflicts_capped ? '+' : '')),
 			E('button', { 'class': 'btn', 'disabled': this.confPage < pages - 1 ? null : '', 'click': go(1) }, _('Next') + ' ›') ]) : '';
 		L.dom.content(this.confBox, [ E('h3', {}, _('Matches with policies') + ' · ' + rows.length + (this.st.conflicts_capped ? '+' : '')),
-			E('div', { 'class': 'cbi-section-descr' }, _('These domains are both in the ad lists and in policies.')),
+			// what the router does with them (dnsmasq: the block's address=/x/ answers before the policy's nftset gets an
+			// address - checked: no A record, nothing in the policy's set)
+			E('div', { 'class': 'cbi-section-descr' }, [
+				E('p', {}, _('These domains are both in the ad lists and in policies (or the ad lists block a domain above one of a policy).')),
+				E('p', {}, _('The blocking wins: the router answers them with no address, so the devices cannot open them, and their policy gets nothing to route - it does not matter which exit it has.')),
+				E('p', {}, _('«Allow» takes the domain out of the blocking: it opens again and goes by its policy. «Let it be blocked» leaves it blocked and only removes it from this list.')) ]),
 			E('div', { 'class': 'detour-ads-rows' }, page.map(function(c) {
 				return E('div', { 'class': 'detour-ads-row' }, [
 					E('div', { 'class': 'detour-ads-name' }, [ E('span', {}, c.domain), E('div', { 'class': 'detour-muted' },
