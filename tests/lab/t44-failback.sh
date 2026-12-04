@@ -52,6 +52,18 @@ n=$(echo "$h" | jsonfilter -e '@.raw[*]' | wc -l)
 [ "$n" -gt 3 ] && ok "exit_history: $n checks in 10 min" || bad "exit_history: $h"
 echo "$h" | jsonfilter -e '@.raw[*][1]' | grep -qx -- -1 && ok "failed checks are in it" || bad "no failed check in the history"
 [ -n "$(echo "$h" | jsonfilter -e '@.minutes[0][0]')" ] && ok "by minutes too" || bad "no minutes"
+# the week and the month: by hours, only when asked (up to 720 of them); kept over a restart (RAM) and a reboot (flash)
+[ -z "$(echo "$h" | jsonfilter -e '@.hours')" ] && ok "no hours unless asked" || bad "hours without long"
+hl=$(ubus call detour exit_history '{"name":"warp","long":true}')
+c=$(echo "$hl" | jsonfilter -e '@.hours[*]' | awk -F, '{ s += $3 + $4 } END { print s + 0 }')
+[ "$c" -ge "$n" ] && ok "by hours: $c checks" || bad "hours: $(echo "$hl" | jsonfilter -e '@.hours')"
+m0=$(echo "$hl" | jsonfilter -e '@.minutes[*]' | wc -l)
+/etc/init.d/detour restart; sleep 6
+hr=$(ubus call detour exit_history '{"name":"warp","long":true}')
+m1=$(echo "$hr" | jsonfilter -e '@.minutes[*]' | wc -l); c1=$(echo "$hr" | jsonfilter -e '@.hours[*]' | awk -F, '{ s += $3 + $4 } END { print s + 0 }')
+[ "$m1" -ge "$m0" ] && [ "$c1" -ge "$c" ] && ok "a restart of the daemon keeps them ($m1 minutes, $c1 checks by hours)" || bad "after restart: minutes $m0 -> $m1, hours $c -> $c1"
+[ ! -e /tmp/detour/probes.json ] && jsonfilter -i /etc/detour/probes.json -e '@.exits.warp.ht[0]' | grep -q . && ! jsonfilter -i /etc/detour/probes.json -e '@.exits.warp.mt' | grep -q . \
+	&& ok "on flash: the hours only" || bad "probes.json: $(head -c 300 /etc/detour/probes.json)"
 a=$(echo "$h" | jsonfilter -e '@.handshake.age')
 [ -n "$a" ] && [ "$a" -lt 180 ] && ok "handshake $a s ago" || bad "handshake: '$a'"
 v=$(ubus call detour exit_diag '{"name":"warp"}' | jsonfilter -e '@.verdict')

@@ -328,29 +328,68 @@ function evaluate() {
 	update_dns();
 }
 
-// ---- what the checks of each exit found over time (LuCI: the chart on the policy page): the last 10 minutes as
-// they came (time, ms or -1 = failed), and a day by minutes (time, sum of ms of the good ones, good, failed).
-// Parallel arrays of numbers: no object per sample. In memory only: gone with a restart.
+// ---- what the checks of each exit found over time (LuCI: the chart of the Overview): the last 10 minutes as they
+// came (time, ms or -1 = failed), a day by minutes and 30 days by hours (time, sum of ms of the good ones, good,
+// failed). Parallel arrays of numbers: no object per sample. The hours go to flash every hour and at the stop (a
+// reboot keeps the week and the month); all of it to RAM at the stop (a restart of the daemon keeps the day too).
 let hist = {};
-const HRAW = 600, HMIN = 1440;
+const HRAW = 600, HMIN = 1440, HHOUR = 720;
+const HIST_RAM = core.RUN + '/probes.json', HIST_DISK = core.PERSIST + '/probes.json';
+let hist_saved = time();
+function hist_new() { return { t: [], ms: [], mt: [], msum: [], mok: [], mbad: [], ht: [], hsum: [], hok: [], hbad: [] }; }
+// one bucket of a series: the sample added to the one of its start (minute, hour), the oldest dropped past max
+function hist_put(t, sum, ok, bad, start, ms, max) {
+	const i = length(t) - 1;
+	if (i < 0 || t[i] != start) { push(t, start); push(sum, 0); push(ok, 0); push(bad, 0); }
+	const j = length(t) - 1;
+	if (ms >= 0) { sum[j] += ms; ok[j]++; } else bad[j]++;
+	while (length(t) > max) { shift(t); shift(sum); shift(ok); shift(bad); }
+}
 function hist_add(name, ms) {
-	const now = time(), h = (hist[name] ??= { t: [], ms: [], mt: [], msum: [], mok: [], mbad: [] });
+	const now = time(), h = (hist[name] ??= hist_new());
 	push(h.t, now); push(h.ms, ms);
 	while (length(h.t) && (now - h.t[0] > HRAW || length(h.t) > 400)) { shift(h.t); shift(h.ms); }
-	const m = now - now % 60, i = length(h.mt) - 1;
-	if (i < 0 || h.mt[i] != m) { push(h.mt, m); push(h.msum, 0); push(h.mok, 0); push(h.mbad, 0); }
-	const j = length(h.mt) - 1;
-	if (ms >= 0) { h.msum[j] += ms; h.mok[j]++; } else h.mbad[j]++;
-	while (length(h.mt) > HMIN) { shift(h.mt); shift(h.msum); shift(h.mok); shift(h.mbad); }
+	hist_put(h.mt, h.msum, h.mok, h.mbad, now - now % 60, ms, HMIN);
+	hist_put(h.ht, h.hsum, h.hok, h.hbad, now - now % 3600, ms, HHOUR);
 }
-function exit_history(name) {
+// disk: the hours only (a small file, written once an hour)
+function hist_save(disk) {
+	const out = { saved: time(), exits: {} };
+	for (let n, h in hist) out.exits[n] = disk ? { ht: h.ht, hsum: h.hsum, hok: h.hok, hbad: h.hbad } : h;
+	try {
+		if (disk) fs.mkdir(core.PERSIST); else fs.mkdir(core.RUN);
+		core.write_json(disk ? HIST_DISK : HIST_RAM, out);
+	} catch (e) { core.log('probe history: ' + e); }
+	if (disk) hist_saved = time();
+}
+// at the start: the newer of the two (RAM: the daemon restarted; flash: the router rebooted)
+function hist_load() {
+	const r = core.read_json(HIST_RAM), d = core.read_json(HIST_DISK);
+	const src = (r?.saved ?? 0) >= (d?.saved ?? 0) ? r : d;
+	fs.unlink(HIST_RAM);
+	for (let n, h in (type(src?.exits) == 'object' ? src.exits : {})) {
+		if (type(h) != 'object') continue;
+		const x = hist_new();
+		for (let k in keys(x)) if (type(h[k]) == 'array') x[k] = h[k];
+		hist[n] = x;
+	}
+}
+hist_load();
+function exit_history(name, long) {
 	const h = hist[name];
-	if (!h) return { name, now: time(), raw: [], minutes: [] };
+	if (!h) return { name, now: time(), raw: [], minutes: [], ...(long ? { hours: [] } : {}) };
 	const raw = [], minutes = [];
 	for (let i = 0; i < length(h.t); i++) push(raw, [ h.t[i], h.ms[i] ]);
 	for (let i = 0; i < length(h.mt); i++)
 		push(minutes, [ h.mt[i], h.mok[i] ? int(h.msum[i] / h.mok[i] + 0.5) : null, h.mok[i], h.mbad[i] ]);
-	return { name, now: time(), rise: cfg.main.rise, raw, minutes };
+	const r = { name, now: time(), rise: cfg.main.rise, raw, minutes };
+	// the week and the month (asked only for them: up to 720 hours)
+	if (long) {
+		r.hours = [];
+		for (let i = 0; i < length(h.ht); i++)
+			push(r.hours, [ h.ht[i], h.hok[i] ? int(h.hsum[i] / h.hok[i] + 0.5) : null, h.hok[i], h.hbad[i] ]);
+	}
+	return r;
 }
 
 // what a probe found (or a check from LuCI that got through: the exit works, it is not left "not responding" until
@@ -1867,11 +1906,11 @@ conn.publish('detour', logged({
 	syscheck:        { call: () => ({ checks: syscheck.check(cfg, { dns_plain, lists: lists_status() }) }), args: { ...S } },
 	report:          { call: () => report(), args: { ...S } },
 	// the checks of an exit over time (the chart on the policy page) and, for a kernel tunnel, its last handshake
-	exit_history:    { call: (req) => { const r = exit_history(req.args.name ?? ''); const e = cfg.by_name[req.args.name ?? ''];
+	exit_history:    { call: (req) => { const r = exit_history(req.args.name ?? '', !!req.args.long); const e = cfg.by_name[req.args.name ?? ''];
 		const k = e ? exitui.info() : [];
 		const x = filter(k, (i) => i.name == e?.name)[0];
 		if (x && index([ 'wireguard', 'amneziawg' ], x.kind) >= 0) r.handshake = wg_handshake(e.device, x.kind);
-		return r; }, args: { name: '', ...S } },
+		return r; }, args: { name: '', long: false, ...S } },
 }));
 
 // netifd: put the exit route back on ifup (netifd does not restore routes in our tables)
@@ -1986,6 +2025,7 @@ let ttick;
 ttick = uloop.timer(15000, function() {
 	try { traffic.tick(cfg, (n) => cursor().get('detour', n + '_eng', 'via')); } catch (x) { core.log('traffic: ' + x); }
 	try { adstats.tick(); } catch (x) { core.log('ad stats: ' + x); }
+	if (time() - hist_saved >= 3600) hist_save(true);   // the probes' hours (the week and the month) to flash
 	ttick.set(1000 * (int(cursor().get('detour', 'main', 'traffic_period') ?? 300) || 300));   // the lab tests use a short one
 });
 
@@ -1993,6 +2033,7 @@ uloop.run();
 // SIGTERM (stop, reboot, upgrade) ends the loop: today's traffic so far goes to flash
 try { traffic.flush(); } catch (x) { }
 try { adstats.flush(); } catch (x) { }
+try { hist_save(false); hist_save(true); } catch (x) { }
 try { dnswatch.stop(); } catch (x) { }
 try { dnsnames.stop(); } catch (x) { }
 try { failed.stop(); } catch (x) { }

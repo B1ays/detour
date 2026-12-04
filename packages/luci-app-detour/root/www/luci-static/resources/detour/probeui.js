@@ -7,19 +7,26 @@
 'require detour.policyutil as pu';
 
 // How the checks of an exit went over time (detourd exit_history): the delay of the good ones as a line, the
-// failed ones as red bands. Two windows: the last 10 minutes (10 s slots) and the day (10 min slots).
+// failed ones as red bands. The windows: 10 minutes (10 s slots, from the checks as they came), an hour, 6 hours and
+// the day (from the minutes the daemon keeps), the week and 30 days (from its hours, kept on flash).
 // A WireGuard / AmneziaWG exit also shows how old its last handshake is.
 
-const callHistory = rpc.declare({ object: 'detour', method: 'exit_history', params: [ 'name' ] });
+const callHistory = rpc.declare({ object: 'detour', method: 'exit_history', params: [ 'name', 'long' ] });
 
 const E = function(tag, attr, data) {
 	if (!(attr instanceof Object) || Array.isArray(attr)) { data = attr; attr = {}; }
 	return L.dom.create(tag, attr, (typeof data == 'string' || typeof data == 'number') ? [ data ] : data);
 };
 
+// slot: seconds a point covers; src: raw (each check), min (the minutes of the last day), hour (the last 30 days);
+// every: a label at most this often (seconds); date: the labels are dates
 const WIN = {
-	min10: { slot: 10, n: 60 },
-	day: { slot: 600, n: 144 }
+	min10: { slot: 10, n: 60, src: 'raw', every: 60 },
+	h1: { slot: 60, n: 60, src: 'min', every: 600 },
+	h6: { slot: 300, n: 72, src: 'min', every: 3600 },
+	day: { slot: 600, n: 144, src: 'min', every: 7200 },
+	d7: { slot: 3600, n: 168, src: 'hour', every: 86400, date: true },
+	d30: { slot: 21600, n: 120, src: 'hour', every: 4 * 86400, date: true }
 };
 
 function ago(s) {
@@ -38,8 +45,8 @@ function slots(h, win) {
 		if (i < 0 || i >= w.n) return;
 		out[i].sum += sum; out[i].ok += ok; out[i].bad += bad;
 	};
-	if (win == 'min10') (h.raw || []).forEach(function(r) { if (r[1] >= 0) put(r[0], r[1], 1, 0); else put(r[0], 0, 0, 1); });
-	else (h.minutes || []).forEach(function(m) { put(m[0], (m[1] || 0) * m[2], m[2], m[3]); });
+	if (w.src == 'raw') (h.raw || []).forEach(function(r) { if (r[1] >= 0) put(r[0], r[1], 1, 0); else put(r[0], 0, 0, 1); });
+	else (w.src == 'hour' ? (h.hours || []) : (h.minutes || [])).forEach(function(m) { put(m[0], (m[1] || 0) * m[2], m[2], m[3]); });
 	return out.map(function(s) { return { t: s.t, ok: s.ok, bad: s.bad, ms: s.ok ? Math.round(s.sum / s.ok) : null }; });
 }
 
@@ -53,8 +60,15 @@ return baseclass.extend({
 		const foot = E('div', { 'class': 'detour-muted' });
 		const pick = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Exit'), 'change': function() { st.name = pick.value; st.h = null; load(); } },
 			names.map(function(n) { return E('option', { 'value': n }, pu.exitLabel(n)); }));
-		const winSel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Period'), 'change': function() { st.win = winSel.value; draw(); } }, [
-			E('option', { 'value': 'min10' }, _('the last 10 minutes')), E('option', { 'value': 'day' }, _('the last 24 hours')) ]);
+		// the week and the month need the hours: asked for at once when chosen
+		const winSel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Period'), 'change': function() {
+			st.win = winSel.value;
+			if (WIN[st.win].src == 'hour' && st.h && !st.h.hours) { st.h = null; load(); }
+			draw();
+		} }, [
+			E('option', { 'value': 'min10' }, _('the last 10 minutes')), E('option', { 'value': 'h1' }, _('the last hour')),
+			E('option', { 'value': 'h6' }, _('the last 6 hours')), E('option', { 'value': 'day' }, _('the last 24 hours')),
+			E('option', { 'value': 'd7' }, _('the last 7 days')), E('option', { 'value': 'd30' }, _('the last 30 days')) ]);
 		const box = E('div', { 'class': 'detour-probe-history' }, [ E('div', { 'class': 'detour-probe-pick' }, [ names.length > 1 ? pick : '', winSel ]), head, c.el, foot ]);
 
 		const draw = function() {
@@ -66,16 +80,23 @@ return baseclass.extend({
 			const sl = slots(h, st.win).filter(function(s) { return s.ok || s.bad; });
 			const good = sl.filter(function(s) { return s.ms != null; }), bad = sl.reduce(function(a, s) { return a + s.bad; }, 0);
 			const all = sl.reduce(function(a, s) { return a + s.ok + s.bad; }, 0);
+			const w = WIN[st.win];
 			const fmt = function(t) { return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+			const fmtDate = function(t) { return new Date(t * 1000).toLocaleDateString([], { day: '2-digit', month: '2-digit' }); };
+			// the tip of a point: its time, or for the week and the month the span it covers ("04.12 06:00–12:00")
+			const fmtTip = function(t) { return w.date ? fmtDate(t) + ' ' + fmt(t) + '–' + fmt(t + w.slot) : fmt(t); };
 			chart.draw(c, {
 				n: sl.length, fmt: function(v) { return _('%d ms').format(Math.round(v)); }, minTop: 100,
 				series: [ { cls: 'acc', vals: sl.map(function(s) { return s.ms; }) } ], spanGaps: true,
 				marks: sl.map(function(s, i) { return s.bad ? i : -1; }).filter(function(i) { return i >= 0; }),
-				// a label at the first point of each minute (10 minutes) or of each 2 hours (the day); twice as rare on a
-				// narrow screen (the points are not evenly spaced in time: the time of the point itself is shown)
+				// a label at the first point of each period of the window (a minute for 10 minutes ... 4 days for the month);
+				// twice as rare on a narrow screen (the points are not evenly spaced in time: the time of the point itself
+				// is shown; a date for the week and the month)
 				labels: (function() {
-					const every = (st.win == 'day' ? 7200 : 60) * (box.clientWidth < 560 ? 2 : 1);
-					const l = sl.map(function(s, i) { return i && Math.floor(s.t / every) == Math.floor(sl[i - 1].t / every) ? '' : fmt(s.t); });
+					const every = w.every * (box.clientWidth < 560 ? 2 : 1);
+					// whole days by the browser's clock (its time zone), not by UTC
+					const off = w.date ? -new Date().getTimezoneOffset() * 60 : 0;
+					const l = sl.map(function(s, i) { return i && Math.floor((s.t + off) / every) == Math.floor((sl[i - 1].t + off) / every) ? '' : (w.date ? fmtDate(s.t) : fmt(s.t)); });
 					// the first point is mostly late in its minute: its label would sit on the next one
 					if (l.length > 6 && (l[1] || l[2])) l[0] = '';
 					return l;
@@ -83,7 +104,7 @@ return baseclass.extend({
 				empty: _('No checks yet'),
 				tip: function(i) {
 					const s = sl[i];
-					return [ E('div', { 'class': 'detour-muted' }, fmt(s.t)),
+					return [ E('div', { 'class': 'detour-muted' }, fmtTip(s.t)),
 						E('div', {}, s.ms != null ? _('%d ms').format(s.ms) : (s.bad ? '' : _('no checks'))),
 						s.bad ? E('div', { 'class': 'detour-bad' }, _('failed: %d').format(s.bad)) : '' ];
 				}
@@ -98,7 +119,12 @@ return baseclass.extend({
 			if (!document.body.contains(box)) { if (st.h) poll.remove(load); return Promise.resolve(); }
 			// hidden (another tab of the Overview): nothing to ask until it is shown
 			if (!box.offsetParent && st.h) return Promise.resolve();
-			return L.resolveDefault(callHistory(st.name), null).then(function(h) { if (h) { st.h = h; draw(); } });
+			const long = WIN[st.win].src == 'hour';
+			return L.resolveDefault(callHistory(st.name, long), null).then(function(h) {
+				// an answer for a window no longer chosen (without the hours the week needs) is not drawn over it
+				if (!h || (WIN[st.win].src == 'hour' && !h.hours)) return;
+				st.h = h; draw();
+			});
 		};
 		box.redraw = function() { if (st.h) draw(); load(); };
 		poll.add(load, 10);

@@ -65,7 +65,7 @@ msgstr[1] ""
 msgid "%d h"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:28 root/www/luci-static/resources/detour/warpui.js:35
+#: root/www/luci-static/resources/detour/probeui.js:35 root/www/luci-static/resources/detour/warpui.js:35
 msgid "%d h ago"
 msgstr ""
 
@@ -89,11 +89,11 @@ msgstr[1] ""
 msgid "%d min"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:27 root/www/luci-static/resources/detour/warpui.js:34
+#: root/www/luci-static/resources/detour/probeui.js:34 root/www/luci-static/resources/detour/warpui.js:34
 msgid "%d min ago"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:502 root/www/luci-static/resources/view/detour/exits.js:531 root/www/luci-static/resources/view/detour/exits.js:537 root/www/luci-static/resources/detour/probeui.js:71 root/www/luci-static/resources/detour/probeui.js:87 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:120
+#: root/www/luci-static/resources/view/detour/exits.js:502 root/www/luci-static/resources/view/detour/exits.js:531 root/www/luci-static/resources/view/detour/exits.js:537 root/www/luci-static/resources/detour/probeui.js:89 root/www/luci-static/resources/detour/probeui.js:108 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:120
 msgid "%d ms"
 msgstr ""
 
@@ -119,7 +119,7 @@ msgid_plural "%d ports"
 msgstr[0] ""
 msgstr[1] ""
 
-#: root/www/luci-static/resources/detour/probeui.js:26
+#: root/www/luci-static/resources/detour/probeui.js:33
 msgid "%d s ago"
 msgstr ""
 
@@ -897,7 +897,7 @@ msgstr ""
 msgid "Checks of the exits"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:92
+#: root/www/luci-static/resources/detour/probeui.js:113
 msgid "Checks: %d, failed: %d"
 msgstr ""
 
@@ -1333,7 +1333,7 @@ msgstr ""
 msgid "Exclude points"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/overview.js:279 root/www/luci-static/resources/view/detour/overview.js:287 root/www/luci-static/resources/detour/probeui.js:54 root/www/luci-static/resources/detour/trafficui.js:144 root/www/luci-static/resources/detour/trafficui.js:148 root/www/luci-static/resources/detour/wizard.js:139 root/www/luci-static/resources/detour/wizard.js:169 root/www/luci-static/resources/detour/wizard.js:176 root/www/luci-static/resources/detour/wizard.js:303
+#: root/www/luci-static/resources/view/detour/overview.js:279 root/www/luci-static/resources/view/detour/overview.js:287 root/www/luci-static/resources/detour/probeui.js:61 root/www/luci-static/resources/detour/trafficui.js:144 root/www/luci-static/resources/detour/trafficui.js:148 root/www/luci-static/resources/detour/wizard.js:139 root/www/luci-static/resources/detour/wizard.js:169 root/www/luci-static/resources/detour/wizard.js:176 root/www/luci-static/resources/detour/wizard.js:303
 msgid "Exit"
 msgstr ""
 
@@ -1725,7 +1725,7 @@ msgstr ""
 msgid "Last good probe"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:94
+#: root/www/luci-static/resources/detour/probeui.js:115
 msgid "Last handshake: %s"
 msgstr ""
 
@@ -1815,7 +1815,7 @@ msgstr ""
 msgid "Little space is left: %s. Installing or updating a component may fail, and a full flash can stop the router from saving its settings. Remove what is not used, or move the overlay to a USB drive (extroot)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:153 root/www/luci-static/resources/view/detour/exits.js:268 root/www/luci-static/resources/view/detour/exits.js:344 root/www/luci-static/resources/view/detour/exits.js:346 root/www/luci-static/resources/view/detour/overview.js:340 root/www/luci-static/resources/detour/listsui.js:238 root/www/luci-static/resources/detour/probeui.js:63 root/www/luci-static/resources/detour/warpui.js:84
+#: root/www/luci-static/resources/view/detour/connections.js:153 root/www/luci-static/resources/view/detour/exits.js:268 root/www/luci-static/resources/view/detour/exits.js:344 root/www/luci-static/resources/view/detour/exits.js:346 root/www/luci-static/resources/view/detour/overview.js:340 root/www/luci-static/resources/detour/listsui.js:238 root/www/luci-static/resources/detour/probeui.js:77 root/www/luci-static/resources/detour/warpui.js:84
 msgid "Loading…"
 msgstr ""
 
@@ -2007,11 +2007,11 @@ msgstr ""
 msgid "No answer through this exit (%s)."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:92
+#: root/www/luci-static/resources/detour/probeui.js:113
 msgid "No checks in this period"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:83
+#: root/www/luci-static/resources/detour/probeui.js:104
 msgid "No checks yet"
 msgstr ""
 
@@ -2067,7 +2067,7 @@ msgstr ""
 msgid "No free policy id: 250 policies is the limit"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:94
+#: root/www/luci-static/resources/detour/probeui.js:115
 msgid "No handshake yet"
 msgstr ""
 
@@ -2431,7 +2431,7 @@ msgstr ""
 msgid "Paused until %s: ads are not blocked."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:56
+#: root/www/luci-static/resources/detour/probeui.js:64
 msgid "Period"
 msgstr ""
 
@@ -4333,7 +4333,7 @@ msgstr ""
 msgid "automatically"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:92
+#: root/www/luci-static/resources/detour/probeui.js:113
 msgid "average %d ms"
 msgstr ""
 
@@ -4601,7 +4601,7 @@ msgstr ""
 msgid "failed"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:88
+#: root/www/luci-static/resources/detour/probeui.js:109
 msgid "failed: %d"
 msgstr ""
 
@@ -4781,7 +4781,7 @@ msgstr ""
 msgid "no answer ×%d"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:87
+#: root/www/luci-static/resources/detour/probeui.js:108
 msgid "no checks"
 msgstr ""
 
@@ -5161,7 +5161,7 @@ msgstr ""
 msgid "the fastest the traffic went through it lately"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:57
+#: root/www/luci-static/resources/detour/probeui.js:69
 msgid "the last 10 minutes"
 msgstr ""
 
@@ -5169,8 +5169,24 @@ msgstr ""
 msgid "the last 10 minutes, every %d s"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/probeui.js:57
+#: root/www/luci-static/resources/detour/probeui.js:70
 msgid "the last 24 hours"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/probeui.js:71
+msgid "the last 30 days"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/probeui.js:70
+msgid "the last 6 hours"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/probeui.js:71
+msgid "the last 7 days"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/probeui.js:69
+msgid "the last hour"
 msgstr ""
 
 #: root/www/luci-static/resources/detour/addexit.js:49 root/www/luci-static/resources/detour/addexit.js:52

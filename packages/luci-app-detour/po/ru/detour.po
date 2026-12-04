@@ -76,7 +76,7 @@ msgstr[2] "%d выходов"
 msgid "%d h"
 msgstr "%d ч"
 
-#: root/www/luci-static/resources/detour/probeui.js:28 root/www/luci-static/resources/detour/warpui.js:35
+#: root/www/luci-static/resources/detour/probeui.js:35 root/www/luci-static/resources/detour/warpui.js:35
 msgid "%d h ago"
 msgstr "%d ч назад"
 
@@ -102,11 +102,11 @@ msgstr[2] "%d списков не обновились"
 msgid "%d min"
 msgstr "%d мин"
 
-#: root/www/luci-static/resources/detour/probeui.js:27 root/www/luci-static/resources/detour/warpui.js:34
+#: root/www/luci-static/resources/detour/probeui.js:34 root/www/luci-static/resources/detour/warpui.js:34
 msgid "%d min ago"
 msgstr "%d мин назад"
 
-#: root/www/luci-static/resources/view/detour/exits.js:502 root/www/luci-static/resources/view/detour/exits.js:531 root/www/luci-static/resources/view/detour/exits.js:537 root/www/luci-static/resources/detour/probeui.js:71 root/www/luci-static/resources/detour/probeui.js:87 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:120
+#: root/www/luci-static/resources/view/detour/exits.js:502 root/www/luci-static/resources/view/detour/exits.js:531 root/www/luci-static/resources/view/detour/exits.js:537 root/www/luci-static/resources/detour/probeui.js:89 root/www/luci-static/resources/detour/probeui.js:108 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:120
 msgid "%d ms"
 msgstr "%d мс"
 
@@ -135,7 +135,7 @@ msgstr[0] "%d порт"
 msgstr[1] "%d порта"
 msgstr[2] "%d портов"
 
-#: root/www/luci-static/resources/detour/probeui.js:26
+#: root/www/luci-static/resources/detour/probeui.js:33
 msgid "%d s ago"
 msgstr "%d с назад"
 
@@ -916,7 +916,7 @@ msgstr "Проверяю…"
 msgid "Checks of the exits"
 msgstr "Проверки выходов"
 
-#: root/www/luci-static/resources/detour/probeui.js:92
+#: root/www/luci-static/resources/detour/probeui.js:113
 msgid "Checks: %d, failed: %d"
 msgstr "Проверок: %d, неудачных: %d"
 
@@ -1352,7 +1352,7 @@ msgstr "Исключить страны"
 msgid "Exclude points"
 msgstr "Исключить точки"
 
-#: root/www/luci-static/resources/view/detour/overview.js:279 root/www/luci-static/resources/view/detour/overview.js:287 root/www/luci-static/resources/detour/probeui.js:54 root/www/luci-static/resources/detour/trafficui.js:144 root/www/luci-static/resources/detour/trafficui.js:148 root/www/luci-static/resources/detour/wizard.js:139 root/www/luci-static/resources/detour/wizard.js:169 root/www/luci-static/resources/detour/wizard.js:176 root/www/luci-static/resources/detour/wizard.js:303
+#: root/www/luci-static/resources/view/detour/overview.js:279 root/www/luci-static/resources/view/detour/overview.js:287 root/www/luci-static/resources/detour/probeui.js:61 root/www/luci-static/resources/detour/trafficui.js:144 root/www/luci-static/resources/detour/trafficui.js:148 root/www/luci-static/resources/detour/wizard.js:139 root/www/luci-static/resources/detour/wizard.js:169 root/www/luci-static/resources/detour/wizard.js:176 root/www/luci-static/resources/detour/wizard.js:303
 msgid "Exit"
 msgstr "Выход"
 
@@ -1744,7 +1744,7 @@ msgstr "Последняя проверка: ни один адрес не от�
 msgid "Last good probe"
 msgstr "Последняя удачная проверка"
 
-#: root/www/luci-static/resources/detour/probeui.js:94
+#: root/www/luci-static/resources/detour/probeui.js:115
 msgid "Last handshake: %s"
 msgstr "Последнее рукопожатие: %s"
 
@@ -1835,7 +1835,7 @@ msgstr "Списки:"
 msgid "Little space is left: %s. Installing or updating a component may fail, and a full flash can stop the router from saving its settings. Remove what is not used, or move the overlay to a USB drive (extroot)."
 msgstr "Места осталось мало: %s. Установка или обновление компонента может не пройти, а на переполненной флеш-памяти роутер не сможет сохранять настройки. Удалите неиспользуемое или перенесите overlay на USB-накопитель (extroot)."
 
-#: root/www/luci-static/resources/view/detour/connections.js:153 root/www/luci-static/resources/view/detour/exits.js:268 root/www/luci-static/resources/view/detour/exits.js:344 root/www/luci-static/resources/view/detour/exits.js:346 root/www/luci-static/resources/view/detour/overview.js:340 root/www/luci-static/resources/detour/listsui.js:238 root/www/luci-static/resources/detour/probeui.js:63 root/www/luci-static/resources/detour/warpui.js:84
+#: root/www/luci-static/resources/view/detour/connections.js:153 root/www/luci-static/resources/view/detour/exits.js:268 root/www/luci-static/resources/view/detour/exits.js:344 root/www/luci-static/resources/view/detour/exits.js:346 root/www/luci-static/resources/view/detour/overview.js:340 root/www/luci-static/resources/detour/listsui.js:238 root/www/luci-static/resources/detour/probeui.js:77 root/www/luci-static/resources/detour/warpui.js:84
 msgid "Loading…"
 msgstr "Загрузка…"
 
@@ -2027,11 +2027,11 @@ msgstr "Роутер не ответил"
 msgid "No answer through this exit (%s)."
 msgstr "Через этот выход нет ответа (%s)."
 
-#: root/www/luci-static/resources/detour/probeui.js:92
+#: root/www/luci-static/resources/detour/probeui.js:113
 msgid "No checks in this period"
 msgstr "За этот период проверок не было"
 
-#: root/www/luci-static/resources/detour/probeui.js:83
+#: root/www/luci-static/resources/detour/probeui.js:104
 msgid "No checks yet"
 msgstr "Проверок ещё не было"
 
@@ -2087,7 +2087,7 @@ msgstr "Фильтров нет: любая точка."
 msgid "No free policy id: 250 policies is the limit"
 msgstr "Нет свободного номера политики: не больше 250 политик"
 
-#: root/www/luci-static/resources/detour/probeui.js:94
+#: root/www/luci-static/resources/detour/probeui.js:115
 msgid "No handshake yet"
 msgstr "Рукопожатия ещё не было"
 
@@ -2451,7 +2451,7 @@ msgstr "Пауза:"
 msgid "Paused until %s: ads are not blocked."
 msgstr "Пауза до %s: реклама не блокируется."
 
-#: root/www/luci-static/resources/detour/probeui.js:56
+#: root/www/luci-static/resources/detour/probeui.js:64
 msgid "Period"
 msgstr "Период"
 
@@ -4354,7 +4354,7 @@ msgstr "как настроено (по сайтам и спискам)"
 msgid "automatically"
 msgstr "автоматически"
 
-#: root/www/luci-static/resources/detour/probeui.js:92
+#: root/www/luci-static/resources/detour/probeui.js:113
 msgid "average %d ms"
 msgstr "в среднем %d мс"
 
@@ -4622,7 +4622,7 @@ msgstr "выход «%s»"
 msgid "failed"
 msgstr "не удалось"
 
-#: root/www/luci-static/resources/detour/probeui.js:88
+#: root/www/luci-static/resources/detour/probeui.js:109
 msgid "failed: %d"
 msgstr "неудачных: %d"
 
@@ -4802,7 +4802,7 @@ msgstr "нет ответа"
 msgid "no answer ×%d"
 msgstr "нет ответа ×%d"
 
-#: root/www/luci-static/resources/detour/probeui.js:87
+#: root/www/luci-static/resources/detour/probeui.js:108
 msgid "no checks"
 msgstr "проверок не было"
 
@@ -5182,7 +5182,7 @@ msgstr "более быстрый выход получает большую д�
 msgid "the fastest the traffic went through it lately"
 msgstr "самая высокая скорость трафика через него за последнее время"
 
-#: root/www/luci-static/resources/detour/probeui.js:57
+#: root/www/luci-static/resources/detour/probeui.js:69
 msgid "the last 10 minutes"
 msgstr "последние 10 минут"
 
@@ -5190,9 +5190,25 @@ msgstr "последние 10 минут"
 msgid "the last 10 minutes, every %d s"
 msgstr "последние 10 минут, каждые %d с"
 
-#: root/www/luci-static/resources/detour/probeui.js:57
+#: root/www/luci-static/resources/detour/probeui.js:70
 msgid "the last 24 hours"
 msgstr "последние 24 часа"
+
+#: root/www/luci-static/resources/detour/probeui.js:71
+msgid "the last 30 days"
+msgstr "последние 30 дней"
+
+#: root/www/luci-static/resources/detour/probeui.js:70
+msgid "the last 6 hours"
+msgstr "последние 6 часов"
+
+#: root/www/luci-static/resources/detour/probeui.js:71
+msgid "the last 7 days"
+msgstr "последние 7 дней"
+
+#: root/www/luci-static/resources/detour/probeui.js:69
+msgid "the last hour"
+msgstr "последний час"
 
 #: root/www/luci-static/resources/detour/addexit.js:49 root/www/luci-static/resources/detour/addexit.js:52
 msgid "the link could not be read"
