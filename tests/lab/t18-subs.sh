@@ -34,7 +34,7 @@ LS0=$(wget -qO- $S/log | wc -l)   # the stub keeps its log for its whole life: o
 R=$(detour sub-update prov)
 echo "$R" | grep -q '"servers": 2' && ok "2 servers parsed (junk line skipped)" || bad "update: $R"
 [ "$(uci -q get detour.prov_sub)" = exit ] && [ "$(uci -q get detour.prov_sub_eng.type)" = singbox ] && ok "exit + engine created" || bad "exit/engine"
-wget -qO- $S/log | tail -n +$((LS0 + 1)) | grep -q '"ua": "v2rayNG/1.10.0", "hwid": "lab-hwid-1"' && ok "User-Agent and x-hwid sent" || bad "headers: $(wget -qO- $S/log)"
+wget -qO- $S/log | tail -n +$((LS0 + 1)) | grep -q '"ua": "v2rayNG/2.3.15", "hwid": "lab-hwid-1"' && ok "User-Agent and x-hwid sent" || bad "headers: $(wget -qO- $S/log)"
 reload_config; sleep 10
 [ "$(jsonfilter -i /tmp/detour/engines/prov_sub_eng.json -e '@.outbounds[2].type')" = urltest ] && ok "urltest group over 2 servers" || bad "no urltest"
 sing-box check -c /tmp/detour/engines/prov_sub_eng.json && ok "sing-box accepts it" || bad "sing-box check"
@@ -102,12 +102,12 @@ N0=$(nlog path | wc -l)
 R=$(detour sub-update pu)
 echo "$R" | grep -q '"servers": 2' && ok "servers got (a web page to the others)" || bad "pu: $R"
 U=$(nlog ua | tail -n +$((N0 + 1)) | tr '\n' ' ')
-case "$U" in "v2rayNG/1.10.0 "*"Happ/2.6.0 ") ok "tried: $U" ;; *) bad "clients tried: $U" ;; esac
-[ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.ua)" = Happ/2.6.0 ] && ok "status: given to Happ" || bad "status ua: $(cat /tmp/detour/subs/pu.status)"
+case "$U" in "v2rayNG/2.3.15 "*"Happ/4.8.14 ") ok "tried: $U" ;; *) bad "clients tried: $U" ;; esac
+[ "$(jsonfilter -i /tmp/detour/subs/pu.status -e @.ua)" = Happ/4.8.14 ] && ok "status: given to Happ" || bad "status ua: $(cat /tmp/detour/subs/pu.status)"
 H=$(nlog hwid | tail -n 1); M=$(nlog model | tail -n 1)
 echo "$H" | grep -qE '^[0-9a-f]{32}$' && [ -n "$M" ] && ok "hwid auto ($H) with the model ($M)" || bad "hwid '$H' model '$M'"
 N0=$(nlog path | wc -l); detour sub-update pu >/dev/null
-[ "$(nlog ua | tail -n +$((N0 + 1)) | head -n 1)" = Happ/2.6.0 ] && [ "$(nlog hwid | tail -n 1)" = "$H" ] && ok "next time: Happ first, the same hwid" || bad "second: $(nlog ua | tail -n +$((N0 + 1)) | tr '\n' ' ')"
+[ "$(nlog ua | tail -n +$((N0 + 1)) | head -n 1)" = Happ/4.8.14 ] && [ "$(nlog hwid | tail -n 1)" = "$H" ] && ok "next time: Happ first, the same hwid" || bad "second: $(nlog ua | tail -n +$((N0 + 1)) | tr '\n' ' ')"
 
 echo "== filters: countries (a flag or a code at the start of the name) and words"
 mk() { echo "ss://$(b64 "2022-blake3-aes-128-gcm:$PW")@10.199.1.2:8443#$1"; }

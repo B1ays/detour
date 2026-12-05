@@ -205,6 +205,9 @@ pre.detour-key {
 .detour-seg .detour-seg-manual.on { background: #c77700; }
 .detour-seg .detour-seg-off.on { background: #757575; }
 .detour-seg .dis { opacity: .4; cursor: not-allowed; }
+/* a subscription's User-Agent: the list, one's own beside it */
+.detour-ua { display: flex; flex-wrap: wrap; gap: .4rem; }
+.detour-ua [hidden] { display: none; }
 /* the rules of the automatic choice: a row of values per kind (two classes each: the themes style labels and
    buttons in a dialog their own way) */
 .detour-rules { display: flex; flex-direction: column; gap: .5rem; border: 1px solid rgba(128, 128, 128, .35); border-radius: 10px; padding: .65rem .9rem; margin: .5rem 0; }

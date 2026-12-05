@@ -64,6 +64,10 @@ function busy(btn, on) { btn.disabled = on; btn.classList.toggle('spinning', on)
 function note(text, cls) { return E('div', { 'class': 'alert-message ' + (cls || 'notice') }, text); }
 
 // the rules of a subscription's automatic choice (autorules.uc): what each value is called, why a server is left out
+// the apps a subscription is asked as (subs.uc UAS, the same order: tried in turn when none is chosen)
+const SUB_UAS = [ 'v2rayNG/2.3.15', 'v2rayN/7.25.6', 'Happ/4.8.14', 'HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box',
+	'SFA (sing-box 1.14.7; language en_US)', 'Streisand/2.0' ];
+const SUB_UA_NAMES = [ 'v2rayNG 2.3.15', 'v2rayN 7.25.6', 'Happ 4.8.14', 'Hiddify 5.9.15', 'sing-box 1.14.7 (SFA)', 'Streisand 2.0' ];
 const RULE_DIMS = [ [ 'country', _('Countries') ], [ 'proto', _('Protocol') ], [ 'transport', _('Transport') ], [ 'security', _('Protection') ], [ 'chain', _('Chains') ] ];
 const RULE_NAMES = {
 	proto: { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', tuic: 'TUIC', wireguard: 'WireGuard',
@@ -656,7 +660,6 @@ return view.extend({
 			interval: E('select', { 'class': 'cbi-input-select' }, [ 6, 12, 24, 168 ].map(function(h) {
 				return E('option', { 'value': String(h), 'selected': (+(s && s.interval || 24) == h) ? '' : null }, this.intervalText(h));
 			}, this)),
-			ua: E('input', { 'class': 'cbi-input-text', 'value': (s && s.user_agent) || '', 'placeholder': _('automatically') }),
 			hwid: E('input', { 'class': 'cbi-input-text', 'value': (s && s.hwid) || '', 'placeholder': 'auto' }),
 			country: E('input', { 'class': 'cbi-input-text', 'value': L.toArray(s && s.country).join(', '), 'placeholder': 'DE, NL' }),
 			xcountry: E('input', { 'class': 'cbi-input-text', 'value': L.toArray(s && s.exclude_country).join(', '), 'placeholder': 'RU' }),
@@ -667,6 +670,16 @@ return view.extend({
 			}))
 		};
 		f.via = this.viaSelect(x || { name: '' }, (s && s.via) || '', by);
+		// the app to present as: automatically (the known ones in turn, subs.uc UAS), one of them, or one's own
+		const ua0 = (s && s.user_agent) || '';
+		const known = SUB_UAS.indexOf(ua0) >= 0;
+		f.uaSel = E('select', { 'class': 'cbi-input-select', 'change': function() { f.uaOwn.hidden = f.uaSel.value != '*'; if (!f.uaOwn.hidden) f.uaOwn.focus(); } },
+			[ E('option', { 'value': '', 'selected': !ua0 ? '' : null }, _('Automatically: the apps below in turn')) ].concat(SUB_UAS.map(function(u, i) {
+				return E('option', { 'value': u, 'title': u, 'selected': (u == ua0) ? '' : null }, SUB_UA_NAMES[i] || u);
+			}), [ E('option', { 'value': '*', 'selected': (ua0 && !known) ? '' : null }, _('Your own…')) ]));
+		f.uaOwn = E('input', { 'class': 'cbi-input-text', 'value': known ? '' : ua0, 'placeholder': 'Happ/2.7.0', 'hidden': (ua0 && !known) ? null : '' });
+		f.ua = E('div', { 'class': 'detour-ua' }, [ f.uaSel, f.uaOwn ]);
+		f.uaValue = function() { return (f.uaSel.value == '*') ? f.uaOwn.value.trim() : f.uaSel.value; };
 		f.rows = [
 			row(_('Name'), f.label, _('Shown in policies, on the overview and in notifications.')),
 			row(_('Subscription address'), f.url, _('The link your VPN provider gives for apps. Kept secret: shown only here, never logged.')),
@@ -677,7 +690,7 @@ return view.extend({
 			row(_('Not these countries'), f.xcountry, _('Two-letter codes, separated by commas.')),
 			row(_('Not servers named with'), f.exclude, _('Words separated by commas; case does not matter. The fastest server is picked among those left.')),
 			row(_('At most servers'), f.max, _('The first ones of the list, after the filters. Each server is checked now and then: on a weak router keep it small.')),
-			row(_('Present as app (User-Agent)'), f.ua, _('Some providers give servers only to certain apps (Happ, v2rayNG…). Empty: v2rayNG, v2rayN, Happ, Hiddify, sing-box are tried in turn until one gets servers.')),
+			row(_('Present as app (User-Agent)'), f.ua, _('Some providers give servers only to certain apps. Automatically: v2rayNG, v2rayN, Happ, Hiddify, sing-box, Streisand are tried in turn until one gets servers. Your own: the User-Agent of the app your provider expects, as in its instructions.')),
 			row(_('Device id (x-hwid)'), f.hwid, _('Only if your provider counts devices. «auto»: made from the router\'s address and model, the same every time; the router\'s model and OpenWrt version go along with it.'))
 		];
 		return f;
@@ -694,7 +707,10 @@ return view.extend({
 		set('url', f.url.value.trim());
 		set('interval', f.interval.value == '24' ? '' : f.interval.value);
 		set('via', f.via.value);
-		set('user_agent', f.ua.value.trim());
+		const ua = f.uaValue();
+		if (f.uaSel.value == '*' && !ua) throw new Error(_('User-Agent: enter your own or choose one of the list'));
+		if (ua.length > 200 || /[\x00-\x1f\x7f"\\]/.test(ua)) throw new Error(_('User-Agent: at most 200 characters, no quotes, backslashes or line breaks'));
+		set('user_agent', ua);
 		set('hwid', f.hwid.value.trim());
 		const list = function(k, v, up) {
 			const l = v.split(/[,;]+/).map(function(x) { x = x.trim(); return up ? x.toUpperCase() : x; }).filter(function(x) { return x; });

@@ -1,7 +1,7 @@
 // Subscriptions (stock: subs-lib.sh / subs-update.sh): a provider URL that returns the current server list.
 //   config subscription 'prov'
 //     option url 'https://…'          # a credential: never logged, passed to curl through a file
-//     option user_agent 'v2rayNG/1.10.0'   # many panels pick the format by the client; none: the clients below are
+//     option user_agent 'v2rayNG/2.3.15'   # many panels pick the format by the client; none: the clients below are
 //                                      # tried in turn until one gets servers (the one that did is tried first next time)
 //     option hwid '…'                  # optional x-hwid (panels that count devices); 'auto': made from the router's MAC
 //                                      # and model, the same every time. With it the device headers go along too
@@ -46,7 +46,11 @@ function status(name, ok, count, msg, code, skipped, info, extra) {
 
 // Clients the panels know (Remnawave, Marzban, 3x-ui and others choose the format, and sometimes whether to answer at
 // all, by the User-Agent). sing-box gets a JSON config, the others share links - both are read.
-const UAS = [ 'v2rayNG/1.10.0', 'v2rayN/7.13.8', 'Happ/2.6.0', 'Hiddify/2.5.7', 'sing-box/1.12.0', 'Streisand/2.0' ];
+// (luci-app-detour exits.js SUB_UAS: the same list, offered in the subscription's settings). As the apps present
+// themselves (their sources; checked 2026-12): the panels pick the format by the start of it - Hiddify and the
+// sing-box apps (SFA) get a sing-box config, the others share links or Xray JSON. Update the versions with releases.
+const UAS = [ 'v2rayNG/2.3.15', 'v2rayN/7.25.6', 'Happ/4.8.14', 'HiddifyNext/5.9.15 (android) like ClashMeta v2ray sing-box',
+	'SFA (sing-box 1.14.7; language en_US)', 'Streisand/2.0' ];
 
 // what the router says about itself with a device id (Remnawave's HWID headers)
 function device() {

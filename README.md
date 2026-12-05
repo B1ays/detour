@@ -297,7 +297,7 @@ config list 'yt'
 
 config subscription 'prov'
 	option url 'https://…'        # a secret: never logged
-	option user_agent 'Happ/2.6.0' # optional; none: v2rayNG, v2rayN, Happ, Hiddify, sing-box tried in turn, the one that got servers first next time
+	option user_agent 'Happ/4.8.14' # optional; none: v2rayNG, v2rayN, Happ, Hiddify, sing-box tried in turn, the one that got servers first next time
 	option hwid 'auto'            # optional x-hwid (panels that count devices); auto: from the router's MAC and model, with its model and OpenWrt version
 	list country 'DE'             # only servers of these countries (a flag in the name, or a code at its start)
 	list exclude_country 'RU'     # not these

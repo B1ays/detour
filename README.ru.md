@@ -274,7 +274,7 @@ config list 'yt'
 
 config subscription 'prov'
 	option url 'https://…'        # секрет: не попадает в журнал
-	option user_agent 'Happ/2.6.0' # необязательно; без него по очереди пробуются v2rayNG, v2rayN, Happ, Hiddify, sing-box, сработавший — первым в следующий раз
+	option user_agent 'Happ/4.8.14' # необязательно; без него по очереди пробуются v2rayNG, v2rayN, Happ, Hiddify, sing-box, сработавший — первым в следующий раз
 	option hwid 'auto'            # необязательно, x-hwid (панели, считающие устройства); auto — из MAC и модели роутера, с моделью и версией OpenWrt
 	list country 'DE'             # только серверы этих стран (флаг в названии или код в его начале)
 	list exclude_country 'RU'     # кроме этих
