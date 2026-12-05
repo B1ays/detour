@@ -149,5 +149,27 @@ pidof dnsmasq >/dev/null && ok "dnsmasq running after a restart with a refused f
 logread | grep -q "dnsmasq refuses $BD/detour-list-tl_broken.conf" && ok "the log says which" || bad "no log line"
 nslookup example.com 127.0.0.1 >/dev/null 2>&1 && ok "names resolve" || bad "no DNS"
 rm -rf /tmp/detour/dnsmasq-off
+/usr/libexec/detour/dnsmasq-restart; echo "rc=$?" | grep -q 'rc=0' && ok "a clean restart: exit 0" || bad "a clean restart did not exit 0"
+echo 'detour-test-not-an-option' > $BD/detour-list-tl_broken.conf
+/usr/libexec/detour/dnsmasq-restart; RC=$?
+[ "$RC" = 2 ] && ok "a refused file: exit 2 (lists-update tells its lists failed)" || bad "dnsmasq-restart exit $RC, want 2"
+rm -rf /tmp/detour/dnsmasq-off
+
+echo "== the update says a list failed when dnsmasq did not take its file - only that list's"
+printf 'aa-t14.example\nbb-t14.example\n' > /tmp/t14ok.txt
+uci -q batch <<U
+set detour.tl_dom=list
+set detour.tl_dom.policy=vpn
+set detour.tl_dom.kind=domain
+set detour.tl_dom.file=/tmp/t14ok.txt
+set detour.tl_dom.min_lines=1
+commit detour
+U
+echo 'detour-test-not-an-option' > $BD/detour-bogus-t14.conf   # another file of ours is the one refused
+/usr/libexec/detour/lists-update tl_dom >/dev/null 2>&1; RC=$?
+[ "$RC" = 1 ] && ok "lists-update exit 1: dnsmasq refused a file" || bad "lists-update exit $RC, want 1"
+[ "$(jsonfilter -i /tmp/detour/lists/tl_dom.status -e @.ok)" = true ] && ok "the list whose file was taken: ok" || bad "tl_dom: $(cat /tmp/detour/lists/tl_dom.status)"
+pidof dnsmasq >/dev/null && ok "dnsmasq running" || bad "dnsmasq down"
+rm -rf /tmp/detour/dnsmasq-off /tmp/t14ok.txt; cleanup; /usr/libexec/detour/lists-update >/dev/null 2>&1
 
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

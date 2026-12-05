@@ -62,6 +62,8 @@ function list_reason(m) {
 		return sprintf(_('not enough router memory: ~%s MB more needed, %s MB left for lists'), x[1], x[2]) + mem_why(x[3]);
 	if ((x = match(m, /^download too big for the memory: over ([0-9]+) MB(.*)$/)))
 		return sprintf(_('the download is bigger than the memory holds (over %s MB)'), x[1]) + mem_why(x[2]);
+	if (match(m, /^dnsmasq is not running after the update/)) return _('the router\'s DNS (dnsmasq) did not start after the update: the domains of the list are not in force');
+	if (match(m, /^dnsmasq refused the list files/)) return _('the router\'s DNS (dnsmasq) refused the list files: they are set aside, the domains of the list are not in force');
 	return m;
 }
 

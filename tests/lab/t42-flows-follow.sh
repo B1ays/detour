@@ -122,5 +122,34 @@ waitfor $POL "mark $D" 20 && ok "the device under the policy: its flow moved ($(
 [ "$(rid)" = "$ID" ] && ok "the device's connection to the router kept" || bad "connection to the router: '$(rid)' (was $ID)"
 cl "killall nc ping"
 
+echo "== IPv6: what newly comes under a policy (it refuses IPv6) loses its open IPv6 flows"
+# IPv6 is never tunnelled: v6block refuses new flows, an open one would pass (established) - the daemon drops them.
+# The lab has no IPv6 past the router: a flow entry made by hand stands for an open one.
+S6=2001:db8:42::5; R6=2001:db8:4200::9; M6=02:42:00:00:00:05
+ct6() { conntrack -L -f ipv6 -s $S6 2>/dev/null | grep -c 'dport=4242'; }
+mk6() { conntrack -I -s $S6 -d $R6 -p udp --sport 4141 --dport 4242 -t 120 >/dev/null 2>&1; }
+uci -q del_list detour.t42.device=$MAC; uci commit detour; reload
+mk6; [ "$(ct6)" = 1 ] && ok "an open IPv6 flow from $S6" || bad "conntrack -I: '$(ct6)'"
+uci add_list detour.t42.src=$S6/128; uci commit detour; M=$(lmark); reload
+waitfor 0 "ct6" 10 && ok "a source under the policy: its IPv6 flow dropped" || bad "kept: $(conntrack -L -f ipv6 -s $S6 2>/dev/null | head -1)"
+uci del_list detour.t42.src=$S6/128; uci commit detour; reload
+ip -6 neigh replace $S6 lladdr $M6 dev br-lan nud permanent
+mk6; [ "$(ct6)" = 1 ] || bad "conntrack -I (device): '$(ct6)'"
+uci add_list detour.t42.device=$M6; uci commit detour; reload
+waitfor 0 "ct6" 10 && ok "a device under the policy: the IPv6 flow of its neighbour address dropped" || bad "kept: $(conntrack -L -f ipv6 -s $S6 2>/dev/null | head -1)"
+ip -6 neigh del $S6 dev br-lan 2>/dev/null
+conntrack -D -f ipv6 -s $S6 >/dev/null 2>&1
+
+echo "== Block by the device: the answers to connections from outside are refused too, IPv4 and IPv6"
+uci -q batch <<'U'
+set detour.t42.action=block
+delete detour.t42.exit
+commit detour
+U
+reload
+nft list chain inet detour prerouting | grep -q 'ct direction reply fib daddr type != local ether saddr @dev_p42 jump blockrej' && ok "IPv4: the rule is there" || bad "IPv4: no rule for the answers"
+nft list chain inet detour v6block | grep -q 'ct direction reply ether saddr @dev_p42' && ok "IPv6: the rule is there, before the open flows pass" || bad "IPv6: no rule for the answers"
+[ "$(nft list chain inet detour v6block | grep -n 'ct direction reply ether saddr @dev_p42' | cut -d: -f1)" -lt "$(nft list chain inet detour v6block | grep -n 'ct state established,related return' | cut -d: -f1)" ] 2>/dev/null && ok "IPv6: before 'established'" || bad "IPv6: the rule comes after 'established'"
+
 cleanup
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

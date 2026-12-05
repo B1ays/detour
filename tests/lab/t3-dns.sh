@@ -232,4 +232,26 @@ waitfor no managed 20 && ok "detour.conf: no-resolv and the servers-file gone" |
 [ -z "$(srvf)" ] && ok "no servers-file left" || bad "servers-file left: $(srvf)"
 waitfor 0 "ps w | grep -c '[d]nsproxy -l 127.0.0.1'" 15 && ok "dnsproxy instance gone" || bad "dnsproxy still running"
 waitfor ok "q example.org" 20 && ok "client DNS (ISP upstream again)" || bad "client DNS after dns=off"
+echo "== the names of the VPN servers: encrypted mode asks them of the encrypted resolver, never the provider"
+# a proxy engine whose server is a name (uci changes not committed: only this check reads them)
+echo '{"type":"vless","tag":"x","server":"vpn-t3.example","server_port":443}' > /tmp/t3-ob.json
+uci set detour.t3eng=engine; uci set detour.t3eng.type=singbox; uci set detour.t3eng.outbound=/tmp/t3-ob.json
+SL=$(ucode -e '
+import * as fs from "fs"; import * as core from "detour.core"; import * as dns from "detour.dns";
+const cfg = core.load(); cfg.main.dns = "encrypted";
+const f = "/tmp/t3-srv", L = (t) => join(",", filter(split(t, "\n"), (l) => index(l, "vpn-t3.example") >= 0));
+dns.write_servers(cfg, "encrypted", false); const a = L(fs.readfile(dns.servers_files()[0]));
+dns.write_servers(cfg, "encrypted", true); const b = L(fs.readfile(dns.servers_files()[0]));
+dns.write_servers(cfg, "tunnel", false); const c = L(fs.readfile(dns.servers_files()[0]));
+const d = L(dns.render_conf(cfg, "/x"));
+cfg.main.dns = "off"; const e = L(dns.render_conf(cfg, "/x"));
+print(join(" | ", [ a, b, c, d, e ]));' 2>&1)
+uci revert detour.t3eng; rm -f /tmp/t3-ob.json /tmp/dnsmasq.*.d/.detour.servers
+P=$(uci -q get detour.main.dns_fallback_port || echo 5354)
+echo "$SL" | cut -d'|' -f1 | grep -q "^server=/vpn-t3.example/127.0.0.1#$P *$" && ok "encrypted: the server's name to dnsproxy only" || bad "encrypted: $SL"
+echo "$SL" | cut -d'|' -f2 | grep -q "127.0.0.1" && bad "encrypted, the servers silent (plain fallback on): still dnsproxy: $SL" || ok "encrypted, the provider's DNS allowed meanwhile: the provider's"
+echo "$SL" | cut -d'|' -f3 | grep -q "127.0.0.1" && bad "tunnel: $SL" || ok "through the tunnel: the provider's (the engines come up before any tunnel)"
+[ -z "$(echo "$SL" | cut -d'|' -f4 | tr -d ' ')" ] && ok "managed: no direct names in detour.conf (the servers-file has them)" || bad "detour.conf: $SL"
+echo "$SL" | cut -d'|' -f5 | grep -q "server=/vpn-t3.example/" && ok "dns off: in detour.conf, the provider's DNS" || bad "dns off: $SL"
+
 xclear; echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

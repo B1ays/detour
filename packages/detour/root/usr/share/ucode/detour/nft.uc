@@ -222,7 +222,14 @@ export function render(cfg, active, opts) {
 	add(sprintf('add rule %s prerouting ct mark & %s == %s return comment "decided: directly"', T, hex(K.both), hex(K.direct)));
 	add(sprintf('add rule %s prerouting ct mark & %s != 0 meta mark set ct mark & %s return', T, hex(K.both), hex(K.both)));
 	// answers of LAN devices to connections that came from outside (port forwards) are not new flows: they
-	// go back the way the connection came, whatever policy the device is under
+	// go back the way the connection came, whatever policy the device is under - except "Block" by the device,
+	// network or source: no internet at all, a port opened to it included (the router's own connections to it stay)
+	for (let p in cfg.policies) {
+		if (!p.enabled || !p.block) continue;
+		add(sprintf('add rule %s prerouting ct direction reply fib daddr type != local ether saddr @dev_p%d jump blockrej comment "%s: answers too"', T, p.id, p.name));
+		add(sprintf('add rule %s prerouting ct direction reply fib daddr type != local iifname @ifs_p%d jump blockrej', T, p.id));
+		add(sprintf('add rule %s prerouting ct direction reply fib daddr type != local ip saddr @src4_p%d jump blockrej', T, p.id));
+	}
 	add(sprintf('add rule %s prerouting ct direction reply return', T));
 	// to the router itself (DNS, LuCI, SSH): never routed through an exit, so not classified and not pinned - the
 	// resets of direct flows (rules or lists changed) must not cut the owner's own connections to the router
@@ -293,7 +300,16 @@ export function render(cfg, active, opts) {
 	// its IPv6 (its returns come first); set by hand with no such policy, at the end, after every policy
 	let full = cfg.main.ipv6_block;
 	const full_rule = sprintf('add rule %s v6block iifname @lan_ifs meta nfproto ipv6 counter reject comment "full tunnel: no IPv6 past it"', T);
-	// a flow that got through when it began stays (only new ones are refused); local and private ones are never refused
+	// "Block" by the device, network or source: nothing of it passes, the answers to connections from outside (a
+	// port opened to it) neither - before the open flows return below, so a device just put under it is cut at once
+	for (let p in cfg.policies) {
+		if (!p.enabled || !p.block) continue;
+		add(sprintf('add rule %s v6block iifname @lan_ifs meta nfproto ipv6 ct direction reply ether saddr @dev_p%d counter reject comment "%s: answers too"', T, p.id, p.name));
+		add(sprintf('add rule %s v6block iifname @ifs_p%d meta nfproto ipv6 ct direction reply counter reject', T, p.id));
+		add(sprintf('add rule %s v6block iifname @lan_ifs ct direction reply ip6 saddr @src6_p%d counter reject', T, p.id));
+	}
+	// a flow that got through when it began stays (only new ones are refused; the daemon drops the open flows of what
+	// newly comes under a policy: net.flush_unclassified6); local and private ones are never refused
 	add(sprintf('add rule %s v6block ct state established,related return', T));
 	add(sprintf('add rule %s v6block ip6 daddr @bypass6 return', T));
 	for (let p in cfg.policies) {

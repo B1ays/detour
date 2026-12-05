@@ -199,6 +199,97 @@ function ct_del(args) {
 	return m ? int(m[1]) : 0;
 }
 
+// IPv6 "2001:db8::/32" -> [ the masked address, the mask ] in the full form conntrack takes (null: not IPv6)
+function v6words(a) {
+	if (!match(a, /^[0-9a-fA-F:]+$/) || index(a, ':') < 0) return null;
+	const h = split(a, '::');
+	if (length(h) > 2) return null;
+	const head = length(h[0]) ? split(h[0], ':') : [], tail = (length(h) == 2 && length(h[1])) ? split(h[1], ':') : [];
+	const fill = 8 - length(head) - length(tail);
+	if (fill < 0 || (length(h) == 1 && fill != 0)) return null;
+	const w = [];
+	for (let x in head) push(w, hex(x));
+	for (let i = 0; i < fill; i++) push(w, 0);
+	for (let x in tail) push(w, hex(x));
+	for (let x in w) if (type(x) != 'int' || x < 0 || x > 0xffff) return null;
+	return w;
+}
+function net6(d) {
+	const m = match(d, /^([0-9a-fA-F:]+)(\/([0-9]+))?$/);
+	const w = m ? v6words(m[1]) : null;
+	if (!w) return null;
+	const len = (m[3] != null) ? int(m[3]) : 128;
+	if (len > 128) return null;
+	const a = [], k = [];
+	for (let i = 0; i < 8; i++) {
+		const bits = max(0, min(16, len - i * 16));
+		const mw = bits ? ((0xffff << (16 - bits)) & 0xffff) : 0;
+		push(a, sprintf('%x', w[i] & mw)); push(k, sprintf('%x', mw));
+	}
+	return [ join(':', a), join(':', k) ];
+}
+
+// the router's own IPv6 addresses (full form): flows to the router itself are never cut
+function local6() {
+	const o = {};
+	for (let l in split(run('ip -6 -o addr show').out, '\n')) {
+		const m = match(l, / inet6 ([0-9a-fA-F:]+)\//);
+		const x = m ? net6(m[1]) : null;
+		if (x) o[x[0]] = true;
+	}
+	return o;
+}
+
+// IPv6 flows of the home networks chosen by sel (conntrack -L args), the router's own left out -> flows deleted.
+// IPv6 is never tunnelled: a VPN or "Block" policy refuses it (v6block) - for new flows only, the open ones pass
+// (established), so what newly comes under such a policy has its open IPv6 flows dropped here
+function ct_del6(sel, local) {
+	const pairs = {};
+	for (let l in split(run('conntrack -L -f ipv6 ' + sel + ' 2>/dev/null').out, '\n')) {
+		// the first src= and dst=: the original direction
+		const s = match(l, / src=([0-9a-fA-F:]+) /), d = match(l, / dst=([0-9a-fA-F:]+) /);
+		const xs = s ? net6(s[1]) : null, xd = d ? net6(d[1]) : null;
+		if (xs && xd && !local[xs[0]] && !local[xd[0]]) pairs[xs[0] + ' ' + xd[0]] = true;
+	}
+	let n = 0;
+	for (let k in pairs) {
+		const sd = split(k, ' ');
+		n += ct_del(sprintf('-f ipv6 -s %s -d %s', sd[0], sd[1]));
+	}
+	return n;
+}
+
+// the IPv6 counterpart of flush_unclassified (a device, a source, a destination, a network, a port newly under a
+// policy that refuses IPv6) -> the number of flows deleted
+export function flush_unclassified6(dsts, macs, ports, srcs) {
+	let n = 0;
+	const local = local6();
+	for (let d in dsts) { const x = net6(d); if (x) n += ct_del6(sprintf('-d %s --mask-dst %s', x[0], x[1]), local); }
+	for (let d in srcs ?? []) { const x = net6(d); if (x) n += ct_del6(sprintf('-s %s --mask-src %s', x[0], x[1]), local); }
+	if (length(macs)) {
+		const seen = {};
+		for (let l in split(run('ip -6 neigh show').out, '\n')) {
+			const x = match(l, /^([0-9a-fA-F:]+) .*lladdr ([0-9a-f:]+)/);
+			if (x && index(macs, x[2]) >= 0 && !seen[x[1]]) { seen[x[1]] = true; n += ct_del6('-s ' + x[1], local); }
+		}
+	}
+	for (let pp in ports ?? []) {
+		const x = match(pp, /^(tcp|udp)\/([0-9]+)$/);
+		if (x) n += ct_del6(sprintf('-p %s --dport %s', x[1], x[2]), local);
+	}
+	return n;
+};
+
+// the global IPv6 prefixes of a device ("2001:db8:1::/64")
+export function dev_nets6(dev) {
+	const out = [];
+	for (let l in split(run('ip -6 -o addr show dev ' + shq(dev) + ' scope global 2>/dev/null').out, '\n')) {
+		const m = match(l, / inet6 ([0-9a-fA-F:]+)\/([0-9]+)/);
+		if (m) push(out, m[1] + '/' + m[2]);
+	}
+	return out;
+};
+
 // Flows pinned by the old rules: direct ones (mk null: ct mark 0 or "decided: directly") towards destinations / from
 // devices that have just come under a policy, or a policy's (mk = policy_marks) for what has left it. Unoffloaded,
 // their next packet is classified anew and takes the new way; offloaded (fw4 flowtable - BE7000: software for Wi-Fi

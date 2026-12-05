@@ -9,6 +9,8 @@
 #   without DNS (seen on the lab: minutes). So the work runs in its own session (start-stop-daemon -b) and moves
 #   itself out of the service's cgroup first; the caller only waits for it to finish.
 #   usage: dnsmasq-restart
+#   exit: 0 - running with every file of ours; 1 - did not come back at all; 2 - running, but files of ours it
+#   refused are set aside (/tmp/detour/dnsmasq-off)
 if [ "$1" != --work ]; then
 	mkdir -p /tmp/detour
 	done=/tmp/detour/.dnsmasq-restart.$$
@@ -19,7 +21,9 @@ if [ "$1" != --work ]; then
 	i=0
 	# sleep 0.5 where sleep takes fractions; a busybox without them (Beam WRT) fails at once: then a whole second
 	while [ ! -e "$done" ] && [ $i -lt 240 ]; do sleep 0.5 2>/dev/null || sleep 1; i=$((i + 1)); done
+	rc=$(cat "$done" 2>/dev/null)
 	rm -f "$done"
+	case "$rc" in 1|2) exit "$rc" ;; esac
 	exit 0
 fi
 
@@ -29,6 +33,7 @@ exec 8> /tmp/detour/.dnsmasq.lock
 command -v flock >/dev/null 2>&1 && flock 8
 . /usr/share/detour/log.sh
 vlog dns "dnsmasq restart"
+rc=0
 /etc/init.d/dnsmasq restart >/dev/null 2>&1
 if /etc/init.d/dnsmasq enabled; then   # switched off by the owner: not ours to start
 	i=0
@@ -56,6 +61,8 @@ if /etc/init.d/dnsmasq enabled; then   # switched off by the owner: not ours to 
 			/etc/init.d/dnsmasq start >/dev/null 2>&1
 		fi
 		vlog dns "dnsmasq did not start with our files - set aside to $off"
+		rc=2
 	fi
+	pidof dnsmasq >/dev/null || rc=1
 fi
-touch "$2"
+echo "$rc" > "$2"

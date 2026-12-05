@@ -46,6 +46,12 @@ done
 nft list set inet detour dom4_p24 | grep -q 'timeout 6h' && ok "dom_timeout falls back to 6h" || bad "dom4_p24: $(nft list set inet detour dom4_p24 | grep timeout)"
 grep -q dst4_p24 /etc/detour/ruleset.good 2>/dev/null && ok "the last working rules are kept for a boot with a broken config" || bad "no /etc/detour/ruleset.good"
 
+echo "== shutdown or reboot: the rules stay to the end (the network stops after detour-fw)"
+/etc/init.d/detour-fw shutdown
+nft -t list table inet detour >/dev/null 2>&1 && ok "the table kept" || bad "the table removed on shutdown"
+ip rule show | grep -q 'lookup detour_' && ok "the ip rules kept" || bad "the ip rules removed on shutdown"
+[ -e /etc/detour/dom.save ] && ok "the domain sets saved" || bad "no /etc/detour/dom.save"
+grep -q '^shutdown()' /etc/init.d/detour-fw && ok "detour-fw has its own shutdown" || bad "no shutdown() in detour-fw"
 echo "== switched off"
 uci set detour.main.enabled=0; uci commit detour; /etc/init.d/detour reload >/dev/null 2>&1; down_wait
 nft list table inet detour >/dev/null 2>&1 && bad "the table is still there" || ok "no table"

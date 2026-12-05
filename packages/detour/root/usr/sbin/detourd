@@ -636,8 +636,10 @@ function load_all(reason) {
 		const o = p.direct ? 'D' : '' + p.id;
 		const put = (k) => { own[k] ??= o; };
 		for (let d in p.dst4) put('d ' + d);
+		for (let d in p.dst6) put('d ' + d);
 		for (let m in p.devices) put('m ' + m);
 		for (let a in p.src4) put('s ' + a);
+		for (let a in p.src6) put('s ' + a);
 		for (let i in p.ifdevs ?? []) put('n ' + i);   // whole networks (their devices, by fw.apply)
 		for (let pr in [ 'tcp', 'udp' ]) for (let x in p.ports?.[pr] ?? []) put('p ' + pr + '/' + x);
 	}
@@ -659,7 +661,13 @@ function load_all(reason) {
 		// a network: the flows from its subnets
 		const nsrc = [ ...g.s ];
 		for (let i in g.n) for (let s in net.dev_nets4(i)) push(nsrc, s);
-		const n = net.flush_unclassified(g.d, g.m, g.p, nsrc, was == 'D' ? null : net.policy_marks(int(was)));
+		let n = net.flush_unclassified(g.d, g.m, g.p, nsrc, was == 'D' ? null : net.policy_marks(int(was)));
+		// IPv6: only what went directly has open flows (a policy refuses it), and they would pass (established)
+		if (was == 'D') {
+			const nsrc6 = [ ...g.s ];
+			for (let i in g.n) for (let s in net.dev_nets6(i)) push(nsrc6, s);
+			n += net.flush_unclassified6(g.d, g.m, g.p, nsrc6);
+		}
 		ev(sprintf('%s: %d destinations, %d devices, %d ports, %d sources, %d networks - their flows reset (%d)',
 			was == 'D' ? 'new under a policy' : 'moved off policy ' + pol_label(was),
 			length(g.d), length(g.m), length(g.p), length(g.s), length(g.n), n));

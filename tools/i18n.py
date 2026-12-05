@@ -171,6 +171,8 @@ RU_NOTIFY = {
 	'its policy %s is gone': 'его политики %s больше нет',
 	'not enough router memory: ~%s MB more needed, %s MB left for lists': 'не хватает памяти роутера: нужно ещё ~%s МБ, для списков осталось %s МБ',
 	'the download is bigger than the memory holds (over %s MB)': 'скачанное больше, чем помещается в память (больше %s МБ)',
+	"the router's DNS (dnsmasq) did not start after the update: the domains of the list are not in force": 'DNS роутера (dnsmasq) не запустился после обновления: домены списка не действуют',
+	"the router's DNS (dnsmasq) refused the list files: they are set aside, the domains of the list are not in force": 'DNS роутера (dnsmasq) не принял файлы списков: они отложены, домены списка не действуют',
 	'the provider did not answer': 'провайдер не ответил',
 	'no suitable servers in the answer': 'в ответе нет подходящих серверов',
 	'the engine chosen for it is not installed': 'выбранный для неё движок не установлен',

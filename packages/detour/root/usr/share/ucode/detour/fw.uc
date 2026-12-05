@@ -114,9 +114,12 @@ export function apply(cfg, active) {
 	// the upstreams first (the conf names their file), then the conf: a dnsmasq that starts meanwhile finds both.
 	// tunnel: the daemon switches to the encrypted servers while the policy's exits are down; encrypted: always
 	// them (the daemon falls back to the provider's DNS while they are all silent, main.dns_plain_fallback)
-	if (dns.managed(cfg)) { for (let d in dns.confdirs()) fs.mkdir(d); dns.write_servers(cfg, cfg.main.dns); }
+	let srv = false;
+	if (dns.managed(cfg)) { for (let d in dns.confdirs()) fs.mkdir(d); srv = dns.write_servers(cfg, cfg.main.dns); }
 	let restart = dns.write_conf(cfg);
 	if (dns.legacy_uci_cleanup()) restart = true;
+	// the servers-file alone changed (an engine's servers): re-read without a restart
+	if (srv && !restart && core.run('pidof dnsmasq').code == 0) dns.hup();
 	return { ok: r.code == 0, errors, dns_restart: restart };
 };
 
@@ -153,6 +156,14 @@ export function start() {
 	if (res.dns_restart && core.run('pidof dnsmasq').code == 0) dns.restart();
 	for (let e in res.errors) core.log('fw: ' + e);
 	return res;
+};
+
+// shutdown and reboot: the domain sets saved, the table and the rules left in place - taken down before the network
+// stops (STOP 89, the network 90), they would let the devices' traffic go directly for the last moments
+export function save() {
+	if (!table_present()) return;
+	fs.mkdir(core.PERSIST);
+	nft.save_dom(core.load(), DOMSAVE);
 };
 
 export function stop(keep_dom) {

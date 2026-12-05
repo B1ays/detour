@@ -65,6 +65,8 @@ function failText(m) {
 	else if ((x = m.match(/^unknown policy '(.+)'$/))) t = _('unknown policy %s').format(x[1]);
 	else if ((x = m.match(/^not enough memory: needs ~([0-9.]+) MB, ([0-9.]+) MB left for lists(.*)$/))) t = _('not enough memory on the router: it needs ~%s MB more, %s MB are left for lists').format(x[1], x[2]) + memWhy(x[3]);
 	else if ((x = m.match(/^download too big for the memory: over (\d+) MB(.*)$/))) t = _('the download is bigger than the memory can take (over %d MB)').format(+x[1]) + memWhy(x[2]);
+	else if (/^dnsmasq is not running after the update/.test(m)) t = _('the router\'s DNS (dnsmasq) did not start after the update: the domains of the list are not in force');
+	else if (/^dnsmasq refused the list files/.test(m)) t = _('the router\'s DNS (dnsmasq) refused the list files: they are set aside, the domains of the list are not in force');
 	return kept ? t + '; ' + _('the previous list stays in use') : t;
 }
 

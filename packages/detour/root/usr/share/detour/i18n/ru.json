@@ -48,6 +48,8 @@
 	"the engine chosen for it is not installed": "выбранный для неё движок не установлен",
 	"the engine did not start: its tunnel device is missing": "движок не запустился: нет его туннельного устройства",
 	"the provider did not answer": "провайдер не ответил",
+	"the router's DNS (dnsmasq) did not start after the update: the domains of the list are not in force": "DNS роутера (dnsmasq) не запустился после обновления: домены списка не действуют",
+	"the router's DNS (dnsmasq) refused the list files: they are set aside, the domains of the list are not in force": "DNS роутера (dnsmasq) не принял файлы списков: они отложены, домены списка не действуют",
 	"the server answers neither directly nor through another exit": "сервер не отвечает ни напрямую, ни через другой выход",
 	"the server answers, the protocol itself does not work (keys, settings or the provider filtering the content)": "сервер отвечает, не работает сам протокол (ключи, настройки или фильтр провайдера по содержимому)",
 	"the server does not answer": "сервер не отвечает",

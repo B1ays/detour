@@ -1,7 +1,8 @@
 #!/bin/sh /etc/rc.common
 # Detour routing core: nftables table "inet detour", ip rules, fail-closed routing tables.
 # Runs before dnsmasq (S19) so the nftset targets exist before dnsmasq starts filling them,
-# and restores the saved domain sets. Stop saves them (shutdown) and removes the table.
+# and restores the saved domain sets. Stop saves them and removes the table; a shutdown or reboot only saves them:
+# the table stays to the end, so nothing goes directly while the network is still up (it stops after us).
 
 START=18
 STOP=89
@@ -12,6 +13,10 @@ start() {
 
 stop() {
 	/usr/libexec/detour/fw stop
+}
+
+shutdown() {
+	/usr/libexec/detour/fw save
 }
 
 # rc.common would run stop+start: the table would be gone for a moment and policy traffic would leak.

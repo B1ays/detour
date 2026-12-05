@@ -572,8 +572,27 @@ for f in "$RUN"/.block_p*.conf; do
 done
 # at boot (--restore, before dnsmasq has started) dnsmasq reads the files itself; otherwise one restart at a time,
 # never left stopped (dnsmasq-restart)
+DNSRC=0
 if [ "$changed" = 1 ] || [ "$bchanged" = 1 ]; then
-	[ "$RESTORE" = 1 ] && ! pidof dnsmasq >/dev/null || /usr/libexec/detour/dnsmasq-restart
+	if [ "$RESTORE" = 1 ] && ! pidof dnsmasq >/dev/null; then :
+	else /usr/libexec/detour/dnsmasq-restart; DNSRC=$?; fi
+fi
+# dnsmasq did not take the new files (it did not come back, or refused ours - set aside): the domain lists are not
+# in force, whatever their download says - their status says so (LuCI, the "list failed" message, the next --due)
+if [ "$DNSRC" != 0 ]; then
+	[ "$DNSRC" = 1 ] && why="dnsmasq is not running after the update" || why="dnsmasq refused the list files - set aside to /tmp/detour/dnsmasq-off"
+	off=/tmp/detour/dnsmasq-off
+	while read -r s tgt kind; do
+		[ "$kind" = domain ] && [ -e "$RUN/$s.status" ] || continue
+		# refused (2): only the lists whose file it set aside in this run (another file of ours may have been the one)
+		if [ "$DNSRC" = 2 ]; then
+			hit=0
+			for f in "$off"/detour-list-$s.conf "$off"/detour-block-$tgt.conf; do [ "$f" -nt "$RUN/.targets" ] && hit=1; done
+			[ "$hit" = 1 ] || continue
+		fi
+		sed -i -e 's/"ok":true/"ok":false/' -e "s#\"message\":\"[^\"]*\"#\"message\":\"$why\"#" "$RUN/$s.status"
+	done < "$RUN/.targets"
+	logger -t detour "lists: $why"
 fi
 # the domain lists of the policies that route changed too (dnsmasq has just restarted with them): the next
 # connections ask again and take the new way. Not for a Block policy's (an ad list changes every night): what it
@@ -594,4 +613,5 @@ for f in "$SNAP"/*.src; do
 	s=${f##*/}; s=${s%.src}
 	[ "$(uci -q get detour."$s")" = list ] || rm -f "$f" "$SNAP/$s.shrunk"
 done
+[ "$DNSRC" = 0 ] || exit 1
 exit 0
