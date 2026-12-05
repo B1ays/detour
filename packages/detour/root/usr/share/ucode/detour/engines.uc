@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import { cursor } from 'uci';
 import { M_UNDERLAY, RUN, PERSIST, run, log, load as core_load, warm_list, write_json, WARM } from 'detour.core';
 import * as links from 'detour.links';
+import * as autorules from 'detour.autorules';
 import { ensure_zone } from 'detour.warp';
 
 export const DIR = RUN + '/engines';
@@ -195,15 +196,12 @@ export function render(e) {
 		if (length(hit)) all = [ hit[0][0] ];
 	}
 	const group = length(all) > 1;
-	// servers only by hand (the subscription's list manual): out of the automatic choice, still checked one by one
-	// and choosable; none left for it (should not happen, subs.uc refuses that): all of them
+	// servers only by hand (the subscription's list manual) or left out by its rules (autorules.uc): out of the
+	// automatic choice, still checked one by one and choosable; none left for it (should not happen, subs.uc refuses
+	// that): all of them
 	const sm = match(e.name ?? '', /^(.+)_sub_eng$/);
-	const hand = {};
-	if (group && sm) {
-		const ml = cursor().get('detour', sm[1], 'manual');
-		for (let k in (type(ml) == 'array' ? ml : (ml ? [ ml ] : []))) hand[k] = true;
-	}
-	let auto = map(all, (x, i) => !hand[server_key(x, names[i])]);
+	let auto = map(all, () => true);
+	if (group && sm) auto = autorules.auto_flags(cursor().get_all('detour', sm[1]), all, names, map(all, (x, i) => server_key(x, names[i])));
 	if (!length(filter(auto, (v) => v))) auto = map(all, () => true);
 	// Xray's selectors match the start of a tag ("s1" takes "s10" too): its tags all of one length (s01..s12)
 	const width = length('' + length(all));

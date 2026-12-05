@@ -9,6 +9,7 @@ import { run, log, PERSIST, RUN } from 'detour.core';
 import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 import * as wgconf from 'detour.wgconf';
+import * as autorules from 'detour.autorules';
 
 const UP = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2',
 	hysteria: 'Hysteria', tuic: 'TUIC', wireguard: 'WireGuard', anytls: 'AnyTLS', shadowtls: 'ShadowTLS',
@@ -101,15 +102,16 @@ export function info() {
 				x.subscription = sub;
 				x.pick = e.pick ?? null;
 				const names = read_json(engines.names_file(n)) ?? [];
-				const ml = c.get('detour', sub, 'manual'), hand = {};
-				for (let k in (type(ml) == 'array' ? ml : (ml ? [ ml ] : []))) hand[k] = true;
+				// out of the automatic choice: by hand or left out by the subscription's rules
+				const auto = autorules.auto_flags(c.get_all('detour', sub), outs, map(outs, (o, i) => names[i] ?? null),
+					map(outs, (o, i) => engines.server_key(o, names[i] ?? null)));
 				x.servers = [];
 				for (let i, o in outs) {
 					const nm = names[i] ?? null;
 					const sv = server_of(o);
 					const key = engines.server_key(o, nm);
 					push(x.servers, { key, name: nm ?? sprintf('%s:%s', sv.server, sv.port), proto: summary(o), server: sv.server, port: sv.port,
-						chain: links.chain_hosts(o), manual: !!hand[key] });
+						chain: links.chain_hosts(o), manual: !auto[i] });
 				}
 				const st = c.get_all('detour', sub);
 				const ss = read_json(sprintf('%s/subs/%s.status', RUN, sub));
@@ -208,7 +210,8 @@ export function pick(name, key) {
 
 // the choice of a subscription's servers in LuCI: every server the filters let through at the last update, "on"
 // unless turned off (the subscription's list skip); the exit runs only those on. mode: auto (in the automatic choice),
-// manual (only when chosen by hand: list manual), off
+// manual (only when chosen by hand: list manual), off; what each is (autorules.attrs: for the rules of the automatic
+// choice) and the rules
 export function sub_servers(name) {
 	const c = cursor();
 	const sub = sub_of(c, name);
@@ -223,9 +226,9 @@ export function sub_servers(name) {
 	for (let i, o in a.outbounds) {
 		const nm = a.names?.[i] ?? null, sv = server_of(o), key = engines.server_key(o, nm);
 		push(out, { key, name: nm ?? sprintf('%s:%s', sv.server, sv.port), proto: summary(o), server: sv.server, port: sv.port,
-			chain: links.chain_hosts(o), on: !off[key], mode: off[key] ? 'off' : hand[key] ? 'manual' : 'auto' });
+			chain: links.chain_hosts(o), on: !off[key], mode: off[key] ? 'off' : hand[key] ? 'manual' : 'auto', attrs: autorules.attrs(o, nm) });
 	}
-	return { name, servers: out, max: int(c.get('detour', sub, 'max') ?? 100) || 100 };
+	return { name, servers: out, max: int(c.get('detour', sub, 'max') ?? 100) || 100, rules: autorules.rules_of(c.get_all('detour', sub)) };
 };
 
 // --- one server of a subscription, in detail (the "i" in the choice of servers in LuCI): what it is and every parameter of its

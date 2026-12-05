@@ -169,6 +169,35 @@ if [ -x /usr/bin/xray ]; then
 fi
 detour sub-select pu_sub '[]' >/dev/null
 [ -z "$(uci -q get detour.pu.manual)" ] && [ "$(names | tr '|' '\n' | grep -c .)" = 5 ] && ok "the old form (a list of the off ones): all in auto again" || bad "reset: $(uci -q get detour.pu.manual)"
+echo "== rules of the automatic choice: countries (only), protocol, transport, protection, chain (left out)"
+{ mk "🇩🇪 DE-1"; echo "vless://3f1c2b4a-1111-4222-8333-944455556666@10.199.1.2:8443?security=tls&sni=a.example&type=ws&path=%2Fx#🇳🇱 NL-ws";
+  echo "trojan://$PW@10.199.1.2:8443?security=tls&sni=a.example&type=grpc&serviceName=g#🇹🇷 TR-grpc"; mk "no country"; } > /tmp/l3.txt
+curl -s --data-binary @/tmp/l3.txt $S/set/links >/dev/null; detour sub-update pu >/dev/null; sleep 1
+SV=$(ubus call detour sub_servers '{"name":"pu_sub"}')
+[ "$(echo "$SV" | jsonfilter -e '@.servers[0].attrs.proto' -e '@.servers[0].attrs.transport' -e '@.servers[0].attrs.security' -e '@.servers[0].attrs.country' | tr '\n' ' ')" = "shadowsocks tcp none DE " ] \
+	&& [ "$(echo "$SV" | jsonfilter -e '@.servers[1].attrs.proto' -e '@.servers[1].attrs.transport' -e '@.servers[1].attrs.security' -e '@.servers[1].attrs.country' | tr '\n' ' ')" = "vless ws tls NL " ] \
+	&& [ "$(echo "$SV" | jsonfilter -e '@.servers[2].attrs.transport')" = grpc ] && [ "$(echo "$SV" | jsonfilter -e '@.servers[3].attrs.country')" = "" ] \
+	&& ok "what each server is: protocol, transport, protection, country (from the parsed config and the name)" || bad "attrs: $SV"
+R=$(ubus -t 60 call detour sub_select '{"name":"pu_sub","off":[],"manual":[],"rules":{"country":["de","NL"],"transport":["ws"]}}')
+sleep 1
+[ "$(uci -q get detour.pu.auto_country)" = "DE NL" ] && [ "$(uci -q get detour.pu.auto_no_transport)" = ws ] && ok "rules kept in the subscription (codes upper case)" || bad "rules uci: $R / $(uci -q show detour.pu | grep auto_)"
+[ "$(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"].outbounds[*]' | tr '\n' ' ')" = "s1 " ] && [ "$(names | tr '|' '\n' | grep -c .)" = 4 ] \
+	&& ok "the group: only DE-1 (NL: ws left out; TR, no country: not chosen); all 4 still run" || bad "rules group: $(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"]')"
+[ "$(ubus call detour exits_info | jsonfilter -e '@.exits[@.name="pu_sub"].servers[*].manual' | tr '\n' ' ')" = "false true true true " ] && ok "exits: the left-out ones only by hand" || bad "exits manual: $(ubus call detour exits_info | jsonfilter -e '@.exits[@.name="pu_sub"].servers[*].manual')"
+R=$(ubus -t 60 call detour sub_select '{"name":"pu_sub","off":[],"manual":[],"rules":{"country":["FI"]}}')
+echo "$R" | grep -q 'no server in the automatic choice' && [ "$(uci -q get detour.pu.auto_country)" = "DE NL" ] && ok "rules that leave none: refused, the rules kept" || bad "none by rules: $R"
+R=$(ubus -t 60 call detour sub_select '{"name":"pu_sub","off":[],"manual":[],"rules":{"proto":["shadowsocks"],"security":["tls"]}}')
+echo "$R" | grep -q 'no server in the automatic choice' && ok "protocol + protection leaving none (no Shadowsocks, no TLS): refused" || bad "proto/security: $R"
+R=$(ubus -t 60 call detour sub_select '{"name":"pu_sub","off":[],"manual":[],"rules":{"proto":["shadowsocks"]}}'); sleep 1
+[ "$(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"].outbounds[*]' | tr '\n' ' ')" = "s2 s3 " ] && [ -z "$(uci -q get detour.pu.auto_country)" ] && ok "no Shadowsocks: the group NL, TR; the country rule cleared" || bad "proto rule: $R / $(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"]')"
+{ cat /tmp/l3.txt; echo "vless://3f1c2b4a-1111-4222-8333-944455556666@10.199.1.2:8443?security=tls&sni=a.example&type=tcp#🇫🇮 FI-new"; } > /tmp/l4.txt
+curl -s --data-binary @/tmp/l4.txt $S/set/links >/dev/null; detour sub-update pu >/dev/null; sleep 1
+[ "$(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"].outbounds[*]' | tr '\n' ' ')" = "s2 s3 s5 " ] && [ "$(uci -q get detour.pu.auto_no_proto)" = shadowsocks ] && ok "an update keeps the rules; a new server they let in is in the group" || bad "after update: $(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"]')"
+detour sub-select pu_sub '[]' >/dev/null
+[ "$(uci -q get detour.pu.auto_no_proto)" = shadowsocks ] && ok "the old form keeps the rules" || bad "old form cleared the rules"
+detour sub-select pu_sub '{"off":[],"manual":[],"rules":{}}' >/dev/null
+[ -z "$(uci -q show detour.pu | grep auto_)" ] && ok "empty rules: cleared" || bad "rules left: $(uci -q show detour.pu | grep auto_)"
+curl -s --data-binary @/tmp/l.txt $S/set/links >/dev/null; detour sub-update pu >/dev/null
 # the "i" of a server: what it is and all its parameters, no secret in it (read access: no secrets)
 I=$(ubus call detour sub_server_info '{"name":"pu_sub","index":0}')
 [ "$(echo "$I" | jsonfilter -e @.name)" = "🇩🇪 DE-1" ] && [ "$(echo "$I" | jsonfilter -e @.server)" = 10.199.1.2 ] && [ "$(echo "$I" | jsonfilter -e @.port)" = 8443 ] \

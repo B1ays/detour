@@ -23,6 +23,7 @@ import { cursor } from 'uci';
 import { run, shq, log, RUN, clean_label } from 'detour.core';
 import * as links from 'detour.links';
 import * as engines from 'detour.engines';
+import * as autorules from 'detour.autorules';
 
 const SDIR = RUN + '/subs';
 const XRAY_SKIP = [ 'freedom', 'blackhole', 'dns', 'loopback' ];   // Xray outbounds that are no server
@@ -63,17 +64,7 @@ function hwid_of(s, dev) {
 
 // the country of a server from its name: a flag (two regional indicator letters, 4 bytes each in UTF-8) or a
 // two-letter code at its start ("DE-1", "[NL] Amsterdam")
-export function country_of(name) {
-	const n = '' + (name ?? '');
-	for (let i = 0; i + 7 < length(n); i++) {
-		if (ord(n, i) != 0xF0 || ord(n, i + 1) != 0x9F || ord(n, i + 2) != 0x87) continue;
-		if (ord(n, i + 4) != 0xF0 || ord(n, i + 5) != 0x9F || ord(n, i + 6) != 0x87) continue;
-		const a = ord(n, i + 3), b = ord(n, i + 7);
-		if (a >= 0xA6 && a <= 0xBF && b >= 0xA6 && b <= 0xBF) return chr(65 + a - 0xA6, 65 + b - 0xA6);
-	}
-	const m = match(n, /^[ \t]*\[?([A-Z]{2})([^A-Za-z]|$)/);
-	return m ? m[1] : null;
-};
+export function country_of(name) { return autorules.country_of(name); };
 
 // the subscription's filters: { country: [..], exclude_country: [..], exclude: [..] } (codes upper case, words lower)
 function filters_of(s) {
@@ -294,12 +285,11 @@ function apply(c, name, s, etype, all, allnames, meta) {
 		push(outs0, all[i]); push(names0, allnames[i]);
 	}
 	const excluded = length(all) - length(outs0);
-	const manual = {};
-	for (let k in as_list(s.manual)) manual[k] = true;
 	const max0 = int(s.max ?? 100) || 100;
-	// the automatic choice needs a server of its own (within the limit); none: as with none chosen
-	let autos = 0;
-	for (let i = 0; i < length(outs0) && i < max0; i++) if (!manual[engines.server_key(outs0[i], names0[i])]) autos++;
+	// the automatic choice needs a server of its own (within the limit: by hand or left out by its rules); none: as with
+	// none chosen
+	const o1 = slice(outs0, 0, max0), n1 = slice(names0, 0, max0);
+	const autos = length(filter(autorules.auto_flags(s, o1, n1, map(o1, (o, i) => engines.server_key(o, n1[i]))), (v) => v));
 	if (length(outs0) && !autos) {
 		status(name, false, 0, 'no server in the automatic choice, previous servers kept', 'none_auto', meta.skipped, null, { ua: meta.ua, filtered: meta.filtered, excluded });
 		return { error: 'no server in the automatic choice' };
@@ -410,14 +400,22 @@ function update_locked(name) {
 	return apply(c, name, s, etype, p.outbounds, p.names, meta);
 }
 
-// the choice in LuCI: off = the keys of the servers turned off, manual = those only by hand (not in the automatic choice). From the servers of the last update - no download
+// the choice in LuCI: off = the keys of the servers turned off, manual = those only by hand (not in the automatic choice),
+// rules = the rules of the automatic choice ({ country, proto, transport, security, chain }; null: kept as they are). From the servers of the last update - no download
 // (a provider may count each one, or allow one device); none kept from before (a first update, another engine
 // chosen since): a full update
-function select_locked(name, off, manual) {
+function select_locked(name, off, manual, rules) {
 	const c = cursor();
 	const s = c.get_all('detour', name);
 	if (s?.['.type'] != 'subscription') return { error: 'no subscription ' + name };
 	if (type(off) != 'array' || (manual != null && type(manual) != 'array')) return { error: 'bad list of servers' };
+	if (rules != null && type(rules) != 'object') return { error: 'bad rules' };
+	const rl = {};
+	if (rules) for (let k, opt in autorules.OPTS) {
+		const v = rules[k] ?? [];
+		if (type(v) != 'array') return { error: 'bad rules' };
+		rl[opt] = filter(uniq(map(v, (x) => (k == 'country') ? uc('' + x) : lc('' + x))), (x) => match(x, /^[a-z0-9]{1,16}$/i));
+	}
 	const etype = (s.engine == 'xray') ? 'xray' : 'singbox';
 	const a = read_all(name + '_sub');
 	const known = {};
@@ -427,20 +425,32 @@ function select_locked(name, off, manual) {
 	for (let k in keep) offk[k] = true;
 	const hand = filter(uniq(map(manual ?? [], (k) => '' + k)), (k) => !offk[k] && (!a || known[k]));
 	if (a && a.engine == etype && length(keep) >= length(keys(known))) return { error: 'no server chosen' };
-	if (a && a.engine == etype && length(keep) + length(hand) >= length(keys(known))) return { error: 'no server in the automatic choice' };
+	if (a && a.engine == etype) {
+		// what the automatic choice would have: the servers on (within the limit), not by hand, the rules let in
+		const s2 = { ...s, manual: hand };
+		if (rules) for (let opt, v in rl) s2[opt] = v;
+		const o1 = [], n1 = [], k1 = [];
+		for (let i = 0; i < length(a.outbounds); i++) {
+			const k = engines.server_key(a.outbounds[i], a.names[i]);
+			if (offk[k] || length(o1) >= (int(s.max ?? 100) || 100)) continue;
+			push(o1, a.outbounds[i]); push(n1, a.names[i]); push(k1, k);
+		}
+		if (!length(filter(autorules.auto_flags(s2, o1, n1, k1), (v) => v))) return { error: 'no server in the automatic choice' };
+	}
 	if (length(keep)) c.set('detour', name, 'skip', keep); else c.delete('detour', name, 'skip');
 	if (length(hand)) c.set('detour', name, 'manual', hand); else c.delete('detour', name, 'manual');
+	if (rules) for (let opt, v in rl) { if (length(v)) c.set('detour', name, opt, v); else c.delete('detour', name, opt); }
 	c.commit('detour');
 	if (a?.engine != etype || s.enabled == '0') return update_locked(name);
 	return apply(c, name, c.get_all('detour', name), etype, a.outbounds, a.names, { skipped: a.skipped ?? 0, filtered: a.filtered ?? 0, ua: a.ua, info: null });
 }
 
-export function select(name, off, manual) {
+export function select(name, off, manual, rules) {
 	if (!match(name ?? '', /^[a-z][a-z0-9_]*$/)) return { error: 'no subscription ' + (name ?? '') };
 	const l = lock(name);
 	if (!l) return { error: 'this subscription is being updated right now' };
 	let r;
-	try { r = select_locked(name, off, manual); } catch (e) { r = { error: 'choice failed: ' + e }; }
+	try { r = select_locked(name, off, manual, rules); } catch (e) { r = { error: 'choice failed: ' + e }; }
 	fs.rmdir(l);
 	return r;
 };

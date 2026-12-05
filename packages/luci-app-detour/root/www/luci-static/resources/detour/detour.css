@@ -204,6 +204,26 @@ pre.detour-key {
 .detour-seg .detour-seg-auto.on { background: var(--success-color, #2e7d32); }
 .detour-seg .detour-seg-manual.on { background: #c77700; }
 .detour-seg .detour-seg-off.on { background: #757575; }
+.detour-seg .dis { opacity: .4; cursor: not-allowed; }
+/* the rules of the automatic choice: a row of values per kind (two classes each: the themes style labels and
+   buttons in a dialog their own way) */
+.detour-rules { display: flex; flex-direction: column; gap: .5rem; border: 1px solid rgba(128, 128, 128, .35); border-radius: 10px; padding: .65rem .9rem; margin: .5rem 0; }
+.detour-rules .detour-rules-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem; }
+.detour-rules .detour-rules-head .detour-muted { font-size: .86em; }
+.detour-rules .detour-rule { display: flex; align-items: flex-start; gap: .5rem; }
+.detour-rules .detour-rule-k { flex: none; width: 6.5rem; line-height: 28px; font-size: .9em; }
+.detour-rules .detour-rule-vals { flex: 1; display: flex; flex-wrap: wrap; gap: .4rem; }
+.detour-rules .detour-rchip { position: relative; display: inline-flex; align-items: center; min-height: 28px; box-sizing: border-box; margin: 0; padding: 0 11px;
+	border: 1px solid rgba(128, 128, 128, .45); border-radius: 999px; background: transparent; color: inherit; opacity: .85;
+	font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer; white-space: nowrap; user-select: none; text-decoration: none; }
+.detour-rules .detour-rchip:hover { border-color: #6d66f0; opacity: 1; }
+.detour-rules .detour-rchip input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+.detour-rules .detour-rchip:focus-within { outline: 2px solid #6d66f0; outline-offset: 2px; }
+.detour-rules .detour-rchip.on { border-color: #6d66f0; background: rgba(109, 102, 240, .16); opacity: 1; }
+.detour-rules .detour-rchip.no { border-color: rgba(220, 38, 38, .55); background: rgba(220, 38, 38, .1); color: #e04848; text-decoration: line-through; opacity: 1; }
+.detour-rules .detour-rule-hint { font-size: .82em; }
+.detour-rule-why { font-size: .85em; color: var(--warning-color, #b26a00); }
+.detour-rule-why:empty { display: none; }
 .btn.detour-info-btn {
 	flex: none;
 	box-sizing: border-box;

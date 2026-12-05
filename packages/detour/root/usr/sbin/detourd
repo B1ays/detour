@@ -1884,8 +1884,9 @@ conn.publish('detour', logged({
 	sub_servers:     { call: (req) => exitui.sub_servers(req.args.name ?? ''), args: { name: '', ...S } },
 	sub_server_info: { call: (req) => exitui.sub_server(req.args.name ?? '', req.args.index), args: { name: '', index: 0, ...S } },
 	sub_select:      { call: (req) => (type(req.args.off) == 'array')
-		? cli_job(req, [ 'sub-select', req.args.name, secret_arg(sprintf('%J', { off: req.args.off, manual: (type(req.args.manual) == 'array') ? req.args.manual : [] })) ])
-		: { error: 'missing argument' }, args: { name: '', off: [], manual: [], ...S } },
+		? cli_job(req, [ 'sub-select', req.args.name, secret_arg(sprintf('%J', { off: req.args.off, manual: (type(req.args.manual) == 'array') ? req.args.manual : [],
+			rules: (type(req.args.rules) == 'object') ? req.args.rules : null })) ])
+		: { error: 'missing argument' }, args: { name: '', off: [], manual: [], rules: {}, ...S } },
 	exit_config_get: { call: (req) => exitui.outbound_get(req.args.name), args: { name: '', ...S } },
 	exit_config_set: { call: (req) => length(req.args.config ?? '') ? cli_job(req, [ 'exit-config-set', req.args.name, secret_arg(req.args.config) ], true) : { error: 'missing argument' }, args: { name: '', config: '', ...S } },
 	exit_set_link:   { call: (req) => length(req.args.link ?? '') ? cli_job(req, [ 'exit-set-link', req.args.name, secret_arg(req.args.link) ], true) : { error: 'missing argument' }, args: { name: '', link: '', ...S } },

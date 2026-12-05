@@ -42,7 +42,7 @@ const callReload = rpc.declare({ object: 'detour', method: 'reload' });
 const callWake = rpc.declare({ object: 'detour', method: 'exit_wake', params: [ 'name' ] });
 const callSubServers = rpc.declare({ object: 'detour', method: 'sub_servers', params: [ 'name' ] });
 const callSubServerInfo = rpc.declare({ object: 'detour', method: 'sub_server_info', params: [ 'name', 'index' ] });
-const callSubSelect = rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off', 'manual' ] });
+const callSubSelect = rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off', 'manual', 'rules' ] });
 
 // AmneziaWG masking parameters (amneziawg-tools 3.1 names, network UCI options awg_*), with what they do
 const AWG = [
@@ -62,6 +62,27 @@ const AWG = [
 
 function busy(btn, on) { btn.disabled = on; btn.classList.toggle('spinning', on); }
 function note(text, cls) { return E('div', { 'class': 'alert-message ' + (cls || 'notice') }, text); }
+
+// the rules of a subscription's automatic choice (autorules.uc): what each value is called, why a server is left out
+const RULE_DIMS = [ [ 'country', _('Countries') ], [ 'proto', _('Protocol') ], [ 'transport', _('Transport') ], [ 'security', _('Protection') ], [ 'chain', _('Chains') ] ];
+const RULE_NAMES = {
+	proto: { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', tuic: 'TUIC', wireguard: 'WireGuard',
+		anytls: 'AnyTLS', shadowtls: 'ShadowTLS', socks: 'SOCKS', http: 'HTTP' },
+	transport: { tcp: 'TCP', ws: 'WebSocket', grpc: 'gRPC', xhttp: 'XHTTP', httpupgrade: 'HTTPUpgrade', h2: 'HTTP/2', quic: 'QUIC', kcp: 'mKCP' },
+	security: { reality: 'Reality', tls: 'TLS' }
+};
+function ruleWord(k, v) {
+	if (k == 'country') return (/^[A-Z]{2}$/.test(v) ? String.fromCodePoint(0x1F1E6 + v.charCodeAt(0) - 65, 0x1F1E6 + v.charCodeAt(1) - 65) + ' ' : '') + v;
+	if (k == 'security' && v == 'none') return _('no TLS');
+	if (k == 'chain') return (v == 'chain') ? _('through a chain') : _('without a chain');
+	return (RULE_NAMES[k] || {})[v] || v;
+}
+const RULE_WHY = {
+	proto: function(w) { return _('protocol %s is left out').format(w); },
+	transport: function(w) { return _('transport %s is left out').format(w); },
+	security: function(w) { return _('protection «%s» is left out').format(w); },
+	chain: function(w) { return _('«%s» is left out').format(w); }
+};
 function fmtTime(ts) { return ts ? new Date(ts * 1000).toLocaleString() : ''; }
 
 function stateBadge(x) {
@@ -701,22 +722,72 @@ return view.extend({
 				[ 'manual', _('By hand'), _('Not in the automatic choice: used only when chosen on the exit\'s card') ],
 				[ 'off', _('Switched off'), _('Not used') ] ];
 			const mode = r.servers.map(function(s) { return s.mode || (s.on ? 'auto' : 'off'); });
-			const segs = [];
+			// the rules of the automatic choice: countries (the marked ones only; none: all), the rest a value left out
+			// each; a server they leave out is only by hand, with the reason under it
+			const rules = { country: [], proto: [], transport: [], security: [], chain: [] };
+			Object.keys(rules).forEach(function(k) { rules[k] = ((r.rules || {})[k] || []).slice(); });
+			const attr = function(s, k) {
+				const a = s.attrs || {};
+				return (k == 'chain') ? (a.chain ? 'chain' : 'direct') : (a[k] == null ? null : a[k]);
+			};
+			const why = function(s) {
+				const w = [];
+				if (rules.country.length && rules.country.indexOf(attr(s, 'country')) < 0)
+					w.push(attr(s, 'country') ? _('country %s is not chosen').format(attr(s, 'country')) : _('no country in its name'));
+				[ 'proto', 'transport', 'security', 'chain' ].forEach(function(k) {
+					const v = attr(s, k);
+					if (v != null && rules[k].indexOf(v) >= 0) w.push(RULE_WHY[k](ruleWord(k, v)));
+				});
+				return w;
+			};
+			const eff = function(i) { return (mode[i] == 'off') ? 'off' : (mode[i] == 'manual' || why(r.servers[i]).length) ? 'manual' : 'auto'; };
+			const segs = [], whys = [];
 			const count = E('span', { 'class': 'detour-muted' });
 			const over = E('div', {});
+			const chips = [];
 			const recount = function() {
 				const n = { auto: 0, manual: 0, off: 0 };
-				mode.forEach(function(m) { n[m]++; });
+				mode.forEach(function(m, i) { n[eff(i)]++; });
 				count.textContent = _('Auto: %d · By hand: %d · Off: %d - of %d').format(n.auto, n.manual, n.off, mode.length);
 				over.replaceChildren(n.auto + n.manual > r.max ? note(_('Only the first %d of them are used - the limit «At most servers» in the subscription\'s settings.').format(r.max), 'warning') : '');
+				chips.forEach(function(c) {
+					const inl = rules[c.k].indexOf(c.v) >= 0;
+					// as in the design: a country chosen and a value let in are marked, a value left out struck through
+					c.b.className = 'detour-rchip' + ((c.k == 'country') ? (inl ? ' on' : '') : (inl ? ' no' : ' on'));
+					c.b.title = (c.k == 'country') ? (inl ? _('Only the chosen countries') : _('Add the country'))
+						: (inl ? _('Let it back into the automatic choice') : _('Leave it out of the automatic choice'));
+					c.b.firstChild.checked = inl;
+				});
 				segs.forEach(function(g, i) {
+					const w = why(r.servers[i]), e = eff(i);
 					g.querySelectorAll('label').forEach(function(l) {
-						const on = l.dataset.mode == mode[i];
-						l.className = 'detour-seg-' + l.dataset.mode + (on ? ' on' : '');
+						const on = l.dataset.mode == e, dis = l.dataset.mode == 'auto' && w.length > 0;
+						l.className = 'detour-seg-' + l.dataset.mode + (on ? ' on' : '') + (dis ? ' dis' : '');
 						l.firstChild.checked = on;
+						l.firstChild.disabled = dis;
 					});
+					whys[i].textContent = (w.length && mode[i] != 'off') ? _('Not in the automatic choice: %s').format(w.join('; ')) : '';
 				});
 			};
+			// the values of this subscription's servers; a rule only where there is a choice (two values or more)
+			const ruleRows = [];
+			RULE_DIMS.forEach(function(d) {
+				const vals = [];
+				r.servers.forEach(function(s) { const v = attr(s, d[0]); if (vals.indexOf(v) < 0) vals.push(v); });
+				rules[d[0]].forEach(function(v) { if (vals.indexOf(v) < 0) vals.push(v); });   // a value the servers no longer have: still shown, can be cleared
+				if (vals.filter(function(v) { return v != null; }).length < 2 && !(d[0] == 'country' && vals.length > 1)) return;
+				// a value: a check box in a pill (the theme styles buttons its own way; a label keeps ours)
+				ruleRows.push(E('div', { 'class': 'detour-rule' }, [ E('span', { 'class': 'detour-muted detour-rule-k' }, d[1]),
+					E('div', { 'class': 'detour-rule-vals' }, vals.filter(function(v) { return v != null; }).sort().map(function(v) {
+						const b = E('label', { 'class': 'detour-rchip' }, [ E('input', { 'type': 'checkbox', 'change': function() {
+							const at = rules[d[0]].indexOf(v);
+							if (at >= 0) rules[d[0]].splice(at, 1); else rules[d[0]].push(v);
+							recount();
+						} }), ruleWord(d[0], v) ]);
+						chips.push({ k: d[0], v: v, b: b });
+						return b;
+					})) ]));
+			});
 			const list = E('div', { 'class': 'detour-choose-list' }, r.servers.map(function(s, i) {
 				const g = E('span', { 'class': 'detour-seg', 'role': 'radiogroup', 'aria-label': s.name }, MODES.map(function(m) {
 					const l = E('label', { 'title': m[2] }, [ E('input', { 'type': 'radio', 'name': 'srvmode-' + i, 'change': function() { mode[i] = m[0]; recount(); } }), m[1] ]);
@@ -724,9 +795,11 @@ return view.extend({
 					return l;
 				}));
 				segs.push(g);
+				const w = E('div', { 'class': 'detour-rule-why' });
+				whys.push(w);
 				const label = E('div', { 'class': 'detour-server' }, [ E('span', {}, [ E('strong', {}, s.name),
 					E('span', { 'class': 'detour-muted' }, ' ' + protoText(s.proto) + (s.server ? ' · ' + s.server + (s.port ? ':' + s.port : '') : '')
-						+ ((s.chain || []).length ? ' · ' + _('through %s').format(s.chain.slice().reverse().join(' → ')) : '')) ]) ]);
+						+ ((s.chain || []).length ? ' · ' + _('through %s').format(s.chain.slice().reverse().join(' → ')) : '')), w ]) ]);
 				// the server's configuration in detail, under its row (a second dialog would close this one)
 				const info = E('div', { 'class': 'detour-server-info-box', 'hidden': '' });
 				const bi = E('button', { 'class': 'btn detour-info-btn', 'title': _('Details of this server'), 'click': function(ev) {
@@ -754,6 +827,9 @@ return view.extend({
 					E('strong', {}, _('Switched off')), ' - ', _('not used.'), ' ',
 					isNew ? _('All the servers start in «Auto»: switch off those you do not need - other countries, servers for other purposes, ones that do not work for you.')
 						: _('New servers of the provider come in «Auto».') ]), 'notice'),
+				ruleRows.length ? E('div', { 'class': 'detour-rules' }, [ E('div', { 'class': 'detour-rules-head' }, [ E('strong', {}, _('Rules of the automatic choice')),
+					E('span', { 'class': 'detour-muted' }, _('the values come from the servers of this subscription')) ]) ].concat(ruleRows, [
+					E('div', { 'class': 'detour-muted detour-rule-hint' }, _('Countries: only the marked ones (none marked: all). The rest: a click leaves the value out (struck through) and lets it back. A country is the flag or the code in a server\'s name - the provider\'s label.')) ])) : '',
 				E('div', { 'class': 'detour-actions' }, [ E('button', { 'class': 'btn', 'click': all('auto') }, _('All in auto')), ' ',
 					E('button', { 'class': 'btn', 'click': all('off') }, _('All off')), ' ', count ]),
 				over, list
@@ -763,8 +839,8 @@ return view.extend({
 				const off = keys.filter(function(k, i) { return mode[i] == 'off'; });
 				const manual = keys.filter(function(k, i) { return mode[i] == 'manual'; });
 				if (off.length == keys.length) throw new Error(_('Choose at least one server.'));
-				if (off.length + manual.length == keys.length) throw new Error(_('Put at least one server in «Auto».'));
-				return callSubSelect(name, off, manual).then(function(res) {
+				if (!mode.some(function(m, i) { return eff(i) == 'auto'; })) throw new Error(_('Put at least one server in «Auto» - the rules may leave them all out.'));
+				return callSubSelect(name, off, manual, rules).then(function(res) {
 					if (!res || res.error) throw new Error((res && res.error) || _('No answer from the router'));
 					self.refresh(_('Subscription %s: %d servers in use.').format(label, res.servers || 0));
 					return true;
