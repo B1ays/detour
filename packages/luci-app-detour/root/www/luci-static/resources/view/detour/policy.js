@@ -181,6 +181,7 @@ return view.extend({
 					: (s.healthy && s.trust_left > 0 && lv && lv.balance && (lv.spread || []).indexOf(n) < 0) ? { t: _('works again · takes a share in %d s').format(s.trust_left), c: 'ok' }
 					: (s.healthy && s.trust_left > 0 && lv && !lv.balance && lv.active && i < cur.indexOf(lv.active) && lv.failback != 'stay') ? { t: _('works again · trusted in %d s').format(s.trust_left), c: 'ok' }
 					: s.healthy ? { t: s.ms ? _('works · %d ms').format(s.ms) : _('works'), c: 'ok' }
+					: s.checking ? { t: _('checking…'), c: '' }
 					: { t: s.last_ok ? _('not answering since %s').format(new Date(s.last_ok * 1000).toLocaleTimeString()) : _('not answering'), c: 'bad' };
 				return E('div', { 'class': 'detour-exit-row' + (pinned ? ' pinned' : '') }, [
 					E('span', { 'class': 'detour-muted' }, String(i + 1)),

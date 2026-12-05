@@ -130,6 +130,14 @@ function healthy(e) {
 	return h != null && h.ok && h.fails < cfg.main.fails;
 }
 
+// not known yet: its device is up, but it has not answered a probe since it started and has not failed enough to
+// count as down (the first probes of an engine that is still connecting) - LuCI says "checking", not "not responding"
+function checking(e) {
+	if (!e.enabled || e.idle || !e.probe || healthy(e) || !net.dev_up(e.device)) return false;
+	const h = health[e.name];
+	return h == null || (!h.ok && h.fails < cfg.main.fails);
+}
+
 // trusted: it has answered every check for main.rise seconds since its last failure (one that never failed since
 // the start is trusted at once). Only the way back up the list waits for it: healthy() is "works now".
 function trust_left(e) {
@@ -753,7 +761,7 @@ function status() {
 	for (let e in cfg.exits) {
 		const h = health[e.name] ?? {};
 		push(ex, { name: e.name, id: e.id, device: e.device, enabled: e.enabled, idle: e.idle, warm: e.warm, up: net.dev_up(e.device),
-			healthy: healthy(e), probe: e.probe, fails: h.fails ?? 0,
+			healthy: healthy(e), checking: checking(e), probe: e.probe, fails: h.fails ?? 0,
 			speed: cap[e.name] ? { mbps: int(cap[e.name].mbps * 10 + 0.5) / 10.0, src: cap[e.name].src, at: cap[e.name].at } : null, last_ok: h.last_ok, ms: h.ms, drops: nft.counter_drops(e.id),
 			trust_left: healthy(e) ? trust_left(e) : null,
 			colo: warp_colo(e.name)[0], colo_country: warp_colo(e.name)[1],
@@ -895,7 +903,7 @@ function exits_info() {
 	for (let x in status().exits) st[x.name] = x;
 	return { exits: map(exitui.info(), function(x) {
 		const h = st[x.name] ?? {};
-		x.healthy = h.healthy; x.up = h.up; x.last_ok = h.last_ok; x.colo = h.colo; x.colo_country = h.colo_country; x.drops = h.drops; x.id = h.id;
+		x.healthy = h.healthy; x.checking = !!h.checking; x.up = h.up; x.last_ok = h.last_ok; x.colo = h.colo; x.colo_country = h.colo_country; x.drops = h.drops; x.id = h.id;
 		x.idle = !!h.idle; x.warm = h.warm ?? null;
 		return x;
 	}) };
@@ -1016,19 +1024,28 @@ function sub_check(req) {
 	const a = sub_group(req);
 	if (!a) return { error: 'no automatic server group for ' + (req.args.name ?? '') };
 	const url = cursor().get('detour', 'main', 'urltest_url') ?? 'https://www.gstatic.com/generate_204';
-	if (a.engine == 'xray') {
-		if (!a.socks) return { error: 'no automatic server group for ' + req.args.name };
-		// a request through the check inbound as user sN: that server only; the password in a file, not argv
+	// Both engines: a real GET through the group's check inbound as user sN - that server only (the route takes the
+	// user to its outbound); the password in a file, not argv. Not sing-box's delay API: it answered with a delay for
+	// addresses nothing listened on (seen on the lab, sing-box 1.13), and with "no answer" for servers that worked.
+	// Any HTTP answer below 400 is the server working; 400 and above: it works, the check address does not.
+	if (a.socks) {
 		const f = sprintf('%s/api-%s-%d', core.RUN, req.args.name, ++api_seq);
 		fs.writefile(f + '.k', ''); fs.chmod(f + '.k', 0600);
 		fs.writefile(f + '.k', sprintf('proxy = "socks5h://127.0.0.1:%d"\nproxy-user = "s%d:%s"\nurl = "%s"\n', a.socks, i + 1, a.secret, replace(url, '"', '%22')));
-		return sub_run(req, sprintf("curl -s -m 8 -K %s -o /dev/null -w '%%{http_code} %%{time_total}' > %s.code 2>/dev/null", f + '.k', f), function() {
-			const w = split(trim(fs.readfile(f + '.code') ?? ''), ' ');
+		return sub_run(req, sprintf("curl -s -m 8 -K %s -o /dev/null -w '%%{http_code} %%{time_total}' > %s.code 2>/dev/null; echo \" $?\" >> %s.code", f + '.k', f, f), function() {
+			const w = split(trim(replace(fs.readfile(f + '.code') ?? '', '\n', '')), / +/);
 			fs.unlink(f + '.k'); fs.unlink(f + '.code');
-			if (match(w[0] ?? '', /^(200|204)$/)) return { ok: true, ms: int(+(w[1] ?? 0) * 1000) };
-			return { ok: false, error: 'no answer through this server' };
+			const http = w[0] ?? '000', rc = int(w[2] ?? -1);
+			if (match(http, /^[23][0-9][0-9]$/)) return { ok: true, ms: int(+(w[1] ?? 0) * 1000), http };
+			if (match(http, /^[45][0-9][0-9]$/)) return { ok: false, code: 'http', http, error: sprintf('the check address answered %s', http) };
+			// curl 7: the check inbound refused (the engine is not running); 97 (the engine refused the request: it could
+			// not reach the server) is the server's failure
+			if (rc == 7) return { ok: false, code: 'engine', error: 'the engine does not answer' };
+			if (rc == 28) return { ok: false, code: 'timeout', error: 'no answer through this server (timed out)' };
+			return { ok: false, code: 'no_answer', error: 'no answer through this server' };
 		});
 	}
+	if (a.engine == 'xray') return { error: 'no automatic server group for ' + req.args.name };
 	return sub_api(req, a, sprintf('/proxies/s%d/delay?timeout=6000&url=%s', i + 1, replace(url, /[^A-Za-z0-9._~:\/-]/g, (c) => sprintf('%%%02X', ord(c)))), 9,
 		function(http, b) {
 			if (http == '200' && b?.delay != null) return { ok: true, ms: b.delay };

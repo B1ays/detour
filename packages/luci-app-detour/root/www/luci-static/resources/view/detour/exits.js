@@ -9,6 +9,7 @@
 'require detour.pkg as pkg';
 'require detour.addexit as addexit';
 'require detour.warpui as warpui';
+'require poll';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -67,6 +68,7 @@ function stateBadge(x) {
 	if (!x.enabled) return E('span', { 'class': 'detour-badge off' }, _('switched off'));
 	if (x.idle) return E('span', { 'class': 'detour-badge off' }, _('not in use'));
 	if (x.healthy) return E('span', { 'class': 'detour-badge ok' }, _('working'));
+	if (x.checking) return E('span', { 'class': 'detour-badge off', 'title': _('Started, the first checks are running') }, _('checking…'));
 	return E('span', { 'class': 'detour-badge bad' }, x.up ? _('not responding') : _('down'));
 }
 
@@ -209,7 +211,7 @@ return view.extend({
 		} }, x.enabled ? _('Turn off') : _('Turn on'));
 		const bRemove = E('button', { 'class': 'btn cbi-button-negative', 'click': function() { self.removeExit(x); } }, _('Remove'));
 
-		return E('div', { 'class': 'detour-card' }, [
+		return E('div', { 'class': 'detour-card', 'data-exit': x.name }, [
 			E('div', { 'class': 'detour-card-head' }, [ E('span', { 'class': 'detour-card-title' }, x.label), ' ', stateBadge(x),
 				E('span', { 'class': 'detour-muted', 'title': _('Internal name: used in the configuration and the log') }, x.name) ]),
 			E('div', { 'class': 'detour-card-body' }, lines),
@@ -502,7 +504,11 @@ return view.extend({
 				return callSubCheck(x.name, i).then(function(res) {
 					d.classList.toggle('bad', !(res && res.ok));
 					d.textContent = (res && res.ok) ? _('%d ms').format(res.ms)
-						: (res && res.error == 'no automatic server group for ' + x.name) ? _('only in the automatic mode') : _('no answer');
+						: (res && res.error == 'no automatic server group for ' + x.name) ? _('only in the automatic mode')
+						: (res && res.code == 'http') ? _('the check address answered %s').format(res.http)
+						: (res && res.code == 'engine') ? _('the engine does not answer')
+						: (res && res.code == 'timeout') ? _('no answer (timed out)') : _('no answer');
+					d.title = (res && res.code == 'http') ? _('The server works: the check address (Settings) gave an error page') : '';
 				}).finally(function() { busy(b, false); });
 			} }, _('Check'));
 			// a download through this server only (its group's check inbound); the subscription does not switch
@@ -564,7 +570,7 @@ return view.extend({
 		const bRemove = E('button', { 'class': 'btn cbi-button-negative', 'click': function() { self.removeExit(x); } }, _('Remove'));
 		const bChoose = E('button', { 'class': 'btn', 'title': _('Which servers of the subscription the exit uses'), 'click': function() { self.chooseServers(x.name, x.label, false); } }, _('Choose servers'));
 
-		return E('div', { 'class': 'detour-card' }, [
+		return E('div', { 'class': 'detour-card', 'data-exit': x.name }, [
 			E('div', { 'class': 'detour-card-head' }, [ E('span', { 'class': 'detour-card-title' }, x.label), ' ', stateBadge(x),
 				E('span', { 'class': 'detour-muted', 'title': _('Internal name: used in the configuration and the log') }, x.name) ]),
 			E('div', { 'class': 'detour-card-body' }, head),
@@ -844,7 +850,23 @@ return view.extend({
 			addexit.renderAdd(function(url, clear) { self.addSub(by, url, clear); }, done),
 			addexit.renderWarp(done)
 		]);
+		// the states as the probes find them: an exit that has just started is checked within seconds, and the page
+		// would otherwise keep what it showed when it was opened (only "Check" redrew it)
+		poll.add(function() { return self.pollBadges(); }, 5);
 		return this.root;
+	},
+
+	pollBadges: function() {
+		const root = this.root;
+		return L.resolveDefault(callStatus(), null).then(function(s) {
+			((s || {}).exits || []).forEach(function(e) {
+				const card = root && root.querySelector('.detour-card[data-exit="' + e.name + '"]');
+				const old = card && card.querySelector('.detour-card-head .detour-badge');
+				if (!old) return;
+				const nb = stateBadge(e);
+				if (nb.className != old.className || nb.textContent != old.textContent) old.replaceWith(nb);
+			});
+		});
 	},
 
 	handleSave: null,

@@ -174,6 +174,9 @@ return baseclass.extend({
 			const exits = arr(p.exit), ex = {};
 			((st || {}).exits || []).forEach(function(e) { ex[e.name] = e; });
 			if (!exits.length) { parts.push(_('No exit: its traffic is blocked')); tone = 'bad'; }
+			else if (!exits.some(function(n) { return ex[n] && ex[n].healthy; }) && exits.some(function(n) { return ex[n] && ex[n].checking; })) {
+				parts.push(_('Its exits are starting: the first checks are running'));
+			}
 			else if (!exits.some(function(n) { return ex[n] && ex[n].healthy; })) {
 				parts.push(lv.direct ? _('No exit works: its traffic goes directly') : _('No exit works: its traffic is blocked'));
 				tone = 'bad';

@@ -95,6 +95,18 @@ R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":1}')
 R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":0}')
 [ "$(echo "$R" | jsonfilter -e '@.ok')" = false ] && ok "check of the dead server 1: no answer" || bad "check dead: $R"
 [ "$(ubus call detour sub_state '{"name":"usub_sub"}' | jsonfilter -e '@.now')" = 1 ] && ok "a check does not switch the group" || bad "switched"
+# a real request through the server, not sing-box's delay API (it answered with a delay for an address nothing
+# listened on): the check address that does not answer, or answers with an error page, is told apart
+uci set detour.main.urltest_url=http://10.0.2.2:1/; uci commit detour
+R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":1}')
+[ "$(echo "$R" | jsonfilter -e '@.ok')" = false ] && [ "$(echo "$R" | jsonfilter -e '@.code')" = no_answer ] && ok "a check address nothing answers: no answer (not a delay)" || bad "unreachable check address: $R"
+uci set detour.main.urltest_url=$S/nothing-here; uci commit detour
+R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":1}')
+[ "$(echo "$R" | jsonfilter -e '@.code')" = http ] && [ "$(echo "$R" | jsonfilter -e '@.http')" = 404 ] && ok "an error page: the server works, the address answered 404" || bad "404 check address: $R"
+uci set detour.main.urltest_url=$S/sub/TOKEN-U/b64; uci commit detour
+R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":1}')
+[ "$(echo "$R" | jsonfilter -e '@.ok')" = true ] && [ "$(echo "$R" | jsonfilter -e '@.http')" = 200 ] && ok "a check address answering 200 (not 204): works" || bad "200 check address: $R"
+uci set detour.main.urltest_url=http://10.0.2.2:8768/generate_204; uci commit detour
 R=$(ubus call detour sub_state '{"name":"nosuch"}'); echo "$R" | grep -q error && ok "unknown exit refused" || bad "unknown: $R"
 
 echo "== a list that fails to update"
