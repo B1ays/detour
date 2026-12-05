@@ -459,7 +459,10 @@ return view.extend({
 		const result = E('div', { 'class': 'detour-check' });
 		const head = [];
 		const n = (x.servers || []).length;
+		// the servers by state (the choice of servers): in the automatic choice, by hand, turned off
+		const nHand = (x.servers || []).filter(function(s) { return s.manual; }).length;
 		head.push(E('div', {}, [ E('strong', {}, N_(n, '%d server', '%d servers').format(n)),
+			' (' + _('auto: %d · by hand: %d · off: %d').format(n - nHand, nHand, st.excluded || 0) + ')',
 			' · ' + (x.sub_engine == 'xray' ? 'Xray' : 'sing-box'),
 			st.ts ? ' · ' + _('updated %s').format(fmtTime(st.ts)) : '',
 			' · ' + _('updates every %s').format(this.intervalText(x.sub_interval || 24)) ]));
@@ -470,8 +473,7 @@ return view.extend({
 		else if (st.code == 'all_filtered') head.push(note(_('The filters left none of the servers - the previous servers are kept. Check the countries and words in the subscription\'s settings.'), 'warning'));
 		else if (st.ok === false) head.push(note(_('The last update failed - the previous servers are kept.'), 'warning'));
 		if (st.filtered > 0 && st.code != 'all_filtered') head.push(E('div', { 'class': 'detour-muted' }, _('Left out by the filters: %d').format(st.filtered)));
-		if (st.excluded > 0) head.push(E('div', { 'class': 'detour-muted' }, _('Turned off in the choice of servers: %d').format(st.excluded)));
-		else if (st.code == 'none_chosen') head.push(note(_('No server of the subscription is chosen - the previous servers are kept.'), 'warning'));
+		if (st.code == 'none_chosen') head.push(note(_('No server of the subscription is chosen - the previous servers are kept.'), 'warning'));
 		else if (st.code == 'none_auto') head.push(note(_('No server of the subscription is in the automatic choice - the previous servers are kept. Put at least one in «Auto» (Servers).'), 'warning'));
 		if (st.over > 0) head.push(E('div', { 'class': 'detour-muted' }, _('Over the limit of %d servers, left out: %d - the limit is in the subscription\'s settings').format(st.max || 100, st.over)));
 		if (st.ua) head.push(E('div', { 'class': 'detour-muted' }, _('The provider gave the servers to «%s»').format(st.ua)));
