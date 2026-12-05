@@ -11,6 +11,8 @@ Policy-based routing for a home OpenWrt router: which traffic goes through a VPN
 
 Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web interface (**Services → Detour**). It is written in ucode, OpenWrt's built-in scripting language, so the packages are architecture-independent (`noarch`) and need no compilation.
 
+📖 **Full documentation: [the Detour wiki](https://github.com/B1ays/detour/wiki)** (in Russian) — every page and option of the interface, the configuration file, the command line and troubleshooting.
+
 ## Contents
 
 - [Features](#features)
