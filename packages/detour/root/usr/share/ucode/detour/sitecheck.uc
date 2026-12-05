@@ -213,7 +213,9 @@ export function probe_read(f) {
 	return { st, code, ms: int(tf * 1000), ip: w[5] ?? '', rc };
 };
 
+// d: directly (null: not asked - only through the exit), v: through the exit (null: none works)
 export function verdict(d, v) {
+	if (!d) return (v?.st == 'ok') ? 'vpn_ok' : 'vpn_bad';
 	if (d.st == 'ok') return 'direct_ok';
 	if (!v) return 'no_vpn';
 	if (v.st == 'ok') return (d.st == 'http_block') ? 'geo' : 'need_vpn';

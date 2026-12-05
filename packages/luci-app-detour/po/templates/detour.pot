@@ -581,7 +581,7 @@ msgstr ""
 msgid "Allowed sites"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:133
+#: root/www/luci-static/resources/detour/sitecheckui.js:137
 msgid "Also matched, but checked later - so they lose:"
 msgstr ""
 
@@ -773,7 +773,7 @@ msgstr ""
 msgid "Big sets of sites or addresses from the internet. They are updated every night; if a source does not answer, the previous list stays in use."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/policies.js:50 root/www/luci-static/resources/view/detour/policies.js:83 root/www/luci-static/resources/detour/msg.js:75 root/www/luci-static/resources/detour/sitecheckui.js:101
+#: root/www/luci-static/resources/view/detour/policies.js:50 root/www/luci-static/resources/view/detour/policies.js:83 root/www/luci-static/resources/detour/msg.js:75 root/www/luci-static/resources/detour/sitecheckui.js:103
 msgid "Block"
 msgstr ""
 
@@ -869,7 +869,7 @@ msgstr ""
 msgid "Change"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:137
+#: root/www/luci-static/resources/detour/sitecheckui.js:141
 msgid "Change it"
 msgstr ""
 
@@ -889,11 +889,11 @@ msgstr ""
 msgid "ChatGPT, Claude, Gemini and others"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:224 root/www/luci-static/resources/view/detour/exits.js:541 root/www/luci-static/resources/view/detour/exits.js:596 root/www/luci-static/resources/detour/sitecheckui.js:151
+#: root/www/luci-static/resources/view/detour/exits.js:224 root/www/luci-static/resources/view/detour/exits.js:541 root/www/luci-static/resources/view/detour/exits.js:596 root/www/luci-static/resources/detour/sitecheckui.js:156
 msgid "Check"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:155 root/www/luci-static/resources/detour/wizard.js:464
+#: root/www/luci-static/resources/detour/sitecheckui.js:160 root/www/luci-static/resources/detour/wizard.js:464
 msgid "Check a site"
 msgstr ""
 
@@ -1013,7 +1013,7 @@ msgstr ""
 msgid "Collecting the logs…"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:160
+#: root/www/luci-static/resources/detour/sitecheckui.js:165
 msgid "Compare through"
 msgstr ""
 
@@ -1245,7 +1245,11 @@ msgstr ""
 msgid "Directly through your provider: the policy %s never sends it through a tunnel."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/overview.js:129 root/www/luci-static/resources/detour/sitecheckui.js:146
+#: root/www/luci-static/resources/detour/sitecheckui.js:166
+msgid "Directly too"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/overview.js:129 root/www/luci-static/resources/detour/sitecheckui.js:151
 msgid "Directly:"
 msgstr ""
 
@@ -1485,7 +1489,7 @@ msgstr ""
 msgid "Free for packages:"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:159
+#: root/www/luci-static/resources/detour/sitecheckui.js:164
 msgid "From the device"
 msgstr ""
 
@@ -1725,12 +1729,20 @@ msgstr ""
 msgid "It asked nothing. It may use encrypted DNS (DoH in the browser), which cannot be seen."
 msgstr ""
 
+#: root/www/luci-static/resources/detour/sitecheckui.js:82
+msgid "It does not open through the VPN: the trouble may be the site itself or this exit."
+msgstr ""
+
 #: root/www/luci-static/resources/detour/sitecheckui.js:76
 msgid "It opens directly: no VPN is needed for it."
 msgstr ""
 
 #: root/www/luci-static/resources/detour/sitecheckui.js:79
 msgid "It opens neither directly nor through the VPN: the trouble seems to be the site itself."
+msgstr ""
+
+#: root/www/luci-static/resources/detour/sitecheckui.js:81
+msgid "It opens through the VPN. Whether it opens directly was not checked."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:410
@@ -1899,7 +1911,7 @@ msgstr ""
 msgid "Login"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:124
+#: root/www/luci-static/resources/detour/sitecheckui.js:128
 msgid "Looking up the rules…"
 msgstr ""
 
@@ -2043,7 +2055,7 @@ msgstr ""
 msgid "Networks"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:100
+#: root/www/luci-static/resources/detour/sitecheckui.js:102
 msgid "Never through a tunnel"
 msgstr ""
 
@@ -2087,7 +2099,7 @@ msgstr ""
 msgid "No VPN policy yet: create one on the Routing page to put sites into it."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:196 root/www/luci-static/resources/view/detour/exits.js:111 root/www/luci-static/resources/view/detour/exits.js:219 root/www/luci-static/resources/view/detour/exits.js:286 root/www/luci-static/resources/view/detour/exits.js:299 root/www/luci-static/resources/view/detour/exits.js:338 root/www/luci-static/resources/view/detour/exits.js:380 root/www/luci-static/resources/view/detour/exits.js:419 root/www/luci-static/resources/view/detour/exits.js:520 root/www/luci-static/resources/view/detour/exits.js:583 root/www/luci-static/resources/view/detour/exits.js:594 root/www/luci-static/resources/view/detour/exits.js:731 root/www/luci-static/resources/view/detour/exits.js:829 root/www/luci-static/resources/view/detour/exits.js:860 root/www/luci-static/resources/view/detour/exits.js:906 root/www/luci-static/resources/view/detour/settings.js:323 root/www/luci-static/resources/view/detour/settings.js:333 root/www/luci-static/resources/view/detour/settings.js:350 root/www/luci-static/resources/detour/addexit.js:69 root/www/luci-static/resources/detour/addexit.js:192 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:87 root/www/luci-static/resources/detour/sitecheckui.js:127 root/www/luci-static/resources/detour/sitecheckui.js:143 root/www/luci-static/resources/detour/warpui.js:90 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:104 root/www/luci-static/resources/detour/warpui.js:234 root/www/luci-static/resources/detour/wizard.js:219 root/www/luci-static/resources/detour/wizard.js:351 root/www/luci-static/resources/detour/wizard.js:362
+#: root/www/luci-static/resources/view/detour/connections.js:196 root/www/luci-static/resources/view/detour/exits.js:111 root/www/luci-static/resources/view/detour/exits.js:219 root/www/luci-static/resources/view/detour/exits.js:286 root/www/luci-static/resources/view/detour/exits.js:299 root/www/luci-static/resources/view/detour/exits.js:338 root/www/luci-static/resources/view/detour/exits.js:380 root/www/luci-static/resources/view/detour/exits.js:419 root/www/luci-static/resources/view/detour/exits.js:520 root/www/luci-static/resources/view/detour/exits.js:583 root/www/luci-static/resources/view/detour/exits.js:594 root/www/luci-static/resources/view/detour/exits.js:731 root/www/luci-static/resources/view/detour/exits.js:829 root/www/luci-static/resources/view/detour/exits.js:860 root/www/luci-static/resources/view/detour/exits.js:906 root/www/luci-static/resources/view/detour/settings.js:323 root/www/luci-static/resources/view/detour/settings.js:333 root/www/luci-static/resources/view/detour/settings.js:350 root/www/luci-static/resources/detour/addexit.js:69 root/www/luci-static/resources/detour/addexit.js:192 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:87 root/www/luci-static/resources/detour/sitecheckui.js:131 root/www/luci-static/resources/detour/sitecheckui.js:148 root/www/luci-static/resources/detour/warpui.js:90 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:104 root/www/luci-static/resources/detour/warpui.js:234 root/www/luci-static/resources/detour/wizard.js:219 root/www/luci-static/resources/detour/wizard.js:351 root/www/luci-static/resources/detour/wizard.js:362
 msgid "No answer from the router"
 msgstr ""
 
@@ -2387,6 +2399,10 @@ msgstr ""
 msgid "Off in the settings (conn_failed)."
 msgstr ""
 
+#: root/www/luci-static/resources/detour/sitecheckui.js:167
+msgid "Off: the site is opened only through the exit. On: also directly - your provider then sees which site it is (its name and address), as with any visit."
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/ads.js:420
 msgid "On applying, the router's DNS restarts: sites do not open for a few seconds."
 msgstr ""
@@ -2475,8 +2491,12 @@ msgstr ""
 msgid "OpenAI (ChatGPT)"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:140
+#: root/www/luci-static/resources/detour/sitecheckui.js:145
 msgid "Opening it directly and through an exit (up to 15 s)…"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/sitecheckui.js:145
+msgid "Opening it through an exit (up to 15 s)…"
 msgstr ""
 
 #: root/www/luci-static/resources/detour/listsui.js:201
@@ -2921,7 +2941,7 @@ msgstr ""
 msgid "Routing"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:159
+#: root/www/luci-static/resources/detour/sitecheckui.js:164
 msgid "Rules for devices count only for the chosen one."
 msgstr ""
 
@@ -3001,11 +3021,11 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:98
+#: root/www/luci-static/resources/detour/sitecheckui.js:100
 msgid "Send this address through"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:98
+#: root/www/luci-static/resources/detour/sitecheckui.js:100
 msgid "Send this site through"
 msgstr ""
 
@@ -3117,7 +3137,7 @@ msgstr ""
 msgid "Site"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:158
+#: root/www/luci-static/resources/detour/sitecheckui.js:163
 msgid "Site or address"
 msgstr ""
 
@@ -3305,7 +3325,7 @@ msgstr ""
 msgid "The Detour service is not running."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:103
+#: root/www/luci-static/resources/detour/sitecheckui.js:105
 msgid "The address %s is added to the chosen rule."
 msgstr ""
 
@@ -3505,15 +3525,15 @@ msgstr ""
 msgid "The main servers are asked at once and the first answer is taken; one that stops answering is skipped until it answers again. The spare ones are asked only when no main server answers. A server can take only some zones (the names of a home or work network) or all names but some."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:130
+#: root/www/luci-static/resources/detour/sitecheckui.js:134
 msgid "The name gets «no such name» - the blocking does that."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:129
+#: root/www/luci-static/resources/detour/sitecheckui.js:133
 msgid "The name gives: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:130
+#: root/www/luci-static/resources/detour/sitecheckui.js:134
 msgid "The name is not found."
 msgstr ""
 
@@ -3685,7 +3705,7 @@ msgstr ""
 msgid "The server's name is not found in DNS."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:104
+#: root/www/luci-static/resources/detour/sitecheckui.js:106
 msgid "The site %s (with its subdomains) is added to the chosen rule."
 msgstr ""
 
@@ -3693,7 +3713,7 @@ msgstr ""
 msgid "The site and its subdomains go through the policy"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:81
+#: root/www/luci-static/resources/detour/sitecheckui.js:83
 msgid "The site answers «forbidden» both ways: it refuses automatic requests, the check cannot tell."
 msgstr ""
 
@@ -3793,7 +3813,7 @@ msgstr ""
 msgid "This is not a Detour backup."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:127
+#: root/www/luci-static/resources/detour/sitecheckui.js:131
 msgid "This is not a site name, an address or a link."
 msgstr ""
 
@@ -3881,7 +3901,7 @@ msgstr ""
 msgid "Through which policy (its exits) the addresses of the list go - or never through a tunnel, whatever the policies say."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/overview.js:134 root/www/luci-static/resources/detour/sitecheckui.js:147
+#: root/www/luci-static/resources/view/detour/overview.js:134 root/www/luci-static/resources/detour/sitecheckui.js:152
 msgid "Through «%s»:"
 msgstr ""
 
@@ -4233,11 +4253,11 @@ msgstr ""
 msgid "Where VPN comes from"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:156
-msgid "Where a site or an address goes by your rules, and why; does it open directly and through the VPN. The router opens it itself, the same way a device would."
+#: root/www/luci-static/resources/detour/sitecheckui.js:161
+msgid "Where a site or an address goes by your rules, and why; does it open through the VPN (and directly, if you ask). The router opens it itself, the same way a device would."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:128
+#: root/www/luci-static/resources/detour/sitecheckui.js:132
 msgid "Where it goes:"
 msgstr ""
 
@@ -4269,7 +4289,7 @@ msgstr ""
 msgid "While the provider's internet is gone (and 3 minutes after it is back) nothing is said about the exits: they fall and rise with the line, one message about the line says it all."
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:132
+#: root/www/luci-static/resources/detour/sitecheckui.js:136
 msgid "Why:"
 msgstr ""
 
@@ -4457,6 +4477,10 @@ msgstr ""
 msgid "already there"
 msgstr ""
 
+#: root/www/luci-static/resources/detour/sitecheckui.js:166
+msgid "also open it through the provider"
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/devices.js:98
 msgid "always directly"
 msgstr ""
@@ -4497,7 +4521,7 @@ msgstr ""
 msgid "answers · %d ms"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:114
+#: root/www/luci-static/resources/detour/sitecheckui.js:116
 msgid "any device"
 msgstr ""
 
@@ -5453,7 +5477,7 @@ msgstr ""
 msgid "the name says %s, it comes out in %s"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:117
+#: root/www/luci-static/resources/detour/sitecheckui.js:119
 msgid "the one the rules choose"
 msgstr ""
 

@@ -115,7 +115,18 @@ R=$(ex 1.1.1.1); [ "$(echo "$R" | jsonfilter -e '@.goes.policy')" = vpn ] && ok 
 R=$(ex 'bad target!'); echo "$R" | grep -q error && ok "a bad target refused" || bad "bad: $R"
 
 echo "== does it open: directly and through an exit"
-sc() { ubus -t 40 call detour site_check "{\"target\":\"$1\",\"exit\":\"sbx\"}"; }
+sc() { ubus -t 40 call detour site_check "{\"target\":\"$1\",\"exit\":\"sbx\",\"direct\":true}"; }
+# by default only through the exit: nothing of the check goes directly (user dtnotify), the provider sees nothing
+nft -f - <<N
+table inet t26 {
+	counter dc { }
+	chain out { type filter hook output priority 0; meta skuid dtnotify counter name dc; }
+}
+N
+R=$(ubus -t 40 call detour site_check '{"target":"https://www.gstatic.com/generate_204","exit":"sbx"}')
+[ "$(echo "$R" | jsonfilter -e '@.verdict')" = vpn_ok ] && [ -z "$(echo "$R" | jsonfilter -e '@.direct')" ] && nft list counter inet t26 dc | grep -q 'packets 0 ' \
+	&& ok "by default: through sbx only (vpn_ok), not a packet directly" || bad "vpn only: $R / $(nft list counter inet t26 dc)"
+nft delete table inet t26
 R=$(sc https://1.0.0.1/); [ "$(echo "$R" | jsonfilter -e '@.verdict')" = direct_ok ] && ok "1.0.0.1 opens directly ($(echo "$R" | jsonfilter -e '@.direct.ms') ms)" || bad "direct_ok: $R"
 # the provider "cuts" 1.1.1.1: only the direct check (user dtnotify) is dropped
 nft -f - <<N
