@@ -197,7 +197,8 @@ function update_dns() {
 				for (let n in p.exits) if (healthy(cfg.by_name[n])) alive = true;
 		mode = alive ? 'tunnel' : 'fallback';
 	}
-	const plain = dns_plain != null && mode != 'tunnel';
+	// through the tunnel too: the names of the VPN servers go to dnsproxy (dns.write_servers)
+	const plain = dns_plain != null;
 	const key = mode + (plain ? '+plain' : '');
 	if (key == dns_key) return;
 	if (dns.write_servers(cfg, mode, plain)) dns.hup();
@@ -210,7 +211,8 @@ function update_dns() {
 // main.dns_plain_fallback): the provider's DNS meanwhile - a router without DNS is worse than one asking openly;
 // it goes on being asked and takes over again once it answers.
 function dns_probe() {
-	const uses = cfg.main.dns == 'encrypted' || dns_mode == 'fallback';
+	// through the tunnel too: it finds the names of the VPN servers, and stands in while the exits are down
+	const uses = cfg.main.dns == 'encrypted' || cfg.main.dns == 'tunnel';
 	if (!uses || !core.dnsproxy_bin()) { dnsp.fails = 0; if (dns_plain != null) { dns_plain = null; update_dns(); } return; }
 	if (dnsp.busy || time() - dnsp.at < 25) return;
 	dnsp.busy = true; dnsp.at = time();
@@ -238,7 +240,9 @@ function dns_probe() {
 			if (++dnsp.fails < 3 || dns_plain != null || !cfg.main.dns_plain) return;
 			dns_plain = time();
 			ev('router DNS: the encrypted servers do not answer - the provider\'s DNS meanwhile');
-			tell('dns', 'dns', _('The encrypted DNS servers do not answer: the router asks the provider\'s DNS until they do'));
+			tell('dns', 'dns', cfg.main.dns == 'tunnel'
+				? _('The encrypted DNS servers do not answer: the router looks up the names of the VPN servers (and all names while the exits are down) at the provider\'s DNS until they do')
+				: _('The encrypted DNS servers do not answer: the router asks the provider\'s DNS until they do'));
 			update_dns();
 		}
 		catch (x) { core.log('dns probe: ' + x); }
@@ -862,7 +866,7 @@ function dns_check_start() {
 	return { running: true };
 }
 function dns_state() {
-	const list = map(cfg.main.dns_upstreams ?? [], (u) => ({ key: u.key, id: u.id, proto: u.proto, ...(dns_last.servers[u.key] ?? {}) }));
+	const list = map(cfg.main.dns_upstreams ?? [], (u) => ({ key: u.key, id: u.id, proto: u.proto, role: u.role, zmode: u.zmode, zones: u.zones, ...(dns_last.servers[u.key] ?? {}) }));
 	return { running: !!dns_job, at: dns_last.at, now: time(), servers: list, plain: dns_plain, mode: dns_mode };
 }
 
@@ -1827,7 +1831,7 @@ function report() {
 	for (let p in st.policies)
 		push(L, sprintf('  %s (%s): %s%s%s%s', p.name, p.action, !p.enabled ? 'off' : (p.spread ? 'shared: ' + join(', ', p.spread) : (p.active ?? '-')), p.pinned ? ' pinned ' + p.pinned : '',
 			p.direct ? ', going directly (no exit works)' : '', p.failback == 'stay' ? ', stays on the exit in use' : ''));
-	push(L, '', sprintf('DNS: %s%s, interception %s, DoH block %s', st.dns ?? 'off', st.dns_plain ? sprintf(', provider DNS for %s (the encrypted servers are silent)', dur(time() - st.dns_plain)) : '',
+	push(L, '', sprintf('DNS: %s%s, interception %s, DoH block %s', st.dns ?? 'off', st.dns_plain ? sprintf(', provider DNS%s for %s (the encrypted servers are silent)', cfg.main.dns == 'tunnel' ? ' for the VPN servers\' names (all names while the exits are down)' : '', dur(time() - st.dns_plain)) : '',
 		cfg.main.force_dns ? 'on' : 'off', cfg.main.doh_block ? 'on' : 'off'));
 	if (length(st.lists)) {
 		push(L, '', 'Lists:');

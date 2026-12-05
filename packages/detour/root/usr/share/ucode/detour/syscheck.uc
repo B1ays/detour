@@ -80,7 +80,8 @@ export function check(cfg, st) {
 	add('ipv6', (v6 && vpn && !cfg.main.ipv6_block) ? 'info' : 'ok');
 
 	// the router's DNS: the encrypted servers all silent, the provider's DNS stands in
-	add('dns_plain', st?.dns_plain ? 'warn' : 'ok', { since: st?.dns_plain });
+	// (through the tunnel: only the names of the VPN servers, and all names while the exits are down)
+	add('dns_plain', st?.dns_plain ? 'warn' : 'ok', { since: st?.dns_plain, tunnel: cfg.main.dns == 'tunnel' });
 
 	// lists that failed their last update
 	const failed = map(filter(st?.lists ?? [], (l) => l.ok === false && l.message != 'disabled'), (l) => l.name);

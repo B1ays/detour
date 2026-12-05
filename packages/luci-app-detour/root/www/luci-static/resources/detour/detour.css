@@ -839,6 +839,8 @@ textarea.detour-code.detour-json {
 .detour-dns-chev { opacity: .7; font-size: .8em; }
 .detour-dns-body { display: flex; flex-direction: column; gap: .5rem; padding: .25rem .75rem .75rem 1.9rem; }
 .detour-dns-protos { display: flex; flex-wrap: wrap; gap: .4rem; }
+.detour-dns-field { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.detour-dns-field > .detour-muted { min-width: 4.5rem; }
 .detour-dns-pill { display: inline-flex; align-items: center; gap: .3rem; min-height: 2rem; padding: 0 .6rem; border: 1px solid rgba(128, 128, 128, .45);
 	border-radius: 6px; cursor: pointer; font-weight: bold; font-size: .9em; }
 .detour-dns-pill.on { border-color: currentColor; }

@@ -152,7 +152,9 @@ return view.extend({
 		case 'others': return c.level == 'ok' ? _('No other proxy or DNS service is running') : _('Also running: %s. Two programs that take over traffic or DNS get in each other\'s way: switch one off.').format(j(a.names));
 		case 'clock': return c.level == 'ok' ? _('The clock is right') : _('The router\'s clock is wrong (%s): the checks of the exits fail on TLS. Check the time synchronisation (NTP).').format(new Date((a.now || 0) * 1000).toLocaleString());
 		case 'ipv6': return c.level == 'ok' ? _('IPv6 does not go past the tunnels') : _('The provider gives IPv6, which is not tunnelled: sites with IPv6 addresses are reached directly. Switch on «refuse all IPv6 of the network» in a policy if that matters.');
-		case 'dns_plain': return c.level == 'ok' ? _('The router\'s DNS works as set') : _('The encrypted DNS servers do not answer: the router asks the provider\'s DNS meanwhile.');
+		case 'dns_plain': return c.level == 'ok' ? _('The router\'s DNS works as set') : (a.tunnel
+			? _('The encrypted DNS servers do not answer: meanwhile the router looks up the names of the VPN servers (and all names while the exits are down) at the provider\'s DNS.')
+			: _('The encrypted DNS servers do not answer: the router asks the provider\'s DNS meanwhile.'));
 		case 'lists': return c.level == 'ok' ? _('The lists are up to date') : _('Lists that failed to update (the previous data stay): %s.').format(j(a.names));
 		case 'dns_redirected': return c.level == 'ok' ? _('No device asked other DNS servers') : _('Devices asked other DNS servers %d times: the router answered instead, so the site policies see those queries.').format(a.packets || 0);
 		}

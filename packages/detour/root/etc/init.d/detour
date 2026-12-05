@@ -45,15 +45,19 @@ dnsproxy_instance() {
 	procd_open_instance dnsfb
 	# runs as user "dnsproxy": its traffic is exempt from policy routing (meta skuid), goes direct
 	procd_set_param command $bin -l 127.0.0.1 -p "$port" --cache --upstream-mode=parallel
-	# the encrypted servers (main.dns_upstream: providers and protocols, the own addresses), all asked at once: as the
-	# daemon sees them
-	local up bs got= ub
+	# the encrypted servers (main.dns_upstream: providers and protocols, the own addresses) as the daemon sees them:
+	# the main ones all asked at once, the backup ones when none of them answers; "[/zone/]address" for zones
+	local up bs fb ub
 	ub=$(/usr/sbin/detour dns-upstreams 2>/dev/null)
-	up=$(echo "$ub" | sed -n 1p); bs=$(echo "$ub" | sed -n 2p)
+	up=$(echo "$ub" | sed -n 1p); bs=$(echo "$ub" | sed -n 2p); fb=$(echo "$ub" | sed -n 3p)
 	[ -n "$up" ] || up="quic://dns.adguard-dns.com tls://1.1.1.1 https://dns.google/dns-query"
-	for u in $up; do procd_append_param command -u "$u"; done
 	[ -n "$bs" ] || bs="9.9.9.9:53"
+	# "[/zone/]" is a pattern to the shell: no globbing while the words are taken apart
+	set -f
+	for u in $up; do procd_append_param command -u "$u"; done
+	for u in $fb; do procd_append_param command -f "$u"; done
 	for b in $bs; do procd_append_param command -b "$b"; done
+	set +f
 	procd_set_param user dnsproxy
 	procd_set_param group dnsproxy
 	go_limits 16 24

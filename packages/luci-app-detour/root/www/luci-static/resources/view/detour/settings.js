@@ -55,60 +55,116 @@ const CheckList = form.MultiValue.extend({
 const callDnsCheck = rpc.declare({ object: 'detour', method: 'dns_check' });
 const callDnsState = rpc.declare({ object: 'detour', method: 'dns_state' });
 
-// The encrypted DNS servers (main.dns_upstream: "<provider>:<protocol>" and "custom", the addresses of dns_fallback):
-// one card each - its name, protocol and whether it answers; a click opens the choice of protocol. All of them are
-// asked at once, so there is no order. Saved with the page (formvalue/write), the state comes from dns_check.
+// The encrypted DNS servers (main.dns_upstream: "<provider>:<protocol>" and "custom", each address of dns_fallback a
+// server of its own): one card each - its name, protocol and whether it answers; a click opens its settings. The main
+// ones are asked at once (no order), the backup ones (dns_backup) only when none of them answers; a server may take only
+// some zones or all but some (dns_zones: "<server> only|except <zone>..."). Saved with the page (formvalue/write), the
+// state comes from dns_check.
 const PROTO_SHORT = { https: 'DoH', tls: 'DoT', quic: 'DoQ', dnscrypt: 'DNSCrypt' };
 const PROTO_LONG = { https: 'DNS-over-HTTPS', tls: 'DNS-over-TLS', quic: 'DNS-over-QUIC', dnscrypt: 'DNSCrypt' };
+const DNS_DEFAULT = [ 'quic://dns.adguard-dns.com', 'tls://1.1.1.1', 'https://dns.google/dns-query' ];
+const RE_ENC = /^(quic|tls|https|h3|sdns):\/\/\S+$/;
+const RE_PLAIN = /^((udp|tcp):\/\/\S+|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(:[0-9]+)?)$/;
+function dnsKey(x) { return x.id == 'custom' ? x.addr : x.id + ':' + x.proto; }
+// a zone as the daemon takes it: lower case, no dots around, an IDN as punycode; null: empty, false: not a zone
+function dnsZone(z) {
+	z = String(z).trim().toLowerCase().replace(/^\*?\.+/, '').replace(/\.+$/, '');
+	if (!z) return null;
+	if (/[^\x00-\x7f]/.test(z)) { try { z = new URL('http://' + z + '/').hostname; } catch (e) { return false; } }
+	return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(z) ? z : false;
+}
+function dnsZones(x) {
+	const t = x.ztext != null ? x.ztext : x.zones.join(', ');
+	return t.split(/[\s,;]+/).filter(Boolean);
+}
 const DnsServers = form.Value.extend({
-	// the saved list: [ { id, proto } ], the legacy dns_provider + dns_proto (or the addresses) as one entry
+	// the saved list: [ { id, proto, addr, role, zmode, zones } ], the legacy dns_provider + dns_proto (or the
+	// addresses) as entries; no own addresses given: the daemon's defaults (core.uc), shown so they are what is saved
 	saved: function(section_id) {
 		let ups = L.toArray(uci.get('detour', section_id, 'dns_upstream'));
 		if (!ups.length) {
 			const p = uci.get('detour', section_id, 'dns_provider');
 			ups = [ p ? p + ':' + (uci.get('detour', section_id, 'dns_proto') || '') : 'custom' ];
 		}
-		const provs = this.provs;
-		return ups.map(function(u) {
+		const own = L.toArray(uci.get('detour', section_id, 'dns_fallback'));
+		const provs = this.provs, list = [];
+		ups.forEach(function(u) {
 			const i = u.indexOf(':'), id = i < 0 ? u : u.slice(0, i), pr = i < 0 ? '' : u.slice(i + 1);
+			if (id == 'custom') {
+				(own.length ? own : DNS_DEFAULT).forEach(function(a) {
+					if (!list.some(function(y) { return y.id == 'custom' && y.addr == a; })) list.push({ id: 'custom', proto: '', addr: a });
+				});
+				return;
+			}
 			const p = provs.filter(function(x) { return x.id == id; })[0];
-			if (id != 'custom' && !p) return null;
-			return { id: id, proto: id == 'custom' ? '' : (p.protos.indexOf(pr) > -1 ? pr : p.protos[0]) };
-		}).filter(Boolean);
+			if (!p || list.some(function(y) { return y.id == id; })) return;
+			list.push({ id: id, proto: p.protos.indexOf(pr) > -1 ? pr : p.protos[0], addr: '' });
+		});
+		if (!list.length) DNS_DEFAULT.forEach(function(a) { list.push({ id: 'custom', proto: '', addr: a }); });
+		// a server named by its key, a provider by its id too (as the daemon reads them)
+		const refers = function(x, e) { return e == dnsKey(x) || (x.id != 'custom' && (e == x.id || e.indexOf(x.id + ':') == 0)); };
+		const backup = L.toArray(uci.get('detour', section_id, 'dns_backup'));
+		const zl = L.toArray(uci.get('detour', section_id, 'dns_zones'));
+		list.forEach(function(x) {
+			x.role = backup.some(function(e) { return refers(x, e); }) ? 'backup' : 'main';
+			x.zmode = 'all'; x.zones = [];
+			zl.forEach(function(l) {
+				const w = l.trim().split(/\s+/);
+				if (refers(x, w[0]) && (w[1] == 'only' || w[1] == 'except') && w.length > 2) { x.zmode = w[1]; x.zones = w.slice(2); }
+			});
+		});
+		return list;
 	},
-	key: function(list) { return list.map(function(x) { return x.id == 'custom' ? 'custom' : x.id + ':' + x.proto; }).join(' '); },
-	cfgvalue: function(section_id) {
-		const a = L.toArray(uci.get('detour', section_id, 'dns_fallback'));
-		return this.key(this.saved(section_id)) + '|' + a.join(' ');
+	// the value compared and saved: [ id, key, role, zones mode, zones ] of each server
+	serial: function(list) {
+		return JSON.stringify(list.map(function(x) {
+			const zs = x.zmode == 'all' ? [] : dnsZones(x).map(function(z) { return dnsZone(z) || z; });
+			return [ x.id, dnsKey(x), x.role, zs.length ? x.zmode : 'all', zs ];
+		}));
 	},
-	// none given: the daemon's defaults (core.uc), shown so they are what is saved
-	customText: function(section_id) {
-		if (this.typed != null) return this.typed;
-		const a = L.toArray(uci.get('detour', section_id, 'dns_fallback'));
-		return (a.length ? a : [ 'quic://dns.adguard-dns.com', 'tls://1.1.1.1', 'https://dns.google/dns-query' ]).join(', ');
-	},
-	formvalue: function(section_id) {
-		if (!this.list) return this.cfgvalue(section_id);
-		return this.key(this.list) + '|' + this.customText(section_id).split(/[\s,]+/).filter(Boolean).join(' ');
-	},
+	cfgvalue: function(section_id) { return this.serial(this.saved(section_id)); },
+	formvalue: function(section_id) { return this.list ? this.serial(this.list) : this.cfgvalue(section_id); },
 	// the cards are not a LuCI widget: the form asks these before saving
 	isValid: function(section_id) { return this.validate(section_id, this.formvalue(section_id)) === true; },
 	getValidationError: function(section_id) { const r = this.validate(section_id, this.formvalue(section_id)); return r === true ? '' : r; },
 	validate: function(section_id, v) {
-		if (!this.list) return true;
-		if (!this.list.length) return _('Leave at least one server');
-		const addrs = (v.split('|')[1] || '').split(' ').filter(Boolean);
-		if (this.list.some(function(x) { return x.id == 'custom'; })) {
-			if (!addrs.length) return _('Give the addresses of your own server');
-			for (let i = 0; i < addrs.length; i++)
-				if (!/^(quic|tls|https|sdns):\/\/\S+$/.test(addrs[i])) return _('Not an address of an encrypted server: %s').format(addrs[i]);
+		const list = this.list;
+		if (!list) return true;
+		if (!list.length) return _('Leave at least one server');
+		const seen = {};
+		for (let i = 0; i < list.length; i++) {
+			const x = list[i], name = x.id == 'custom' ? (x.addr || _('Own server')) : x.id;
+			if (x.id == 'custom') {
+				if (!x.addr) return _('Give the address of your own server');
+				if (!RE_ENC.test(x.addr)) {
+					if (!RE_PLAIN.test(x.addr)) return _('Not an address of a DNS server: %s').format(x.addr);
+					if (x.zmode != 'only') return _('%s is not encrypted: such a server can only take its own zones («Only these zones»)').format(x.addr);
+				}
+				if (seen[x.addr]) return _('%s is in the list twice').format(x.addr);
+				seen[x.addr] = true;
+			}
+			if (x.zmode != 'all') {
+				const zs = dnsZones(x);
+				if (!zs.length) return _('Give the zones of %s').format(name);
+				for (let j = 0; j < zs.length; j++) if (!dnsZone(zs[j])) return _('Not a zone: %s').format(zs[j]);
+			}
 		}
+		if (!list.some(function(x) { return x.role == 'main' && x.zmode != 'only'; }))
+			return _('At least one main server must take all names (not only some zones)');
 		return true;
 	},
 	write: function(section_id, v) {
-		const parts = v.split('|'), ups = parts[0].split(' ').filter(Boolean), addrs = (parts[1] || '').split(' ').filter(Boolean);
+		const ups = [], own = [], backup = [], zones = [];
+		JSON.parse(v).forEach(function(it) {
+			if (it[0] == 'custom') { if (ups.indexOf('custom') < 0) ups.push('custom'); own.push(it[1]); }
+			else ups.push(it[1]);
+			if (it[2] == 'backup') backup.push(it[1]);
+			if (it[3] != 'all') zones.push(it[1] + ' ' + it[3] + ' ' + it[4].join(' '));
+		});
 		uci.set('detour', section_id, 'dns_upstream', ups);
-		if (ups.indexOf('custom') > -1) uci.set('detour', section_id, 'dns_fallback', addrs);
+		if (own.length) uci.set('detour', section_id, 'dns_fallback', own);
+		if (backup.length) uci.set('detour', section_id, 'dns_backup', backup); else uci.unset('detour', section_id, 'dns_backup');
+		if (zones.length) uci.set('detour', section_id, 'dns_zones', zones); else uci.unset('detour', section_id, 'dns_zones');
 		uci.unset('detour', section_id, 'dns_provider');
 		uci.unset('detour', section_id, 'dns_proto');
 	},
@@ -117,7 +173,6 @@ const DnsServers = form.Value.extend({
 	renderWidget: function(section_id) {
 		const self = this, provs = this.provs;
 		this.list = this.saved(section_id);
-		this.typed = null;
 		this.open = null;
 		this.health = null;
 		const node = E('div', { 'class': 'detour-dns' });
@@ -128,23 +183,37 @@ const DnsServers = form.Value.extend({
 			return m < 60 ? _('%d min').format(m) : _('%d h').format(Math.round(m / 60));
 		};
 		const stateOf = function(x) {
-			const key = x.id == 'custom' ? 'custom' : x.id + ':' + x.proto;
 			const h = self.health;
 			if (!h || (h.running && !h.at)) return [ 'wait', _('checking…') ];
-			const s = (h.servers || []).filter(function(y) { return y.key == key; })[0];
+			const s = (h.servers || []).filter(function(y) { return y.key == dnsKey(x); })[0];
 			if (!s || s.ok == null) return [ 'wait', _('checked after saving') ];
 			if (s.ok) return [ 'ok', s.ms != null ? _('answers · %d ms').format(s.ms) : _('answers') ];
 			return [ 'bad', s.down_since ? _('does not answer for %s').format(ago(s.down_since)) : _('does not answer') ];
 		};
+		const pills = function(name, label, cur, opts, set) {
+			return E('div', { 'class': 'detour-dns-protos', 'role': 'radiogroup', 'aria-label': label }, opts.map(function(o) {
+				return E('label', { 'class': 'detour-dns-pill' + (o[0] == cur ? ' on' : ''), 'title': o[2] || '' }, [
+					E('input', { 'type': 'radio', 'name': name, 'checked': o[0] == cur ? '' : null, 'change': function() { set(o[0]); draw(); } }),
+					' ', o[1]
+				]);
+			}));
+		};
+		const zoneLine = function(x) {
+			if (x.zmode == 'all') return '';
+			const zs = dnsZones(x);
+			return (x.zmode == 'only' ? _('only %s') : _('except %s')).format(zs.length ? zs.join(', ') : '…');
+		};
 		const draw = function() {
-			const cards = self.list.map(function(x) {
-				const p = prov(x.id), open = self.open == x.id, st = stateOf(x);
+			const cards = self.list.map(function(x, idx) {
+				const p = x.id == 'custom' ? null : prov(x.id), open = self.open === x, st = stateOf(x);
 				const head = E('button', { 'type': 'button', 'class': 'detour-dns-head', 'aria-expanded': open ? 'true' : 'false', 'click': function(ev) {
-					ev.preventDefault(); self.open = open ? null : x.id; draw();
+					ev.preventDefault(); self.open = open ? null : x; draw();
 				} }, [
 					E('span', { 'class': 'detour-dns-dot ' + st[0], 'aria-hidden': 'true' }),
 					E('span', { 'class': 'detour-dns-name' }, x.id == 'custom' ? _('Own server') : p.name),
-					E('span', { 'class': 'detour-dns-proto' }, x.id == 'custom' ? _('own addresses') : (PROTO_SHORT[x.proto] || x.proto)),
+					E('span', { 'class': 'detour-dns-proto' }, x.id == 'custom' ? (x.addr || _('no address yet')) : (PROTO_SHORT[x.proto] || x.proto)),
+					x.role == 'backup' ? E('span', { 'class': 'detour-chip' }, _('spare')) : '',
+					x.zmode != 'all' ? E('span', { 'class': 'detour-muted' }, zoneLine(x)) : '',
 					(p && p.note == 'malware') ? E('span', { 'class': 'detour-muted' }, _('blocks malicious sites')) : '',
 					E('span', { 'class': 'detour-dns-state ' + st[0] }, st[1]),
 					E('span', { 'class': 'detour-dns-chev', 'aria-hidden': 'true' }, open ? '▴' : '▾')
@@ -153,18 +222,25 @@ const DnsServers = form.Value.extend({
 				if (open) {
 					const items = [];
 					if (x.id == 'custom') {
-						items.push(E('input', { 'type': 'text', 'class': 'cbi-input-text detour-dns-custom', 'aria-label': _('Addresses of your own server'),
-							'placeholder': 'quic://dns.example.net', 'value': self.customText(section_id), 'input': function(ev) { self.typed = ev.target.value; } }));
-						items.push(E('div', { 'class': 'cbi-value-description' }, _('quic://, tls://, https:// or sdns://, separated by commas.')));
+						items.push(E('input', { 'type': 'text', 'class': 'cbi-input-text detour-dns-custom', 'aria-label': _('Address of your own server'),
+							'placeholder': 'tls://dns.example.net', 'value': x.addr, 'input': function(ev) { x.addr = ev.target.value.trim(); }, 'change': function() { draw(); } }));
+						items.push(E('div', { 'class': 'cbi-value-description' }, _('quic://, tls://, https:// or sdns://. A server that takes only its own zones may also be unencrypted: udp://, tcp:// or an address (192.168.1.10).')));
 					}
 					else {
-						items.push(E('div', { 'class': 'detour-dns-protos', 'role': 'radiogroup', 'aria-label': _('Protocol') }, p.protos.map(function(k) {
-							return E('label', { 'class': 'detour-dns-pill' + (k == x.proto ? ' on' : ''), 'title': PROTO_LONG[k] || k }, [
-								E('input', { 'type': 'radio', 'name': 'dnsproto-' + x.id, 'checked': k == x.proto ? '' : null, 'change': function() { x.proto = k; draw(); } }),
-								' ', PROTO_SHORT[k] || k
-							]);
-						})));
+						items.push(pills('dnsproto-' + idx, _('Protocol'), x.proto, p.protos.map(function(k) { return [ k, PROTO_SHORT[k] || k, PROTO_LONG[k] || k ]; }), function(k) { x.proto = k; }));
 						items.push(E('code', { 'class': 'detour-dns-addr' }, ((p.addrs || {})[x.proto] || []).join(' ')));
+					}
+					items.push(E('div', { 'class': 'detour-dns-field' }, [ E('span', { 'class': 'detour-muted' }, _('Role')),
+						pills('dnsrole-' + idx, _('Role'), x.role, [ [ 'main', _('Main') ], [ 'backup', _('Spare') ] ], function(r) { x.role = r; }) ]));
+					items.push(E('div', { 'class': 'cbi-value-description' }, _('Main: asked together with the other main servers, the first answer is taken. Spare: asked only when none of the main servers answers.')));
+					items.push(E('div', { 'class': 'detour-dns-field' }, [ E('span', { 'class': 'detour-muted' }, _('Names')),
+						pills('dnszm-' + idx, _('Names'), x.zmode, [ [ 'all', _('All') ], [ 'only', _('Only these zones') ], [ 'except', _('All except these zones') ] ], function(m) { x.zmode = m; }) ]));
+					if (x.zmode != 'all') {
+						items.push(E('input', { 'type': 'text', 'class': 'cbi-input-text detour-dns-custom', 'aria-label': _('Zones'),
+							'placeholder': 'ru, com', 'value': dnsZones(x).join(', '), 'input': function(ev) { x.ztext = ev.target.value; }, 'change': function() { draw(); } }));
+						items.push(E('div', { 'class': 'cbi-value-description' }, x.zmode == 'only'
+							? _('Zones separated by commas, for example: ru, com. Their names go to this server alone - no other server sees them, also while it is silent (unless another one takes the same zone).')
+							: _('Zones separated by commas, for example: ru, com. Their names never go to this server - the other servers answer them.')));
 					}
 					items.push(E('div', {}, E('button', { 'type': 'button', 'class': 'btn cbi-button-negative', 'disabled': self.list.length < 2 ? '' : null, 'click': function(ev) {
 						ev.preventDefault(); self.list = self.list.filter(function(y) { return y !== x; }); self.open = null; draw();
@@ -174,10 +250,10 @@ const DnsServers = form.Value.extend({
 				return E('div', { 'class': 'detour-dns-card ' + st[0] }, [ head, body ]);
 			});
 			const used = {}; self.list.forEach(function(x) { used[x.id] = true; });
-			const free = provs.filter(function(p) { return !used[p.id]; }).map(function(p) { return { id: p.id, name: p.name, sub: p.protos.map(function(k) { return PROTO_SHORT[k] || k; }).join(' · '), proto: p.protos[0] }; });
-			if (!used.custom) free.push({ id: 'custom', name: _('Own server'), sub: _('addresses by hand'), proto: '' });
+			const free = provs.filter(function(p) { return !used[p.id]; }).map(function(p) { return { id: p.id, name: p.name, sub: p.protos.map(function(k) { return PROTO_SHORT[k] || k; }).concat((p.zones || []).length ? [ _('only %s').format(p.zones.join(', ')) ] : []).join(' · '), proto: p.protos[0], zones: p.zones || [] }; });
+			free.push({ id: 'custom', name: _('Own server'), sub: _('an address by hand'), proto: '' });
 			const add = E('div', { 'class': 'detour-dns-add' }, [
-				E('button', { 'type': 'button', 'class': 'btn cbi-button', 'aria-expanded': self.adding ? 'true' : 'false', 'disabled': free.length ? null : '', 'click': function(ev) {
+				E('button', { 'type': 'button', 'class': 'btn cbi-button', 'aria-expanded': self.adding ? 'true' : 'false', 'click': function(ev) {
 					ev.preventDefault(); self.adding = !self.adding; draw();
 				} }, '+ ' + _('Add a server')),
 				E('button', { 'type': 'button', 'class': 'btn cbi-button', 'disabled': (self.health && self.health.running) ? '' : null, 'click': function(ev) {
@@ -186,12 +262,19 @@ const DnsServers = form.Value.extend({
 			]);
 			const choose = self.adding ? E('div', { 'class': 'detour-dns-choose' }, free.map(function(f) {
 				return E('button', { 'type': 'button', 'class': 'btn cbi-button', 'click': function(ev) {
-					ev.preventDefault(); self.list.push({ id: f.id, proto: f.proto }); self.adding = false; self.open = f.id; draw();
+					ev.preventDefault();
+					// a provider meant for some zones (Yandex: ru, рф) starts with them
+					const zs = f.zones || [];
+					const x = { id: f.id, proto: f.proto, addr: '', role: 'main', zmode: zs.length ? 'only' : 'all', zones: [], ztext: zs.length ? zs.join(', ') : null };
+					self.list.push(x); self.adding = false; self.open = x; draw();
 				} }, [ E('strong', {}, f.name), ' ', E('span', { 'class': 'detour-muted' }, f.sub) ]);
 			})) : '';
 			const plain = self.health && self.health.plain;
-			node.replaceChildren(E('div', { 'class': 'cbi-value-description' }, _('All of them are asked at once and the first answer is taken. A server that stops answering is skipped until it answers again.')),
-				plain ? E('div', { 'class': 'alert-message warning' }, _('None of them has answered since %s: meanwhile the router asks the provider\'s DNS, unencrypted. It goes back to them once one answers.').format(new Date(plain * 1000).toLocaleTimeString())) : '',
+			const tun = self.health && self.health.mode == 'tunnel';
+			node.replaceChildren(E('div', { 'class': 'cbi-value-description' }, _('The main servers are asked at once and the first answer is taken; one that stops answering is skipped until it answers again. The spare ones are asked only when no main server answers. A server can take only some zones (the names of a home or work network) or all names but some.')),
+				plain ? E('div', { 'class': 'alert-message warning' }, (tun
+					? _('None of them has answered since %s: meanwhile the router looks up the names of the VPN servers at the provider\'s DNS, unencrypted. It goes back to them once one answers.')
+					: _('None of them has answered since %s: meanwhile the router asks the provider\'s DNS, unencrypted. It goes back to them once one answers.')).format(new Date(plain * 1000).toLocaleTimeString())) : '',
 				E('div', { 'class': 'detour-dns-list' }, cards), add, choose);
 		};
 		const poll = function(t0) {

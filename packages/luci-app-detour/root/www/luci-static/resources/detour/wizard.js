@@ -8,8 +8,10 @@
 'require detour.pkg as pkg';
 'require detour.addexit as addexit';
 
-// The setup wizard (Overview): an exit (a subscription or one server) -> what goes through it (services as tiles: lists
-// of v2fly and runetfreedom) -> the router's DNS -> what will be done, applied at once. It makes one policy, "Through
+// The setup wizard (Overview): the router's DNS -> an exit (a subscription or one server) -> what goes through it
+// (services as tiles: lists of v2fly and runetfreedom) -> what will be done, applied at once. DNS comes first and is
+// applied first: the exit's server name (a subscription's address) is then looked up by the encrypted servers, not by
+// the provider's DNS. It makes one policy, "Through
 // VPN", marked origin=wizard; run again it adds to that policy (an exit that is there can be taken, the services that
 // are there stay ticked). Nothing changes on the router before «Apply».
 // Text from the router never becomes HTML: a string child always goes in as a text node.
@@ -22,6 +24,8 @@ const callParse = rpc.declare({ object: 'detour', method: 'exit_parse', params: 
 const callExitAdd = rpc.declare({ object: 'detour', method: 'exit_add', params: [ 'text', 'picks', 'name', 'via', 'label', 'engines' ] });
 const callSubUpdate = rpc.declare({ object: 'detour', method: 'sub_update', params: [ 'name' ] });
 const callStatus = rpc.declare({ object: 'detour', method: 'status' });
+const callDnsCheck = rpc.declare({ object: 'detour', method: 'dns_check' });
+const callDnsState = rpc.declare({ object: 'detour', method: 'dns_state' });
 const callCommit = rpc.declare({ object: 'uci', method: 'commit', params: [ 'config' ] });
 
 // the staged changes written at once (no page reload after it, as LuCI's «Apply» does; the daemon reloads on the
@@ -84,14 +88,14 @@ return baseclass.extend({
 		const pol = this.policy();
 		this.s = { step: 1, choice: this.rerun && uci.sections('detour', 'exit').length ? 'old' : 'new', oldExit: (pol && arr(pol.exit)[0]) || ((uci.sections('detour', 'exit')[0] || {})['.name']) || '',
 			text: '', parsed: null, picked: {}, dns: (uci.get('detour', 'main', 'dns') || 'tunnel'), applied: null };
-		if (this.s.dns == 'off' && !this.rerun) this.s.dns = 'tunnel';
+		if (this.s.dns == 'off' && !this.rerun) this.s.dns = 'encrypted';
 		if (!this.rerun) this.s.picked = { rf: true };
 		this.mem = (opts.status || {}).lists_memory || null;
 		this.cat = {};
 		L.Request.get(L.resource('detour/geo-catalog.json') + '?v=' + encodeURIComponent(L.env.resource_version || '')).then(function(r) {
 			const c = r.json();
 			[ 'v2fly', 'rfgs', 'rfip' ].forEach(function(k) { self.cat[k] = {}; (c[k] || []).forEach(function(x) { self.cat[k][x[0]] = x[1]; }); });
-			if (self.s.step == 2) self.draw();
+			if (self.s.step == 3) self.draw();
 		}).catch(function() { });
 		this.body = E('div', { 'class': 'detour-wz-body' });
 		this.stepsEl = E('ol', { 'class': 'detour-wz-steps', 'aria-label': _('Steps') });
@@ -137,12 +141,12 @@ return baseclass.extend({
 
 	draw: function() {
 		const self = this, s = this.s;
-		const names = [ _('Exit'), _('What goes through VPN'), _('DNS'), _('Review') ];
+		const names = [ _('DNS'), _('Exit'), _('What goes through VPN'), _('Review') ];
 		dom.content(this.stepsEl, names.map(function(t, i) {
 			const n = i + 1, cur = n == s.step && !s.applied, done = n < s.step || !!s.applied;
 			return E('li', { 'class': cur ? 'cur' : (done ? 'done' : ''), 'aria-current': cur ? 'step' : null }, [ E('span', { 'class': 'detour-wz-dot' }, done ? tick() : String(n)), E('span', {}, t) ]);
 		}));
-		const body = s.applied ? this.drawDone() : [ null, this.drawExit, this.drawTiles, this.drawDns, this.drawCheck ][s.step].call(this);
+		const body = s.applied ? this.drawDone() : [ null, this.drawDns, this.drawExit, this.drawTiles, this.drawCheck ][s.step].call(this);
 		dom.content(this.body, body);
 		// the buttons below
 		const back = E('button', { 'class': 'btn', 'click': function() { s.step--; self.draw(); } }, _('Back'));
@@ -153,16 +157,19 @@ return baseclass.extend({
 
 	canNext: function() {
 		const s = this.s;
-		if (s.step == 1) return (s.choice == 'old' && !!s.oldExit) || (s.choice == 'new' && !!s.parsed && !s.parsed.error);
-		if (s.step == 2) return this.tiles().some(function(t) { return t.has || s.picked[t.id]; });
+		if (s.step == 1) return s.dns != 'encrypted' || this.hasProxy();
+		if (s.step == 2) return (s.choice == 'old' && !!s.oldExit) || (s.choice == 'new' && !!s.parsed && !s.parsed.error);
+		if (s.step == 3) return this.tiles().some(function(t) { return t.has || s.picked[t.id]; });
 		return true;
 	},
+
+	hasProxy: function() { return !!((this.opts.status || {}).dnsproxy); },
 
 	section: function(title, descr, items) {
 		return [ E('h4', {}, title), descr ? E('div', { 'class': 'cbi-value-description detour-wz-lead' }, descr) : '' ].concat(items);
 	},
 
-	// ---- 1: the exit ----
+	// ---- 2: the exit ----
 	drawExit: function() {
 		const self = this, s = this.s, items = [];
 		const exits = uci.sections('detour', 'exit');
@@ -237,7 +244,7 @@ return baseclass.extend({
 		]);
 	},
 
-	// ---- 2: the services ----
+	// ---- 3: the services ----
 	drawTiles: function() {
 		const self = this, s = this.s, tiles = this.tiles();
 		const grid = E('div', { 'class': 'detour-wz-tiles', 'role': 'group', 'aria-label': _('Services') }, tiles.map(function(t) {
@@ -266,23 +273,24 @@ return baseclass.extend({
 		return this.section(_('What goes through VPN'), _('What is ticked goes through the exit; everything else directly, as without Detour. The lists of sites and addresses update by themselves every night.'), items);
 	},
 
-	// ---- 3: DNS ----
+	// ---- 1: DNS ----
 	drawDns: function() {
 		const self = this, s = this.s;
 		const opts = [
-			[ 'tunnel', _('Through the tunnel'), _('Recommended'), _('The router\'s queries go through the exit: the provider does not see them and cannot change the answers. While the exit is down the router asks encrypted servers (Cloudflare, AdGuard, Quad9) directly.') ],
-			[ 'encrypted', _('Encrypted'), '', _('The router always asks encrypted servers directly, not through the exit. The provider does not see the queries, only which servers you connect to.') ],
-			[ 'off', _('Not managed'), '', _('The provider\'s DNS, as without Detour. The provider sees the queries and may answer blocked sites falsely - then they do not open through VPN either.') ]
+			[ 'encrypted', _('Encrypted'), _('Recommended'), _('The router asks encrypted servers directly (AdGuard, Cloudflare, Google unless set otherwise): the provider does not see the queries - nor the names of the VPN servers added in the next step - and cannot change the answers.') ],
+			[ 'tunnel', _('Through the tunnel'), '', _('Once the exit works, the router\'s queries go through it. The names of the VPN servers themselves, and all names while the exit is down, go to the encrypted servers directly.') ],
+			[ 'off', _('Not managed'), '', _('The provider\'s DNS, as without Detour. The provider sees the queries, the names of the VPN servers too, and may answer blocked sites falsely - then they do not open through VPN either.') ]
 		];
-		const hasProxy = !!((this.opts.status || {}).dnsproxy);
+		const hasProxy = this.hasProxy();
 		const list = E('div', { 'class': 'detour-wz-opts', 'role': 'radiogroup', 'aria-label': _('Router DNS') }, opts.map(function(o) {
 			return E('label', { 'class': 'detour-wz-opt' + (s.dns == o[0] ? ' on' : '') }, [
 				E('input', { 'type': 'radio', 'name': 'wz-dns', 'checked': s.dns == o[0] ? '' : null, 'change': function() { s.dns = o[0]; self.draw(); } }),
 				E('span', {}, [ E('span', { 'class': 'detour-wz-tile-title' }, [ E('strong', {}, o[1]), o[2] ? E('span', { 'class': 'detour-chip' }, o[2]) : '' ]),
 					E('span', { 'class': 'detour-muted detour-wz-optext' }, o[3]) ]) ]);
 		}));
-		return this.section(_('Router DNS'), _('Where the router learns the addresses of sites.'), [ list,
+		return this.section(_('Router DNS'), _('First where the router learns the addresses of sites: set up before the exit, so the provider does not see even the name of its server.'), [ list,
 			(s.dns == 'encrypted' && !hasProxy) ? pkg.offer('dnsproxy', _('Encrypted DNS needs dnsproxy.')) : '',
+			(s.dns == 'tunnel' && !hasProxy) ? pkg.offer('dnsproxy', _('Without dnsproxy the names of the VPN servers are looked up at the provider\'s DNS, unencrypted, and nothing stands in while the exit is down.')) : '',
 			s.dns != 'off' ? E('div', { 'class': 'cbi-value-description' }, _('Devices that ask other DNS servers get the router\'s answer - otherwise the policy does not learn their sites. To change it: Settings → Router DNS.')) : '' ]);
 	},
 
@@ -301,44 +309,61 @@ return baseclass.extend({
 		const row = function(k, v, n) { return E('div', { 'class': 'detour-wz-row' }, [ E('span', { 'class': 'detour-muted' }, k), E('span', {}, v), n ? go(n) : E('span') ]); };
 		const kind = s.choice == 'old' ? _('already there') : (s.parsed.sub ? _('subscription') : _('one server'));
 		return this.section(_('What will be done'), _('Nothing changes before «Apply».'), [ E('div', { 'class': 'detour-wz-plan' }, [
-			row(_('Exit'), '«' + p.exit + '» — ' + kind, 1),
-			row(_('Through VPN'), p.chosen.length ? p.chosen.map(function(t) { return t.title; }).join(', ') : _('nothing new'), 2),
+			row(_('Router DNS'), p.dns + (s.dns == 'off' ? '' : ' · ' + _('the devices\' DNS goes to the router')), 1),
+			row(_('Exit'), '«' + p.exit + '» — ' + kind, 2),
+			row(_('Through VPN'), p.chosen.length ? p.chosen.map(function(t) { return t.title; }).join(', ') : _('nothing new'), 3),
 			row(_('Everything else'), _('directly through the provider')),
-			row(_('If the exit does not work'), _('the traffic of these services is blocked - nothing goes past VPN')),
-			row(_('Router DNS'), p.dns + (s.dns == 'off' ? '' : ' · ' + _('the devices\' DNS goes to the router')), 3) ]) ]);
+			row(_('If the exit does not work'), _('the traffic of these services is blocked - nothing goes past VPN')) ]) ]);
 	},
 
-	// «Apply»: the exit (a subscription is downloaded, a server added), then in one change the policy, its lists and DNS
+	// «Apply»: the router's DNS first (encrypted, while the exit is not there yet: its server's name - a subscription's
+	// address - is then looked up by the encrypted servers), then the exit (a subscription is downloaded, a server added),
+	// then in one change the policy, its lists and the DNS mode chosen
 	apply: function(btn) {
 		const self = this, s = this.s, p = this.plan();
 		busy(btn, true);
 		const fail = function(e) { busy(btn, false); dom.content(self.body, self.drawCheck().concat([ note(e.message || String(e), 'warning') ])); };
 		const reload = function() { uci.unload('detour'); return uci.load('detour'); };
-		let exitP;
-		if (s.choice == 'old') exitP = Promise.resolve(s.oldExit);
-		else if (s.parsed.sub) {
-			const n = s.parsed.name;
-			if (uci.get('detour', n)) return fail(new Error(_('This name is already used')));
-			uci.add('detour', 'subscription', n);
-			uci.set('detour', n, 'url', s.parsed.url);
-			if (s.parsed.label) uci.set('detour', n, 'label', s.parsed.label);
-			exitP = commit().then(function() { return callSubUpdate(n); }).then(function(r) {
-				if (!r || r.error) {
-					if (/sing-box is not installed/.test((r && r.error) || '')) dom.append(self.foot, pkg.offer('singbox', _('Subscriptions run on sing-box.')));
-					const err = new Error(_('The subscription did not come: %s').format((r && r.error) || _('No answer from the router')));
-					// no exit came of it: the subscription goes too - «Apply» again (after the address or sing-box is fixed)
-					// would find its name taken ("This name is already used")
-					if (uci.get('detour', n + '_sub')) throw err;
-					uci.remove('detour', n);
-					return commit().catch(function() { }).then(function() { throw err; });
-				}
-				return r.exit;
+		const before = uci.get('detour', 'main', 'dns') || 'off';
+		let dnsP = Promise.resolve();
+		if (s.dns != 'off' && this.hasProxy() && before != 'encrypted' && before != 'tunnel') {
+			dom.content(self.body, self.drawCheck().concat([ note(_('Switching the router to encrypted DNS and checking its servers…')) ]));
+			uci.set('detour', 'main', 'dns', 'encrypted');
+			dnsP = commit().then(function() { return self.dnsReady(); }).then(function(ok) {
+				if (ok) return;
+				uci.set('detour', 'main', 'dns', before);
+				return commit().catch(function() { }).then(function() {
+					throw new Error(_('None of the encrypted DNS servers answers, so the exit was not added: the name of its server would go to the provider. Check them in Settings → Router DNS, or choose another mode of DNS.'));
+				});
 			});
 		}
-		else exitP = callExitAdd(s.text, [ s.parsed.idx ], s.parsed.name, '', s.parsed.label || '', []).then(function(r) {
-			if (!r || r.error || !(r.added || []).length) throw new Error((r && r.error) || ((r && r.notes) || []).join('; ') || _('No answer from the router'));
-			return r.added[0].name;
-		});
+		const addExit = function() {
+			if (s.choice == 'old') return s.oldExit;
+			if (s.parsed.sub) {
+				const n = s.parsed.name;
+				if (uci.get('detour', n)) throw new Error(_('This name is already used'));
+				uci.add('detour', 'subscription', n);
+				uci.set('detour', n, 'url', s.parsed.url);
+				if (s.parsed.label) uci.set('detour', n, 'label', s.parsed.label);
+				return commit().then(function() { return callSubUpdate(n); }).then(function(r) {
+					if (!r || r.error) {
+						if (/sing-box is not installed/.test((r && r.error) || '')) dom.append(self.foot, pkg.offer('singbox', _('Subscriptions run on sing-box.')));
+						const err = new Error(_('The subscription did not come: %s').format((r && r.error) || _('No answer from the router')));
+						// no exit came of it: the subscription goes too - «Apply» again (after the address or sing-box is fixed)
+						// would find its name taken ("This name is already used")
+						if (uci.get('detour', n + '_sub')) throw err;
+						uci.remove('detour', n);
+						return commit().catch(function() { }).then(function() { throw err; });
+					}
+					return r.exit;
+				});
+			}
+			return callExitAdd(s.text, [ s.parsed.idx ], s.parsed.name, '', s.parsed.label || '', []).then(function(r) {
+				if (!r || r.error || !(r.added || []).length) throw new Error((r && r.error) || ((r && r.notes) || []).join('; ') || _('No answer from the router'));
+				return r.added[0].name;
+			});
+		};
+		const exitP = dnsP.then(addExit);
 		return exitP.then(function(exit) {
 			return reload().then(function() {
 				// the policy: the wizard's own, else a new one after the others
@@ -386,6 +411,25 @@ return baseclass.extend({
 			self.draw();
 			self.follow(0);
 		}).catch(fail);
+	},
+
+	// the router asks dnsproxy (the daemon applied the mode) and one of the encrypted servers answers: true / false
+	dnsReady: function() {
+		const wait = function(ms) { return new Promise(function(res) { window.setTimeout(res, ms); }); };
+		const applied = function(n) {
+			return L.resolveDefault(callStatus(), null).then(function(st) {
+				if ((st && st.dns == 'encrypted') || n > 15) return;
+				return wait(1000).then(function() { return applied(n + 1); });
+			});
+		};
+		const done = function(n) {
+			return L.resolveDefault(callDnsState(), null).then(function(r) {
+				if (r && !r.running && r.at) return (r.servers || []).some(function(x) { return x.ok && x.zmode != 'only'; });
+				if (n > 40) return false;
+				return wait(2000).then(function() { return done(n + 1); });
+			});
+		};
+		return applied(0).then(function() { return L.resolveDefault(callDnsCheck(), null); }).then(function() { return wait(1000); }).then(function() { return done(0); });
 	},
 
 	// after «Apply»: the exit's state and the lists as they load, every 3 s for 3 minutes

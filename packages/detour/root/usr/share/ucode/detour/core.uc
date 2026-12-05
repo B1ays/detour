@@ -233,6 +233,43 @@ export function lan_zones() {
 	return length(out) ? out : [ 'lan' ];
 };
 
+// DNS zones of the encrypted servers (main.dns_zones): a name and its subdomains; lower case, no dots around, ASCII
+// (an IDN as punycode)
+function dns_zone(z) {
+	z = lc(trim('' + z));
+	z = replace(replace(z, /^[*]?[.]+/, ''), /[.]+$/, '');
+	return match(z, /^[a-z0-9_-]+([.][a-z0-9_-]+)*$/) ? z : null;
+}
+function dns_under(n, z) { return n == z || (length(n) > length(z) && substr(n, length(n) - length(z) - 1) == '.' + z); }
+function dns_serves(u, n) {
+	if (u.zmode == 'all') return true;
+	const hit = length(filter(u.zones, (z) => dns_under(n, z))) > 0;
+	return (u.zmode == 'only') ? hit : !hit;
+}
+// nothing listens there: a query fails at once (dnsproxy needs an address for a zone none of the servers may get)
+const DNS_NONE = '127.0.0.1:1';
+// The arguments of dnsproxy for the servers of one role (main: -u, backup: -f): the addresses of those that take all
+// names, then "[/zone/]<address>" for each zone named by any server. A zone some server takes "only" goes to those
+// servers alone - of this role; none of them: nowhere (so with its own server silent, neither the others nor the backup
+// ones see its names unless one of them takes it too). A zone "except": the servers without it. dnsproxy picks the
+// longest zone that matches; one as wide as all names: "#" (the general ones of that role).
+function dns_args(ups, role, zones) {
+	const mine = filter(ups, (u) => u.role == role);
+	if (!length(mine)) return [];
+	const addrs = (list) => { const a = []; for (let u in list) for (let x in u.upstreams) if (index(a, x) < 0) push(a, x); return a; };
+	const B = addrs(filter(mine, (u) => u.zmode != 'only'));
+	// dnsproxy does not start without a general main server: the other names then go to the backup ones
+	const out = (length(B) || role != 'main') ? [ ...B ] : [ DNS_NONE ];
+	for (let z in zones) {
+		const pinned = length(filter(ups, (u) => u.zmode == 'only' && dns_serves(u, z))) > 0;
+		const A = addrs(filter(mine, (u) => dns_serves(u, z) && (!pinned || u.zmode == 'only')));
+		if (!length(A)) push(out, sprintf('[/%s/]%s', z, DNS_NONE));
+		else if (join(' ', A) == join(' ', B)) push(out, sprintf('[/%s/]#', z));
+		else for (let x in A) push(out, sprintf('[/%s/]%s', z, x));
+	}
+	return out;
+}
+
 function bool(v, dflt) {
 	if (v == null) return dflt;
 	return v == '1' || v == 'on' || v == 'true' || v == 'yes';
@@ -378,21 +415,22 @@ export function load(conf) {
 	for (let s in main.dns_servers)
 		if (!is_v4(s) || index(s, '/') >= 0) push(errors, sprintf('main: bad dns_server "%s"', s));
 	main.dns_servers = filter(main.dns_servers, (s) => is_v4(s) && index(s, '/') < 0);
-	// the encrypted servers: main.dns_upstream, a list of "<provider>:<protocol>" and "custom" (the addresses of
-	// dns_fallback), all asked at once (dnsproxy --upstream-mode=parallel: the first answer wins, one that does not
-	// answer is skipped). Without that list, as before: one provider (dns_provider + dns_proto), else the addresses.
+	// the encrypted servers: main.dns_upstream, a list of "<provider>:<protocol>" and "custom" (each address of
+	// dns_fallback a server of its own). The main ones are all asked at once (dnsproxy --upstream-mode=parallel: the
+	// first answer wins, one that does not answer is skipped); the backup ones (main.dns_backup) only when none of them
+	// answers (dnsproxy -f). Without that list, as before: one provider (dns_provider + dns_proto), else the addresses.
 	// The providers' own plain servers find the addresses of their encrypted ones, unless dns_bootstrap is given.
 	let ups = words(m.dns_upstream ?? []);
 	if (!length(ups)) ups = [ main.dns_provider ? main.dns_provider + ':' + (main.dns_proto ?? '') : 'custom' ];
 	const custom = main.dns_fallback, boot = [];
 	main.dns_upstreams = [];
 	main.dns_fallback = [];
+	const own = (a) => { if (!length(filter(main.dns_upstreams, (x) => x.key == a))) push(main.dns_upstreams, { key: a, id: 'custom', proto: null, upstreams: [ a ], bootstrap: [] }); };
 	for (let u in ups) {
 		const i = index(u, ':'), id = i < 0 ? u : substr(u, 0, i), proto = i < 0 ? null : substr(u, i + 1);
 		if (id == 'custom') {
 			if (!length(custom)) { push(errors, 'main: the own DNS server has no addresses (dns_fallback)'); continue; }
-			push(main.dns_upstreams, { key: 'custom', id: 'custom', proto: null, upstreams: custom, bootstrap: [] });
-			for (let a in custom) push(main.dns_fallback, a);
+			for (let a in custom) own(a);
 			continue;
 		}
 		const r = dnsprov.resolve(id, length(proto ?? '') ? proto : null);
@@ -400,15 +438,49 @@ export function load(conf) {
 		if (!r.upstreams) continue;   // unknown provider: left out
 		if (length(filter(main.dns_upstreams, (x) => x.id == id))) continue;   // one entry per provider
 		push(main.dns_upstreams, { key: id + ':' + r.proto, id, proto: r.proto, upstreams: r.upstreams, bootstrap: r.bootstrap });
-		for (let a in r.upstreams) push(main.dns_fallback, a);
 		for (let b in r.bootstrap) if (index(boot, b) < 0) push(boot, b);
 	}
-	if (!length(main.dns_upstreams)) {
-		// nothing usable: the defaults
-		main.dns_fallback = [ 'quic://dns.adguard-dns.com', 'tls://1.1.1.1', 'https://dns.google/dns-query' ];
-		push(main.dns_upstreams, { key: 'custom', id: 'custom', proto: null, upstreams: main.dns_fallback, bootstrap: [] });
-	}
+	// nothing usable: the defaults
+	if (!length(main.dns_upstreams))
+		for (let a in [ 'quic://dns.adguard-dns.com', 'tls://1.1.1.1', 'https://dns.google/dns-query' ]) own(a);
 	if (m.dns_bootstrap == null && length(boot)) main.dns_bootstrap = boot;
+	// roles and zones: a server named by its key, a provider by its id too (its protocol may have changed).
+	// main.dns_backup: "<server>"; main.dns_zones: "<server> only|except <zone>..."
+	const refers = (u, e) => e == u.key || (u.id != 'custom' && (e == u.id || substr(e, 0, length(u.id) + 1) == u.id + ':'));
+	const backup = words(m.dns_backup ?? []);
+	for (let u in main.dns_upstreams) {
+		u.role = length(filter(backup, (e) => refers(u, e))) ? 'backup' : 'main';
+		u.zmode = 'all'; u.zones = [];
+	}
+	for (let l in as_list(m.dns_zones)) {
+		const w = words(l), u = filter(main.dns_upstreams, (x) => refers(x, w[0]))[0];
+		if (!u) continue;   // a server no longer in the list
+		if (w[1] != 'only' && w[1] != 'except') { push(errors, sprintf('main: dns_zones "%s": "only" or "except" after the server', l)); continue; }
+		const zs = [];
+		for (let z in slice(w, 2)) {
+			const n = dns_zone(z);
+			if (!n) push(errors, sprintf('main: bad DNS zone "%s"', z));
+			else if (index(zs, n) < 0) push(zs, n);
+		}
+		if (!length(zs)) { push(errors, sprintf('main: dns_zones "%s": no zones', l)); continue; }
+		u.zmode = w[1]; u.zones = zs;
+	}
+	if (!length(filter(main.dns_upstreams, (u) => u.role == 'main'))) {
+		push(errors, 'main: every encrypted DNS server is a backup one - they are used as the main ones');
+		for (let u in main.dns_upstreams) u.role = 'main';
+	}
+	if (!length(filter(main.dns_upstreams, (u) => u.role == 'main' && u.zmode != 'only')))
+		push(errors, 'main: no main encrypted DNS server takes all names (each one only some zones): the other names go to the backup ones, else get no answer');
+	const zones = [];
+	for (let u in main.dns_upstreams) for (let z in u.zones) if (index(zones, z) < 0) push(zones, z);
+	main.dns_zones = sort(zones);
+	// the zones some server takes "only": they never leave dnsproxy (dns.write_servers)
+	main.dns_pinned = filter(main.dns_zones, (z) => length(filter(main.dns_upstreams, (u) => u.zmode == 'only' && index(u.zones, z) >= 0)) > 0);
+	// what dnsproxy is given (-u, -f)
+	main.dns_args = dns_args(main.dns_upstreams, 'main', main.dns_zones);
+	main.dns_args_backup = dns_args(main.dns_upstreams, 'backup', main.dns_zones);
+	// every address (the old readers)
+	for (let u in main.dns_upstreams) for (let a in u.upstreams) push(main.dns_fallback, a);
 	// kept for the old readers: the first provider
 	main.dns_provider = filter(main.dns_upstreams, (x) => x.id != 'custom')[0]?.id;
 	main.dns_proto = filter(main.dns_upstreams, (x) => x.id != 'custom')[0]?.proto;

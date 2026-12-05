@@ -20,6 +20,7 @@ apk info -e dnsproxy >/dev/null || apk add -q dnsproxy
 /etc/init.d/dnsproxy disable 2>/dev/null; /etc/init.d/dnsproxy stop 2>/dev/null
 # the list of encrypted servers (dns_upstream) wins over dns_provider: none left from before
 uci -q delete detour.main.dns_upstream; uci -q delete detour.main.dns_fallback; uci -q delete detour.main.force_dns
+uci -q delete detour.main.dns_backup; uci -q delete detour.main.dns_zones
 echo "== enable dns=tunnel"
 uci set detour.main.dns=tunnel; uci set detour.main.dns_policy=vpn; uci commit detour; reload_config
 # wait for the apply (a previous one may still be restarting dnsmasq in the slow emulation), not a fixed time
@@ -73,7 +74,8 @@ ubus call detour reload >/dev/null; sleep 2
 C=$(cat /tmp/dnsmasq.*.d/detour.conf)
 echo "$C" | grep -q '^server=/chained.example/1.1.1.1@wgx2$' && ok "chained engine: asked through its carrying exit" || bad "chained: $(echo "$C" | grep chained)"
 W=$(sed -n 's/^nameserver \([0-9.]*\)$/\1/p' /tmp/resolv.conf.d/resolv.conf.auto | head -1)
-echo "$C" | grep -q "^server=/direct.example/$W$" && ok "direct engine: asked the provider DNS ($W)" || bad "direct: $(echo "$C" | grep direct.example)"
+# a direct one: in the servers-file (managed), to dnsproxy - it goes direct, the provider does not see the name
+grep -qx "server=/direct.example/127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)" "$(srvf)" && ok "direct engine: asked dnsproxy" || bad "direct: $(grep direct.example "$(srvf)" /tmp/dnsmasq.*.d/detour.conf)"
 for s in te1 te2; do uci delete detour.$s; done; uci commit detour; rm -f /tmp/te1.json /tmp/te2.json; ubus call detour reload >/dev/null
 
 echo "== dnsproxy missing: the fallback uses the provider DNS, not nothing"
@@ -166,14 +168,51 @@ ubus call detour reload >/dev/null
 ubus call detour status | jsonfilter -e "@.errors[*]" | grep -q "Quad9 has no quic" && ok "a protocol it lacks is reported" || bad "no error for quad9:quic"
 dchk() { ubus call detour dns_check >/dev/null; i=0; while [ $i -lt 45 ]; do sleep 2; S=$(ubus call detour dns_state); [ "$(echo "$S" | jsonfilter -e '@.running')" = false ] && break; i=$((i+1)); done; }
 t0=$(date +%s); dchk; t1=$(date +%s)
-[ "$(echo "$S" | jsonfilter -e '@.servers[*].key' | tr '\n' ' ')" = "cloudflare:https adguard:https quad9:https custom " ] && ok "dns_state: one entry per server, in $((t1 - t0)) s" || bad "dns_state: $S"
-[ "$(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].ok')" = false ] && [ -n "$(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].down_since')" ] \
-	&& ok "the dead own server: does not answer, since $(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].down_since')" || bad "custom: $(echo "$S" | jsonfilter -e '@.servers[@.key="custom"]')"
+OWN=https://192.0.2.1/dns-query
+[ "$(echo "$S" | jsonfilter -e '@.servers[*].key' | tr '\n' ' ')" = "cloudflare:https adguard:https quad9:https $OWN " ] && ok "dns_state: one entry per server, in $((t1 - t0)) s" || bad "dns_state: $S"
+[ "$(echo "$S" | jsonfilter -e "@.servers[@.key='$OWN'].ok")" = false ] && [ -n "$(echo "$S" | jsonfilter -e "@.servers[@.key='$OWN'].down_since")" ] \
+	&& ok "the dead own server: does not answer, since $(echo "$S" | jsonfilter -e "@.servers[@.key='$OWN'].down_since")" || bad "own: $(echo "$S" | jsonfilter -e "@.servers[@.key='$OWN']")"
 echo "$S" | jsonfilter -e '@.servers[@.ok=true].key' | grep -q . && ok "the providers that answer: $(echo "$S" | jsonfilter -e '@.servers[@.ok=true].key' | tr '\n' ' ')" || bad "none answers: $S"
-D1=$(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].down_since'); sleep 2; dchk
-[ "$(echo "$S" | jsonfilter -e '@.servers[@.key="custom"].down_since')" = "$D1" ] && ok "the second check keeps since when it is down" || bad "down_since moved: $S"
+D1=$(echo "$S" | jsonfilter -e "@.servers[@.key='$OWN'].down_since"); sleep 2; dchk
+[ "$(echo "$S" | jsonfilter -e "@.servers[@.key='$OWN'].down_since")" = "$D1" ] && ok "the second check keeps since when it is down" || bad "down_since moved: $S"
 waitfor ok "q example.com" 25 && ok "client DNS with one dead server among them" || bad "client DNS with a dead server"
 uci -q delete detour.main.dns_upstream; uci -q delete detour.main.dns_fallback; uci commit detour
+
+echo "== backup servers and zones (dns_backup, dns_zones)"
+# plain servers stand in for encrypted ones (DoH is not reachable from the lab): 127.0.0.1:5397 silent, 10.0.2.3 answers
+uci -q batch <<'U'
+add_list detour.main.dns_upstream=custom
+add_list detour.main.dns_fallback=127.0.0.1:5397
+add_list detour.main.dns_fallback=udp://10.0.2.3:53
+add_list detour.main.dns_fallback=tcp://10.0.2.3:53
+add_list detour.main.dns_backup=udp://10.0.2.3:53
+add_list detour.main.dns_zones='tcp://10.0.2.3:53 only Example.NET. home.arpa'
+add_list detour.main.dns_zones='udp://10.0.2.3:53 except ru'
+commit detour
+U
+R=$(detour dns-upstreams)
+expect "main: the silent one for all names, the zones to their own server" "$(echo "$R" | sed -n 1p)" "127.0.0.1:5397 [/example.net/]tcp://10.0.2.3:53 [/home.arpa/]tcp://10.0.2.3:53 [/ru/]#"
+expect "backup: its own zones kept from it" "$(echo "$R" | sed -n 3p)" "udp://10.0.2.3:53 [/example.net/]127.0.0.1:1 [/home.arpa/]127.0.0.1:1 [/ru/]127.0.0.1:1"
+reload_config
+waitfor 1 "dpargs | grep -c -- '-u 127.0.0.1:5397 -u \[/example.net/\]tcp://10.0.2.3:53 .* -f udp://10.0.2.3:53 -f \[/example.net/\]127.0.0.1:1 '" 20 && ok "dnsproxy: -u and -f" || bad "dnsproxy: $(dpargs)"
+dq() { nslookup -timeout=5 -port=$(uci -q get detour.main.dns_fallback_port || echo 5354) "$1" 127.0.0.1 2>&1 | grep -cE '^Address: [0-9]+[.]' | grep -q '^[1-9]' && echo ok || echo FAIL; }
+waitfor ok "dq b$(date +%s).93.184.215.14.nip.io" 15 && ok "the main one silent: the backup one answers" || bad "no answer with the main server silent"
+expect "a zone of its own server" "$(dq example.net)" "ok"
+expect "a zone the backup one may not take: no answer" "$(dq z$(date +%s).ru)" "FAIL"
+ubus call detour reload >/dev/null; sleep 1
+grep -qx "server=/example.net/home.arpa/127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)" "$(srvf)" && ok "servers file: the zones to dnsproxy (also through the tunnel)" || bad "servers: $(cat "$(srvf)")"
+grep -qx "rebind-domain-ok=/example.net/home.arpa/" /tmp/dnsmasq.*.d/detour.conf && ok "detour.conf: their local addresses let through" || bad "rebind: $(grep rebind /tmp/dnsmasq.*.d/detour.conf)"
+dchk
+expect "dns_state: roles" "$(echo "$S" | jsonfilter -e '@.servers[*].role' | tr '\n' ' ')" "main backup main "
+expect "dns_state: the backup one checked" "$(echo "$S" | jsonfilter -e "@.servers[@.key='udp://10.0.2.3:53'].ok")" "true"
+expect "dns_state: the zone server checked by its zone" "$(echo "$S" | jsonfilter -e "@.servers[@.key='tcp://10.0.2.3:53'].ok")" "true"
+uci add_list detour.main.dns_zones='127.0.0.1:5397 only x.example'; uci commit detour
+ubus call detour reload >/dev/null
+ubus call detour status | jsonfilter -e "@.errors[*]" | grep -q "no main encrypted DNS server takes all names" && ok "no main server for all names: reported" || bad "no error for an all-zones main list"
+expect "and dnsproxy still has a general server" "$(detour dns-upstreams | sed -n 1p | cut -d' ' -f1)" "127.0.0.1:1"
+uci -q delete detour.main.dns_upstream; uci -q delete detour.main.dns_fallback; uci -q delete detour.main.dns_backup; uci -q delete detour.main.dns_zones; uci commit detour
+reload_config
+expect "the defaults again: no backup line" "$(detour dns-upstreams | sed -n 3p)" ""
 
 echo "== interception of the devices' DNS (force_dns): auto, always, off"
 fd() { ubus call detour reload >/dev/null; echo "$(nft list chain inet detour dnsredir | grep -c 'redirect to :53') $(nft list chain inet detour dotblock | grep -c 'th dport 853')"; }
@@ -250,7 +289,7 @@ uci revert detour.t3eng; rm -f /tmp/t3-ob.json /tmp/dnsmasq.*.d/.detour.servers
 P=$(uci -q get detour.main.dns_fallback_port || echo 5354)
 echo "$SL" | cut -d'|' -f1 | grep -q "^server=/vpn-t3.example/127.0.0.1#$P *$" && ok "encrypted: the server's name to dnsproxy only" || bad "encrypted: $SL"
 echo "$SL" | cut -d'|' -f2 | grep -q "127.0.0.1" && bad "encrypted, the servers silent (plain fallback on): still dnsproxy: $SL" || ok "encrypted, the provider's DNS allowed meanwhile: the provider's"
-echo "$SL" | cut -d'|' -f3 | grep -q "127.0.0.1" && bad "tunnel: $SL" || ok "through the tunnel: the provider's (the engines come up before any tunnel)"
+echo "$SL" | cut -d'|' -f3 | grep -q "^ *server=/vpn-t3.example/127.0.0.1#$P *$" && ok "through the tunnel: dnsproxy too (it goes direct, needs no tunnel)" || bad "tunnel: $SL"
 [ -z "$(echo "$SL" | cut -d'|' -f4 | tr -d ' ')" ] && ok "managed: no direct names in detour.conf (the servers-file has them)" || bad "detour.conf: $SL"
 echo "$SL" | cut -d'|' -f5 | grep -q "server=/vpn-t3.example/" && ok "dns off: in detour.conf, the provider's DNS" || bad "dns off: $SL"
 

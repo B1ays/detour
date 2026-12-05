@@ -23,6 +23,7 @@
 	"Policy %s: no exit works, its traffic is blocked": "Политика %s: не работает ни один выход, её трафик заблокирован",
 	"Test message: notifications work": "Проверочное сообщение: уведомления работают",
 	"The encrypted DNS servers do not answer: the router asks the provider's DNS until they do": "Шифрованные DNS-серверы не отвечают: пока роутер спрашивает DNS провайдера",
+	"The encrypted DNS servers do not answer: the router looks up the names of the VPN servers (and all names while the exits are down) at the provider's DNS until they do": "Шифрованные DNS-серверы не отвечают: пока имена VPN-серверов (а пока выходы не работают — и все имена) роутер узнаёт у DNS провайдера",
 	"The list %s did not update: %s. %s": "Список %s не обновился: %s. %s",
 	"The previous one works (entries: %d)": "Работает прежний (записей: %d)",
 	"The provider's internet is back (it was gone for %s)": "Интернет у провайдера вернулся (не было %s)",

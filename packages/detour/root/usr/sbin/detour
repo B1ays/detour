@@ -106,10 +106,11 @@ case 'flows-reset': {
 	exit(0);
 }
 case 'dns-upstreams': {
-	// the encrypted resolvers dnsproxy asks (init script): line 1 the upstreams, line 2 the bootstrap servers -
-	// of every server of main.dns_upstream (providers and protocols, the own addresses of dns_fallback)
+	// the encrypted resolvers dnsproxy asks (init script): line 1 the main ones (-u), line 2 the bootstrap servers,
+	// line 3 the backup ones (-f) - of main.dns_upstream (providers and protocols, the own addresses of dns_fallback),
+	// "[/zone/]address" for the zones of main.dns_zones
 	const m = core.load().main;
-	print(join(' ', m.dns_fallback), '\n', join(' ', m.dns_bootstrap), '\n');
+	print(join(' ', m.dns_args), '\n', join(' ', m.dns_bootstrap), '\n', join(' ', m.dns_args_backup), '\n');
 	exit(0);
 }
 case 'link': {
