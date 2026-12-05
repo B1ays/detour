@@ -60,6 +60,12 @@ echo "$R" | grep -qx 'HeaderProtectionKey = c2VjcmV0LWhlYWRlci1rZXktZm9yLXRoZS10
 R=$(ucode -L /usr/share/ucode -e 'import * as w from "detour.wgconf"; const e = w.from_link(ARGV[0]); print(e.kind, " ", e.net.awg.ContentPaddingAddition, " ", e.net.awg.HeaderProtectionKey);' -- \
 	"wireguard://$(echo "$K1" | sed 's/+/%2B/g; s/\//%2F/g; s/=/%3D/g')@203.0.113.7:51820?publickey=$(echo "$P2" | sed 's/+/%2B/g; s/\//%2F/g; s/=/%3D/g')&address=10.8.0.2/32&content-padding-addition=32-128&header_protection_key=abc#x")
 [ "$R" = "awg 32-128 abc" ] && ok "a link: content-padding-addition, header_protection_key recognised" || bad "awg 3.1 link: $R"
+# only 3.1's timers, no masking: still AmneziaWG (plain WireGuard has no options for them - they were lost)
+AT=$(printf '[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nRekeyAfterTime = 100-200\nMaxHandshakeAttempts = 5\n\n[Peer]\nPublicKey = %s\nEndpoint = 203.0.113.7:51820\n' "$K1" "$P2")
+R=$(ucode -L /usr/share/ucode -e 'import * as w from "detour.wgconf"; import { cursor } from "uci";
+	const c = cursor("/tmp/t25uci"); const e = w.from_conf(ARGV[0]); w.write(c, "t25b", e);
+	const s = c.get_all("network", "t25b"); print(e.kind, " ", s.proto, " ", s.awg_rekey_after_time, " ", s.awg_max_handshake_attempts);' -- "$AT")
+[ "$R" = "awg amneziawg 100-200 5" ] && ok "3.1 timers only: AmneziaWG, the timers kept" || bad "awg timers only: $R"
 rm -rf /tmp/t25uci
 R=$(parse "$VPN"); [ "$(echo "$R" | jsonfilter -e '@.candidates[0].kind')" = awg ] && [ "$(echo "$R" | jsonfilter -e '@.candidates[0].label')" = 'Amnezia lab' ] \
 	&& ok "Amnezia vpn:// key (zlib): AmneziaWG, its name" || bad "vpn://: $R"

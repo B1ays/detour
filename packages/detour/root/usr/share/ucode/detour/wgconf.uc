@@ -43,7 +43,9 @@ export function ini(text) {
 	return o;
 };
 
-// masking really on: plain WireGuard is Jc 0, S 0, H 1..4, no I
+// masking really on: plain WireGuard is Jc 0, S 0, H 1..4, no I. AmneziaWG 3.1's timers and limits mean an
+// AmneziaWG config too: plain WireGuard (proto wireguard) has no options for them - they were lost on import
+const AWG_TIMERS = { RekeyAfterTime: true, RekeyTimeout: true, RejectAfterTime: true, KeepaliveTimeout: true, MaxHandshakeAttempts: true };
 function masked(I) {
 	for (let k in AWG_KEYS) {
 		const v = I[k];
@@ -51,7 +53,7 @@ function masked(I) {
 		if (match(k, /^[JS]/) && int(v) != 0) return true;
 		if (match(k, /^H([1-4])$/) && v != substr(k, 1)) return true;
 		if (match(k, /^I/)) return true;
-		if (k == 'HeaderProtectionKey' || k == 'ContentPaddingAddition') return true;
+		if (k == 'HeaderProtectionKey' || k == 'ContentPaddingAddition' || AWG_TIMERS[k]) return true;
 		if (AWG_BOOL[k] && on(v)) return true;
 	}
 	return false;

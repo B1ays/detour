@@ -79,7 +79,8 @@ return baseclass.extend({
 	render: function(opts) {
 		const self = this;
 		this.opts = opts || {};
-		this.rerun = uci.sections('detour', 'exit').length > 0 || uci.sections('detour', 'policy').length > 0;
+		// the hidden ads policy (the "Ads" page) is no setup of routing: with only it, the wizard is a first run
+		this.rerun = uci.sections('detour', 'exit').length > 0 || uci.sections('detour', 'policy').filter(function(p) { return p.ads != '1'; }).length > 0;
 		const pol = this.policy();
 		this.s = { step: 1, choice: this.rerun && uci.sections('detour', 'exit').length ? 'old' : 'new', oldExit: (pol && arr(pol.exit)[0]) || ((uci.sections('detour', 'exit')[0] || {})['.name']) || '',
 			text: '', parsed: null, picked: {}, dns: (uci.get('detour', 'main', 'dns') || 'tunnel'), applied: null };
@@ -324,7 +325,12 @@ return baseclass.extend({
 			exitP = commit().then(function() { return callSubUpdate(n); }).then(function(r) {
 				if (!r || r.error) {
 					if (/sing-box is not installed/.test((r && r.error) || '')) dom.append(self.foot, pkg.offer('singbox', _('Subscriptions run on sing-box.')));
-					throw new Error(_('The subscription did not come: %s').format((r && r.error) || _('No answer from the router')));
+					const err = new Error(_('The subscription did not come: %s').format((r && r.error) || _('No answer from the router')));
+					// no exit came of it: the subscription goes too - «Apply» again (after the address or sing-box is fixed)
+					// would find its name taken ("This name is already used")
+					if (uci.get('detour', n + '_sub')) throw err;
+					uci.remove('detour', n);
+					return commit().catch(function() { }).then(function() { throw err; });
 				}
 				return r.exit;
 			});
