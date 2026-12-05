@@ -188,13 +188,26 @@ export function render(e) {
 	// several servers (a subscription): a group picks a working, fast one and keeps checking. One server chosen
 	// in LuCI (option pick = its key): only that one; a key that is gone after an update falls back to the group
 	let all = r.all;
+	let names = [];
+	if (e.pick || length(all) > 1) try { names = json(fs.readfile(names_file(replace(e.name, /_eng$/, ''))) ?? '[]'); } catch (x) { }
 	if (e.pick) {
-		let names = [];
-		try { names = json(fs.readfile(names_file(replace(e.name, /_eng$/, ''))) ?? '[]'); } catch (x) { }
 		const hit = filter(map(all, (x, i) => [ x, i ]), (p) => server_key(p[0], names[p[1]]) == e.pick);
 		if (length(hit)) all = [ hit[0][0] ];
 	}
 	const group = length(all) > 1;
+	// servers only by hand (the subscription's list manual): out of the automatic choice, still checked one by one
+	// and choosable; none left for it (should not happen, subs.uc refuses that): all of them
+	const sm = match(e.name ?? '', /^(.+)_sub_eng$/);
+	const hand = {};
+	if (group && sm) {
+		const ml = cursor().get('detour', sm[1], 'manual');
+		for (let k in (type(ml) == 'array' ? ml : (ml ? [ ml ] : []))) hand[k] = true;
+	}
+	let auto = map(all, (x, i) => !hand[server_key(x, names[i])]);
+	if (!length(filter(auto, (v) => v))) auto = map(all, () => true);
+	// Xray's selectors match the start of a tag ("s1" takes "s10" too): its tags all of one length (s01..s12)
+	const width = length('' + length(all));
+	const xtag = (i) => { let n = '' + (i + 1); while (length(n) < width) n = '0' + n; return 's' + n; };
 	const url = cursor().get('detour', 'main', 'urltest_url') ?? 'https://www.gstatic.com/generate_204';
 	const api = group ? api_conf(e) : null;
 	if (!group) fs.unlink(api_file(e.name));   // no group, no API: LuCI then knows there is nothing to ask
@@ -214,7 +227,7 @@ export function render(e) {
 			for (let k = 1; k < length(ex); k++) push(hops, ex[k]);
 		}
 		if (group)
-			push(outs, { type: 'urltest', tag: 'out', outbounds: map(outs, (x) => x.tag), url, interval: '3m', tolerance: 100 });
+			push(outs, { type: 'urltest', tag: 'out', outbounds: map(filter(outs, (x, i) => auto[i]), (x) => x.tag), url, interval: '3m', tolerance: 100 });
 		cfg = {
 			log: { level: 'warn' },
 			inbounds: [ { type: 'tun', tag: 'tun-in', interface_name: e.device,
@@ -238,7 +251,7 @@ export function render(e) {
 		// are "c<N>-<k>": the balancer and the observatory take every tag that starts with one of theirs ("s1")
 		const outs = [], hops = [];
 		for (let i, x0 in all) {
-			const ex = links.chain_expand(x0, group ? sprintf('s%d', i + 1) : 'out', sprintf('c%d', i + 1));
+			const ex = links.chain_expand(x0, group ? xtag(i) : 'out', sprintf('c%d', i + 1));
 			const d = ex[length(ex) - 1];
 			d.streamSettings ??= {};
 			d.streamSettings.sockopt ??= {};
@@ -255,7 +268,7 @@ export function render(e) {
 		if (group) {
 			// the observatory measures every server, the balancer takes the fastest that answers (the first
 			// while nothing has been measured); the tunnel's traffic goes to the balancer
-			const tags = map(outs, (x) => x.tag);
+			const tags = map(filter(outs, (x, i) => auto[i]), (x) => x.tag);
 			cfg.observatory = { subjectSelector: tags, probeUrl: url, probeInterval: '3m', enableConcurrency: true };
 			cfg.routing = {
 				balancers: [ { tag: 'out', selector: tags, strategy: { type: 'leastPing' }, fallbackTag: tags[0] } ],
@@ -263,10 +276,11 @@ export function render(e) {
 			};
 			if (api) {
 				cfg.api = { tag: 'api', listen: sprintf('127.0.0.1:%d', api.port), services: [ 'RoutingService' ] };
+				// the check user "sN" (detourd sub_check) for every server, the ones only by hand too
 				push(cfg.inbounds, { tag: 'check', listen: '127.0.0.1', port: api.socks, protocol: 'socks',
-					settings: { auth: 'password', udp: false, accounts: map(tags, (t) => ({ user: t, pass: api.secret })) } });
-				for (let t in tags)
-					push(cfg.routing.rules, { type: 'field', inboundTag: [ 'check' ], user: [ t ], outboundTag: t });
+					settings: { auth: 'password', udp: false, accounts: map(outs, (x, i) => ({ user: sprintf('s%d', i + 1), pass: api.secret })) } });
+				for (let i, x in outs)
+					push(cfg.routing.rules, { type: 'field', inboundTag: [ 'check' ], user: [ sprintf('s%d', i + 1) ], outboundTag: x.tag });
 			}
 		}
 	}

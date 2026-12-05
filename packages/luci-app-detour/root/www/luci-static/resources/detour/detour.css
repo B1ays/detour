@@ -192,6 +192,18 @@ pre.detour-key {
 }
 .detour-choose-row .detour-server { flex: 1; align-items: center; }
 .detour-choose-row .detour-server input { flex: none; margin: 0; }
+.detour-choose-row { flex-wrap: wrap; }
+.detour-choose-row .detour-server { cursor: default; min-width: 14rem; }
+/* a server's state in the choice of servers: auto / by hand / off, one segment each */
+.detour-seg { display: inline-flex; flex: none; border: 1px solid rgba(128, 128, 128, .45); border-radius: 6px; overflow: hidden; font-size: .85em; }
+.detour-seg label { position: relative; padding: .2rem .65rem; cursor: pointer; border-left: 1px solid rgba(128, 128, 128, .45); white-space: nowrap; }
+.detour-seg label:first-child { border-left: 0; }
+.detour-seg input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+.detour-seg label:focus-within { outline: 2px solid currentColor; outline-offset: -2px; }
+.detour-seg .on { color: #fff; font-weight: bold; }
+.detour-seg .detour-seg-auto.on { background: var(--success-color, #2e7d32); }
+.detour-seg .detour-seg-manual.on { background: #c77700; }
+.detour-seg .detour-seg-off.on { background: #757575; }
 .btn.detour-info-btn {
 	flex: none;
 	box-sizing: border-box;

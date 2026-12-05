@@ -245,11 +245,13 @@ case 'exit-pick': {
 	printf('%.J\n', r); exit(r.error ? 1 : 0);
 }
 case 'sub-select': {
-	// detour sub-select <subscription exit> <JSON list of the keys of the servers turned off | @file>
+	// detour sub-select <subscription exit> <JSON | @file>: { "off": [keys turned off], "manual": [keys only by hand] },
+	// or only the list of the keys turned off (the others then in the automatic choice)
 	const m = match(ARGV[1] ?? '', /^(.+)_sub$/);
-	let off = null;
-	try { off = json(arg_text(ARGV[2]) ?? ''); } catch (e) { }
-	const r = !m ? { error: 'not a subscription exit' } : (type(off) != 'array') ? { error: 'bad list of servers' } : subs.select(m[1], off);
+	let a = null;
+	try { a = json(arg_text(ARGV[2]) ?? ''); } catch (e) { }
+	const off = (type(a) == 'array') ? a : a?.off, manual = (type(a) == 'object') ? (a.manual ?? []) : [];
+	const r = !m ? { error: 'not a subscription exit' } : (type(off) != 'array' || type(manual) != 'array') ? { error: 'bad list of servers' } : subs.select(m[1], off, manual);
 	printf('%.J\n', r); exit(r.error ? 1 : 0);
 }
 case 'exit-config-set': {

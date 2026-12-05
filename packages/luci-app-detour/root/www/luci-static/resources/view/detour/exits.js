@@ -42,7 +42,7 @@ const callReload = rpc.declare({ object: 'detour', method: 'reload' });
 const callWake = rpc.declare({ object: 'detour', method: 'exit_wake', params: [ 'name' ] });
 const callSubServers = rpc.declare({ object: 'detour', method: 'sub_servers', params: [ 'name' ] });
 const callSubServerInfo = rpc.declare({ object: 'detour', method: 'sub_server_info', params: [ 'name', 'index' ] });
-const callSubSelect = rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off' ] });
+const callSubSelect = rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off', 'manual' ] });
 
 // AmneziaWG masking parameters (amneziawg-tools 3.1 names, network UCI options awg_*), with what they do
 const AWG = [
@@ -472,6 +472,7 @@ return view.extend({
 		if (st.filtered > 0 && st.code != 'all_filtered') head.push(E('div', { 'class': 'detour-muted' }, _('Left out by the filters: %d').format(st.filtered)));
 		if (st.excluded > 0) head.push(E('div', { 'class': 'detour-muted' }, _('Turned off in the choice of servers: %d').format(st.excluded)));
 		else if (st.code == 'none_chosen') head.push(note(_('No server of the subscription is chosen - the previous servers are kept.'), 'warning'));
+		else if (st.code == 'none_auto') head.push(note(_('No server of the subscription is in the automatic choice - the previous servers are kept. Put at least one in «Auto» (Servers).'), 'warning'));
 		if (st.over > 0) head.push(E('div', { 'class': 'detour-muted' }, _('Over the limit of %d servers, left out: %d - the limit is in the subscription\'s settings').format(st.max || 100, st.over)));
 		if (st.ua) head.push(E('div', { 'class': 'detour-muted' }, _('The provider gave the servers to «%s»').format(st.ua)));
 		if (x.via) head.push(E('div', {}, _('Connects to its servers through «%s».').format(x.via_label || x.via)));
@@ -529,7 +530,8 @@ return view.extend({
 		list.appendChild(radio('', _('Automatically'), _('a working, fast server is chosen and re-checked every few minutes')));
 		(x.servers || []).forEach(function(s, i) {
 			list.appendChild(radio(s.key, s.name, protoText(s.proto) + (s.server ? ' · ' + s.server + (s.port ? ':' + s.port : '') : '')
-				+ ((s.chain || []).length ? ' · ' + _('through %s').format(s.chain.slice().reverse().join(' → ')) : ''), i));
+				+ ((s.chain || []).length ? ' · ' + _('through %s').format(s.chain.slice().reverse().join(' → ')) : '')
+				+ (s.manual ? ' · ' + _('only when chosen here') : ''), i));
 		});
 		// which server the automatic choice uses now and the delays it measured (sing-box's own checks)
 		if (x.sub_auto && x.enabled && !x.idle) L.resolveDefault(callSubState(x.name), null).then(function(r) {
@@ -681,8 +683,9 @@ return view.extend({
 		set('engine', f.engine.value == 'singbox' ? '' : f.engine.value);
 	},
 
-	// the choice of a subscription's servers: all the servers the filters let through, a check box each; the exit runs
-	// only those checked. A new subscription opens it at once, everything checked. Saved without a new download
+	// the choice of a subscription's servers: all the servers the filters let through, each in one of three states -
+	// auto (in the automatic choice), by hand (only when chosen on the exit's card), off. A new subscription opens it
+	// at once, everything in auto. Saved without a new download
 	chooseServers: function(name, label, isNew) {
 		const self = this;
 		return L.resolveDefault(callSubServers(name), null).then(function(r) {
@@ -692,19 +695,34 @@ return view.extend({
 					E('div', { 'class': 'right' }, E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Close'))) ]);
 				return;
 			}
-			const boxes = [];
+			const MODES = [ [ 'auto', _('Auto'), _('In the automatic choice; can also be chosen by hand') ],
+				[ 'manual', _('By hand'), _('Not in the automatic choice: used only when chosen on the exit\'s card') ],
+				[ 'off', _('Switched off'), _('Not used') ] ];
+			const mode = r.servers.map(function(s) { return s.mode || (s.on ? 'auto' : 'off'); });
+			const segs = [];
 			const count = E('span', { 'class': 'detour-muted' });
 			const over = E('div', {});
 			const recount = function() {
-				const n = boxes.filter(function(b) { return b.checked; }).length;
-				count.textContent = _('Chosen: %d of %d').format(n, boxes.length);
-				over.replaceChildren(n > r.max ? note(_('Only the first %d of them are used - the limit «At most servers» in the subscription\'s settings.').format(r.max), 'warning') : '');
+				const n = { auto: 0, manual: 0, off: 0 };
+				mode.forEach(function(m) { n[m]++; });
+				count.textContent = _('Auto: %d · By hand: %d · Off: %d - of %d').format(n.auto, n.manual, n.off, mode.length);
+				over.replaceChildren(n.auto + n.manual > r.max ? note(_('Only the first %d of them are used - the limit «At most servers» in the subscription\'s settings.').format(r.max), 'warning') : '');
+				segs.forEach(function(g, i) {
+					g.querySelectorAll('label').forEach(function(l) {
+						const on = l.dataset.mode == mode[i];
+						l.className = 'detour-seg-' + l.dataset.mode + (on ? ' on' : '');
+						l.firstChild.checked = on;
+					});
+				});
 			};
 			const list = E('div', { 'class': 'detour-choose-list' }, r.servers.map(function(s, i) {
-				const b = E('input', { 'type': 'checkbox', 'checked': s.on ? '' : null, 'change': recount });
-				b.dataset.key = s.key;
-				boxes.push(b);
-				const label = E('label', { 'class': 'detour-server' }, [ b, ' ', E('span', {}, [ E('strong', {}, s.name),
+				const g = E('span', { 'class': 'detour-seg', 'role': 'radiogroup', 'aria-label': s.name }, MODES.map(function(m) {
+					const l = E('label', { 'title': m[2] }, [ E('input', { 'type': 'radio', 'name': 'srvmode-' + i, 'change': function() { mode[i] = m[0]; recount(); } }), m[1] ]);
+					l.dataset.mode = m[0];
+					return l;
+				}));
+				segs.push(g);
+				const label = E('div', { 'class': 'detour-server' }, [ E('span', {}, [ E('strong', {}, s.name),
 					E('span', { 'class': 'detour-muted' }, ' ' + protoText(s.proto) + (s.server ? ' · ' + s.server + (s.port ? ':' + s.port : '') : '')
 						+ ((s.chain || []).length ? ' · ' + _('through %s').format(s.chain.slice().reverse().join(' → ')) : '')) ]) ]);
 				// the server's configuration in detail, under its row (a second dialog would close this one)
@@ -724,22 +742,27 @@ return view.extend({
 						if (!bi.textContent) bi.textContent = 'i';
 					});
 				} }, 'i');
-				return E('div', {}, [ E('div', { 'class': 'detour-choose-row' }, [ label, bi ]), info ]);
+				return E('div', {}, [ E('div', { 'class': 'detour-choose-row' }, [ label, g, bi ]), info ]);
 			}));
-			const all = function(on) { return function(ev) { ev.preventDefault(); boxes.forEach(function(b) { b.checked = on; }); recount(); }; };
+			const all = function(m) { return function(ev) { ev.preventDefault(); mode.forEach(function(x, i) { mode[i] = m; }); recount(); }; };
 			recount();
 			const body = [
-				note(isNew
-					? _('All the servers of the subscription are on. Turn off those you do not need - other countries, servers for other purposes, ones that do not work for you: the automatic choice then picks only among those left.')
-					: _('The exit uses only the checked servers: the automatic choice picks among them. New servers of the provider come in checked.'), 'notice'),
-				E('div', { 'class': 'detour-actions' }, [ E('button', { 'class': 'btn', 'click': all(true) }, _('Select all')), ' ',
-					E('button', { 'class': 'btn', 'click': all(false) }, _('Deselect all')), ' ', count ]),
+				note(E('span', {}, [ E('strong', {}, _('Auto')), ' - ', _('the server takes part in the automatic choice of a working, fast one.'), ' ',
+					E('strong', {}, _('By hand')), ' - ', _('Detour does not switch to it by itself, but you can choose it on the exit\'s card.'), ' ',
+					E('strong', {}, _('Switched off')), ' - ', _('not used.'), ' ',
+					isNew ? _('All the servers start in «Auto»: switch off those you do not need - other countries, servers for other purposes, ones that do not work for you.')
+						: _('New servers of the provider come in «Auto».') ]), 'notice'),
+				E('div', { 'class': 'detour-actions' }, [ E('button', { 'class': 'btn', 'click': all('auto') }, _('All in auto')), ' ',
+					E('button', { 'class': 'btn', 'click': all('off') }, _('All off')), ' ', count ]),
 				over, list
 			];
 			modal(_('Servers of «%s»').format(label), body, function() {
-				const off = boxes.filter(function(b) { return !b.checked; }).map(function(b) { return b.dataset.key; });
-				if (off.length == boxes.length) throw new Error(_('Choose at least one server.'));
-				return callSubSelect(name, off).then(function(res) {
+				const keys = r.servers.map(function(s) { return s.key; });
+				const off = keys.filter(function(k, i) { return mode[i] == 'off'; });
+				const manual = keys.filter(function(k, i) { return mode[i] == 'manual'; });
+				if (off.length == keys.length) throw new Error(_('Choose at least one server.'));
+				if (off.length + manual.length == keys.length) throw new Error(_('Put at least one server in «Auto».'));
+				return callSubSelect(name, off, manual).then(function(res) {
 					if (!res || res.error) throw new Error((res && res.error) || _('No answer from the router'));
 					self.refresh(_('Subscription %s: %d servers in use.').format(label, res.servers || 0));
 					return true;

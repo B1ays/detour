@@ -143,6 +143,32 @@ R=$(detour sub-select pu_sub "$(jl "$(keys 0)" "$(keys 1)" "$(keys 2)" "$(keys 3
 [ $? != 0 ] && echo "$R" | grep -q 'no server chosen' && [ "$(names | tr '|' '\n' | grep -c .)" = 4 ] && ok "all turned off: refused, the servers kept" || bad "all off: $R / $(names)"
 detour sub-select pu_sub '[]' >/dev/null
 [ "$(names | tr '|' '\n' | grep -c .)" = 5 ] && [ -z "$(uci -q get detour.pu.skip)" ] && ok "[]: all on again" || bad "all on: $(names)"
+echo "== three states: auto, by hand (list manual: out of the automatic choice, still checked and choosable), off"
+K1=$(keys 1); K3=$(keys 3); K4=$(keys 4)
+R=$(ubus -t 60 call detour sub_select "{\"name\":\"pu_sub\",\"off\":$(jl "$K4"),\"manual\":$(jl "$K1" "$K3")}")
+EJ=/tmp/detour/engines/pu_sub_eng.json
+sleep 1
+[ "$(names | tr '|' '\n' | grep -c .)" = 4 ] && [ "$(uci -q get detour.pu.manual)" = "'$K1' '$K3'" ] && [ "$(uci -q get detour.pu.skip)" = "'$K4'" ] \
+	&& ok "2 by hand, 1 off: 4 servers in the exit, list manual + list skip" || bad "manual: $R / $(names) / $(uci -q get detour.pu.manual)"
+[ "$(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"].outbounds[*]' | tr '\n' ' ')" = "s1 s3 " ] && ok "urltest only over the auto ones (s1 s3)" || bad "urltest: $(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"]')"
+[ "$(jsonfilter -i $EJ -e '@.inbounds[@.tag="check"].users[*].username' | grep -c .)" = 4 ] && ok "the check users: all 4 (the ones by hand checked too)" || bad "check users"
+[ "$(ubus call detour sub_servers '{"name":"pu_sub"}' | jsonfilter -e '@.servers[*].mode' | tr '\n' ' ')" = "auto manual auto manual off " ] && ok "sub_servers: mode of each" || bad "modes: $(ubus call detour sub_servers '{"name":"pu_sub"}' | jsonfilter -e '@.servers[*].mode')"
+ubus call detour exits_info | jsonfilter -e '@.exits[@.name="pu_sub"].servers[1].manual' | grep -q true && ok "exits: a server by hand marked" || bad "exits manual flag"
+P=$(ubus call detour exit_pick "{\"name\":\"pu_sub\",\"key\":$(jl "$K1" | sed 's/^\[//; s/\]$//')}")
+sleep 1
+[ "$(jsonfilter -i $EJ -e '@.outbounds[0].tag')" = out ] && [ -z "$(jsonfilter -i $EJ -e '@.outbounds[@.tag="out"].outbounds[*]')" ] && ok "a server by hand can be chosen (the exit runs only it)" || bad "pick manual: $P"
+ubus call detour exit_pick '{"name":"pu_sub","key":""}' >/dev/null
+R=$(detour sub-select pu_sub "{\"off\":$(jl "$K4"),\"manual\":$(jl "$(keys 0)" "$K1" "$(keys 2)" "$K3")}")
+[ $? != 0 ] && echo "$R" | grep -q 'no server in the automatic choice' && [ "$(uci -q get detour.pu.manual)" = "'$K1' '$K3'" ] && ok "none left in auto: refused, the choice kept" || bad "none auto: $R"
+if [ -x /usr/bin/xray ]; then
+	uci set detour.pu.engine=xray; uci commit detour; detour sub-update pu >/dev/null; sleep 1
+	XJ=/tmp/detour/engines/pu_sub_eng.json
+	[ "$(jsonfilter -i $XJ -e '@.routing.balancers[0].selector[*]' | tr '\n' ' ')" = "s1 s3 " ] && [ "$(jsonfilter -i $XJ -e '@.observatory.subjectSelector[*]' | tr '\n' ' ')" = "s1 s3 " ] \
+		&& [ "$(jsonfilter -i $XJ -e '@.inbounds[@.tag="check"].settings.accounts[*].user' | grep -c .)" = 4 ] && ok "Xray: balancer and observatory only over the auto ones, check users all" || bad "xray: $(jsonfilter -i $XJ -e '@.routing')"
+	uci -q delete detour.pu.engine; uci commit detour
+fi
+detour sub-select pu_sub '[]' >/dev/null
+[ -z "$(uci -q get detour.pu.manual)" ] && [ "$(names | tr '|' '\n' | grep -c .)" = 5 ] && ok "the old form (a list of the off ones): all in auto again" || bad "reset: $(uci -q get detour.pu.manual)"
 # the "i" of a server: what it is and all its parameters, no secret in it (read access: no secrets)
 I=$(ubus call detour sub_server_info '{"name":"pu_sub","index":0}')
 [ "$(echo "$I" | jsonfilter -e @.name)" = "🇩🇪 DE-1" ] && [ "$(echo "$I" | jsonfilter -e @.server)" = 10.199.1.2 ] && [ "$(echo "$I" | jsonfilter -e @.port)" = 8443 ] \

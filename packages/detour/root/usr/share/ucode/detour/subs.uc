@@ -10,6 +10,7 @@
 //     list exclude 'Russia'            # not servers whose name has one of these words (case does not matter)
 //     option via 'warp1'               # optional: the servers are reached through another exit
 //     list skip '<server key>'         # servers turned off in LuCI (engines.server_key: name|address:port)
+//     list manual '<server key>'       # servers only by hand: out of the automatic choice, can be chosen (the exit's pick)
 //     option max '100'                 # at most this many servers (the first ones of the list); default 100
 //     option engine 'xray'             # singbox (default) | xray: what runs the servers
 // One exit per subscription: an engine whose servers form a group (a working, fast one is picked and
@@ -293,11 +294,21 @@ function apply(c, name, s, etype, all, allnames, meta) {
 		push(outs0, all[i]); push(names0, allnames[i]);
 	}
 	const excluded = length(all) - length(outs0);
+	const manual = {};
+	for (let k in as_list(s.manual)) manual[k] = true;
+	const max0 = int(s.max ?? 100) || 100;
+	// the automatic choice needs a server of its own (within the limit); none: as with none chosen
+	let autos = 0;
+	for (let i = 0; i < length(outs0) && i < max0; i++) if (!manual[engines.server_key(outs0[i], names0[i])]) autos++;
+	if (length(outs0) && !autos) {
+		status(name, false, 0, 'no server in the automatic choice, previous servers kept', 'none_auto', meta.skipped, null, { ua: meta.ua, filtered: meta.filtered, excluded });
+		return { error: 'no server in the automatic choice' };
+	}
 	if (!length(outs0)) {
 		status(name, false, 0, 'no server chosen, previous servers kept', 'none_chosen', meta.skipped, null, { ua: meta.ua, filtered: meta.filtered, excluded });
 		return { error: 'no server chosen' };
 	}
-	const max = int(s.max ?? 100) || 100;
+	const max = max0;
 	const outs = slice(outs0, 0, max), over = length(outs0) - length(outs);
 	// the exit is "<name>_sub" (exits and subscriptions share the UCI namespace), its tun "<name>tun"
 	const xn = name + '_sub';
@@ -399,32 +410,37 @@ function update_locked(name) {
 	return apply(c, name, s, etype, p.outbounds, p.names, meta);
 }
 
-// the choice in LuCI: off = the keys of the servers turned off. From the servers of the last update - no download
+// the choice in LuCI: off = the keys of the servers turned off, manual = those only by hand (not in the automatic choice). From the servers of the last update - no download
 // (a provider may count each one, or allow one device); none kept from before (a first update, another engine
 // chosen since): a full update
-function select_locked(name, off) {
+function select_locked(name, off, manual) {
 	const c = cursor();
 	const s = c.get_all('detour', name);
 	if (s?.['.type'] != 'subscription') return { error: 'no subscription ' + name };
-	if (type(off) != 'array') return { error: 'bad list of servers' };
+	if (type(off) != 'array' || (manual != null && type(manual) != 'array')) return { error: 'bad list of servers' };
 	const etype = (s.engine == 'xray') ? 'xray' : 'singbox';
 	const a = read_all(name + '_sub');
 	const known = {};
 	if (a?.engine == etype) for (let i = 0; i < length(a.outbounds); i++) known[engines.server_key(a.outbounds[i], a.names[i])] = true;
 	const keep = filter(uniq(map(off, (k) => '' + k)), (k) => !a || known[k]);
+	const offk = {};
+	for (let k in keep) offk[k] = true;
+	const hand = filter(uniq(map(manual ?? [], (k) => '' + k)), (k) => !offk[k] && (!a || known[k]));
 	if (a && a.engine == etype && length(keep) >= length(keys(known))) return { error: 'no server chosen' };
+	if (a && a.engine == etype && length(keep) + length(hand) >= length(keys(known))) return { error: 'no server in the automatic choice' };
 	if (length(keep)) c.set('detour', name, 'skip', keep); else c.delete('detour', name, 'skip');
+	if (length(hand)) c.set('detour', name, 'manual', hand); else c.delete('detour', name, 'manual');
 	c.commit('detour');
 	if (a?.engine != etype || s.enabled == '0') return update_locked(name);
 	return apply(c, name, c.get_all('detour', name), etype, a.outbounds, a.names, { skipped: a.skipped ?? 0, filtered: a.filtered ?? 0, ua: a.ua, info: null });
 }
 
-export function select(name, off) {
+export function select(name, off, manual) {
 	if (!match(name ?? '', /^[a-z][a-z0-9_]*$/)) return { error: 'no subscription ' + (name ?? '') };
 	const l = lock(name);
 	if (!l) return { error: 'this subscription is being updated right now' };
 	let r;
-	try { r = select_locked(name, off); } catch (e) { r = { error: 'choice failed: ' + e }; }
+	try { r = select_locked(name, off, manual); } catch (e) { r = { error: 'choice failed: ' + e }; }
 	fs.rmdir(l);
 	return r;
 };

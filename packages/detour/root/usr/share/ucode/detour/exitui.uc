@@ -101,12 +101,15 @@ export function info() {
 				x.subscription = sub;
 				x.pick = e.pick ?? null;
 				const names = read_json(engines.names_file(n)) ?? [];
+				const ml = c.get('detour', sub, 'manual'), hand = {};
+				for (let k in (type(ml) == 'array' ? ml : (ml ? [ ml ] : []))) hand[k] = true;
 				x.servers = [];
 				for (let i, o in outs) {
 					const nm = names[i] ?? null;
 					const sv = server_of(o);
-					push(x.servers, { key: engines.server_key(o, nm), name: nm ?? sprintf('%s:%s', sv.server, sv.port), proto: summary(o), server: sv.server, port: sv.port,
-						chain: links.chain_hosts(o) });
+					const key = engines.server_key(o, nm);
+					push(x.servers, { key, name: nm ?? sprintf('%s:%s', sv.server, sv.port), proto: summary(o), server: sv.server, port: sv.port,
+						chain: links.chain_hosts(o), manual: !!hand[key] });
 				}
 				const st = c.get_all('detour', sub);
 				const ss = read_json(sprintf('%s/subs/%s.status', RUN, sub));
@@ -204,21 +207,23 @@ export function pick(name, key) {
 };
 
 // the choice of a subscription's servers in LuCI: every server the filters let through at the last update, "on"
-// unless turned off (the subscription's list skip); the exit runs only those on
+// unless turned off (the subscription's list skip); the exit runs only those on. mode: auto (in the automatic choice),
+// manual (only when chosen by hand: list manual), off
 export function sub_servers(name) {
 	const c = cursor();
 	const sub = sub_of(c, name);
 	if (!sub) return { error: name + ' is not a subscription exit' };
 	const a = read_json(engines.all_file(name));
 	if (!a) return { name, servers: null };   // not updated since the choice came: the next update keeps them
-	const sk = c.get('detour', sub, 'skip');
-	const off = {};
+	const sk = c.get('detour', sub, 'skip'), ml = c.get('detour', sub, 'manual');
+	const off = {}, hand = {};
 	for (let k in (type(sk) == 'array' ? sk : (sk ? [ sk ] : []))) off[k] = true;
+	for (let k in (type(ml) == 'array' ? ml : (ml ? [ ml ] : []))) hand[k] = true;
 	const out = [];
 	for (let i, o in a.outbounds) {
 		const nm = a.names?.[i] ?? null, sv = server_of(o), key = engines.server_key(o, nm);
 		push(out, { key, name: nm ?? sprintf('%s:%s', sv.server, sv.port), proto: summary(o), server: sv.server, port: sv.port,
-			chain: links.chain_hosts(o), on: !off[key] });
+			chain: links.chain_hosts(o), on: !off[key], mode: off[key] ? 'off' : hand[key] ? 'manual' : 'auto' });
 	}
 	return { name, servers: out, max: int(c.get('detour', sub, 'max') ?? 100) || 100 };
 };
