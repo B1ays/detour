@@ -616,17 +616,6 @@ function load_all(reason) {
 	// its direct flows would stay direct (pinned by podirect), so they are dropped
 	for (let n, id in opened) net.flush_conntrack_policy(id, 0);
 	opened = {};
-	// ad blocking: its answers counted (the reading of the DNS answers runs while it is on), the hosts Detour needs kept
-	// out of its lists (a change: the block files anew - lists_run below, or one of its own)
-	let ads_new = false;
-	try {
-		const ap = ads_policy();
-		adstats.set_on(ap && ap.enabled != '0' && ap.action == 'block');
-		ads_new = autoallow_write();
-		ads_pause_arm();
-	} catch (x) { core.log('ads: ' + x); }
-	try { dnsnames.boot(); } catch (x) { core.log('dns names: ' + x); }
-	try { failed.boot(); } catch (x) { core.log('failed connections: ' + x); }
 	// the rules were rendered with a balanced policy on one exit: evaluate() spreads it again
 	bal = {}; bkey = {}; bshare = {};
 	// the weights from the speed stay (a save in LuCI must not undo them for a while): only those of a policy that is
@@ -700,6 +689,18 @@ function load_all(reason) {
 	}
 	pol_ids = pids; list_pol = lpol;
 	for (let id in drop) ev(sprintf('policy %s lost what it covered: its flows reset (%d)', pol_label(id), net.flush_policy_all(int(id))));
+	// (after the flows of the old ways are reset, right after the rules: until then they keep their old way - UP-02)
+	// ad blocking: its answers counted (the reading of the DNS answers runs while it is on), the hosts Detour needs kept
+	// out of its lists (a change: the block files anew - lists_run below, or one of its own)
+	let ads_new = false;
+	try {
+		const ap = ads_policy();
+		adstats.set_on(ap && ap.enabled != '0' && ap.action == 'block');
+		ads_new = autoallow_write();
+		ads_pause_arm();
+	} catch (x) { core.log('ads: ' + x); }
+	try { dnsnames.boot(); } catch (x) { core.log('dns names: ' + x); }
+	try { failed.boot(); } catch (x) { core.log('failed connections: ' + x); }
 	if (res.dns_restart) dns.restart();
 	// domains taken off a policy (removed, moved, the policy switched off): their addresses leave its sets now, not
 	// after the set's timeout - unless a parent domain still keeps them there

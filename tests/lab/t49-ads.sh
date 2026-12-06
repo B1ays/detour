@@ -85,7 +85,10 @@ blocked() { cl "nslookup $1 192.168.1.1" | grep -q NXDOMAIN && echo yes || echo 
 resolves() { cl "nslookup $1 192.168.1.1" | grep -qE '^Address: [0-9a-f.:]+$' && echo yes || echo no; }
 for mode in off tunnel encrypted; do
 	uci set detour.main.dns=$mode; [ $mode = tunnel ] && uci set detour.main.dns_policy=vpn
-	uci commit detour; ubus call detour reload >/dev/null; lu_wait; sleep 3
+	# reload_config: procd starts or stops dnsproxy with the mode (a reload of the daemon alone does not)
+	uci commit detour; reload_config; sleep 2; ubus call detour reload >/dev/null; lu_wait
+	[ $mode = encrypted ] && { i=0; while [ $i -lt 15 ] && ! pidof dnsproxy >/dev/null; do sleep 1; i=$((i+1)); done; }
+	sleep 3
 	r="$(blocked example.com) $(blocked sub.example.com) $(resolves www.example.com) $(resolves www.example.org) $(blocked example.org)"
 	[ "$r" = "yes yes yes yes yes" ] && ok "dns $mode: example.com and its subdomains blocked, the allowed and the excepted sites open" || bad "dns $mode: $r (example.com sub www.example.com www.example.org example.org)"
 done
