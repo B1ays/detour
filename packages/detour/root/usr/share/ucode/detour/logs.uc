@@ -23,10 +23,24 @@ export function archive() {
 	core.run('rm -rf ' + core.shq(WORK));
 	fs.mkdir(core.RUN); fs.mkdir(WORK, 0700); fs.mkdir(dir, 0700);
 	const files = [];
+	// the subscriptions' addresses: the whole path and query is the secret, short parts too (core.redact takes
+	// only long ones) - anywhere in the archive, the host stays
+	const subs = [];
+	cursor().foreach('detour', 'subscription', (s) => {
+		const m = match(s.url ?? '', /^([a-z]+:\/\/[^\/?#]+)([\/?#].+)$/);
+		if (m && length(m[2]) > 1) push(subs, m);
+	});
+	const unsub = (t) => {
+		for (let m in subs) {
+			t = join(m[1] + '/***', split(t, m[0]));
+			if (length(m[2]) >= 8) t = join('/***', split(t, m[2]));   // the path alone (a log line without the host)
+		}
+		return t;
+	};
 	const put = (f, text) => {
 		const p = dir + '/' + f;
 		if (index(f, '/') > 0) fs.mkdir(dir + '/' + split(f, '/')[0], 0700);
-		fs.writefile(p, text ?? '');
+		fs.writefile(p, unsub(text ?? ''));
 		push(files, f);
 	};
 	const rel = trim(replace(fs.readfile('/etc/openwrt_release') ?? '', /\n/g, ' '));

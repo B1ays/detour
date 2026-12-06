@@ -14,7 +14,7 @@ TG=123456:LABTOKEN_not_a_real_token_t36xxxxxxxxxxxx
 cleanup() {
 	ubus call detour log_level '{"level":"normal"}' >/dev/null
 	uci -q get detour.lg1 >/dev/null && /usr/sbin/detour exit-remove lg1 >/dev/null 2>&1   # its engine, interface, zone, file
-	uci -q delete detour.notify; uci -q delete detour.socks; uci -q delete detour.lg1; uci -q delete detour.lg1_eng; uci -q delete network.lg1; uci commit
+	uci -q delete detour.notify; uci -q delete detour.socks; uci -q delete detour.lgsub; uci -q delete detour.lg1; uci -q delete detour.lg1_eng; uci -q delete network.lg1; uci commit
 	rm -f /etc/detour/engines/lg1.json
 	rm -rf $X /tmp/detour-logs.tar.gz /tmp/detour-backup.bin
 	ubus call detour reload >/dev/null
@@ -29,6 +29,7 @@ UUID=6f1c2a9e-36ab-4c1d-9e2f-0123456789ab   # put through a VLESS link below
 RPK=Zx3PqT7vB9wK2mN5cR8yL1hD4fG6jS0aE3uI7oV9t2Q   # its Reality key
 BPW='lab-backup pw-horse-t36'   # with a space: a quoted value is masked whole, not up to the space
 SPW='t36-socks-pw_7d1e'   # the SOCKS proxy's password (its section stays off)
+SUBP='Ab12Cd34Ef/t36subtok9x'   # a subscription's address: short path parts, too short for the shape rules
 [ -n "$SS" ] && [ -n "$WGK" ] && ok "secrets to look for: ss password, WG key, a VLESS UUID and Reality key, TG token, backup password" || bad "secrets: ss '${SS:+set}' wg '${WGK:+set}'"
 
 echo "== normal: nothing in the verbose log"
@@ -55,6 +56,9 @@ set detour.socks=socks
 set detour.socks.enabled=0
 set detour.socks.username=t36user
 set detour.socks.password=$SPW
+set detour.lgsub=subscription
+set detour.lgsub.url=http://10.0.2.2:8768/$SUBP
+set detour.lgsub.enabled=0
 commit detour
 U
 ubus call detour reload >/dev/null
@@ -92,6 +96,7 @@ for f in README.txt syslog.txt dmesg.txt status.json exits.json components.json 
 done
 [ -z "$miss" ] && ok "all the parts are there" || bad "missing:$miss"
 grep -q 'wgx1' $A/config/network.txt && grep -q "private_key '\*\*\*'" $A/config/network.txt && ok "network config, keys masked" || bad "network.txt"
+grep -qF "url 'http://10.0.2.2:8768/***'" $A/config/detour.txt && ok "subscription address: the host kept, the path masked" || bad "subscription url: $(grep -A2 lgsub $A/config/detour.txt | head -3)"
 ! grep -q 'elements = ' $A/net/nft-detour.txt $A/net/nft-all.txt && grep -q 'set dom4_p' $A/net/nft-detour.txt && ok "nftables: the sets without their elements" || bad "nft: $(grep -c 'elements = ' $A/net/nft-detour.txt) sets with elements"
 grep -q '^### the lists' $A/net/lists.txt && ok "lists.txt: $(grep -c '"name"' $A/net/lists.txt) lists" || bad "no lists.txt"
 grep -q 'flows by mark' $A/net/conntrack.txt && ! grep -q 'dst=' $A/net/conntrack.txt && ok "conntrack: counts, no flows" || bad "conntrack.txt"
@@ -100,7 +105,7 @@ ls $A/config | grep -q '^engine-' && ! ls $A/config | grep -qE 'engine-t(add|mp|
 echo "== no secret anywhere"
 # "what:value" - only "what" is ever printed
 for p in "Shadowsocks password:$SS" "WireGuard key:$WGK" "VLESS UUID:$UUID" "Reality key:$RPK" "Telegram token:$TG" \
-	"backup password:$BPW" "backup password after its space:pw-horse-t36" "SOCKS password:$SPW" "token text:LABTOKEN" "2FA key:JBSWY3DPEHPK3PXP"; do
+	"backup password:$BPW" "backup password after its space:pw-horse-t36" "SOCKS password:$SPW" "token text:LABTOKEN" "2FA key:JBSWY3DPEHPK3PXP" "subscription path:$SUBP" "subscription token:t36subtok9x"; do
 	w=${p%%:*}; s=${p#*:}
 	[ -z "$s" ] && continue
 	h=$(grep -rlF -- "$s" $V $A 2>/dev/null | sed "s#$X/##" | tr '\n' ' ')
