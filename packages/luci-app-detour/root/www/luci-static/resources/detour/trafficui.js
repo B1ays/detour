@@ -61,8 +61,8 @@ return baseclass.extend({
 	periodTabs: function(current, onPick) {
 		const box = E('div', { 'class': 'detour-period' });
 		PERIODS.forEach(function(p) {
-			box.appendChild(E('button', { 'class': 'btn' + (p[0] == current ? ' cbi-button-action' : ''), 'data-period': p[0], 'click': function() {
-				box.querySelectorAll('.btn').forEach(function(b) { b.classList.toggle('cbi-button-action', b.getAttribute('data-period') == p[0]); });
+			box.appendChild(E('button', { 'class': 'btn' + (p[0] == current ? ' cbi-button-action detour-on' : ''), 'aria-pressed': String(p[0] == current), 'data-period': p[0], 'click': function() {
+				box.querySelectorAll('.btn').forEach(function(b) { const on = b.getAttribute('data-period') == p[0]; b.classList.toggle('cbi-button-action', on); b.classList.toggle('detour-on', on); b.setAttribute('aria-pressed', on); });
 				return onPick(p[0]);
 			} }, p[1]));
 		});

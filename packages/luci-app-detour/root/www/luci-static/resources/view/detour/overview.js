@@ -332,7 +332,7 @@ return view.extend({
 		const modes = E('div', { 'class': 'detour-period' });
 		const show = function(m) {
 			self.mode = m;
-			modes.querySelectorAll('.btn').forEach(function(b) { b.classList.toggle('cbi-button-action', b.getAttribute('data-mode') == m); });
+			modes.querySelectorAll('.btn').forEach(function(b) { const on = b.getAttribute('data-mode') == m; b.classList.toggle('cbi-button-action', on); b.classList.toggle('detour-on', on); b.setAttribute('aria-pressed', on); });
 			rate.style.display = m == 'speed' ? '' : 'none';
 			statsPart.style.display = m == 'stats' ? '' : 'none';
 			probes.style.display = m == 'probes' ? '' : 'none';
@@ -341,7 +341,7 @@ return view.extend({
 			if (m == 'speed') self.drawRates(); else if (m == 'stats') self.stats.draw(); else if (probeBox) probeBox.redraw();
 		};
 		[ [ 'speed', _('Speed') ], [ 'stats', _('Statistics') ], [ 'probes', _('Exits') ] ].forEach(function(x) {
-			modes.appendChild(E('button', { 'class': 'btn' + (x[0] == 'speed' ? ' cbi-button-action' : ''), 'data-mode': x[0], 'click': function() { show(x[0]); } }, x[1]));
+			modes.appendChild(E('button', { 'class': 'btn' + (x[0] == 'speed' ? ' cbi-button-action detour-on' : ''), 'aria-pressed': String(x[0] == 'speed'), 'data-mode': x[0], 'click': function() { show(x[0]); } }, x[1]));
 		});
 		this.exitsTraffic = E('div', {}, E('em', {}, _('Loading…')));
 		this.exitsSub = E('div', { 'class': 'cbi-section-descr' });

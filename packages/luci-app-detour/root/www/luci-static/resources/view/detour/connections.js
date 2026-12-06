@@ -78,9 +78,9 @@ return view.extend({
 		const openPart = E('div', {}, [ this.head, this.body ]);
 		const tabs = E('div', { 'class': 'detour-period' });
 		[ [ 'open', _('Open') ], [ 'failed', _('Failed') ] ].forEach(function(x) {
-			tabs.appendChild(E('button', { 'class': 'btn' + (x[0] == 'open' ? ' cbi-button-action' : ''), 'data-tab': x[0], 'click': function() {
+			tabs.appendChild(E('button', { 'class': 'btn' + (x[0] == 'open' ? ' cbi-button-action detour-on' : ''), 'aria-pressed': String(x[0] == 'open'), 'data-tab': x[0], 'click': function() {
 				self.tab = x[0];
-				tabs.querySelectorAll('.btn').forEach(function(b) { b.classList.toggle('cbi-button-action', b.getAttribute('data-tab') == x[0]); });
+				tabs.querySelectorAll('.btn').forEach(function(b) { const on = b.getAttribute('data-tab') == x[0]; b.classList.toggle('cbi-button-action', on); b.classList.toggle('detour-on', on); b.setAttribute('aria-pressed', on); });
 				openPart.style.display = x[0] == 'open' ? '' : 'none';
 				self.fbody.style.display = x[0] == 'failed' ? '' : 'none';
 				// what is known is shown at once, the router is asked after

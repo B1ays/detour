@@ -305,6 +305,15 @@ textarea.detour-code {
 	gap: var(--control-gap, .5rem);
 	margin: .5rem 0 1rem;
 }
+/* the chosen one: marked by Detour itself, not only by the theme's cbi-button-action (some themes draw that like any
+   button) - bold, a thin frame in the text colour on every side (a shadow: the size stays), the others a little muted */
+.detour-period .btn.detour-on {
+	font-weight: 600;
+	box-shadow: inset 0 0 0 1px currentColor;
+	opacity: 1;
+}
+.detour-period .btn:not(.detour-on) { opacity: .75; }
+.detour-period .btn:not(.detour-on):hover { opacity: 1; }
 .detour-share {
 	width: 8rem;
 	max-width: 100%;

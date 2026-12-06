@@ -184,7 +184,7 @@ return view.extend({
 	drawStats: function() {
 		const self = this, st = this.st, s = st.stats || { q: 0, b: 0, bars: [], top: [], devices: [] };
 		const tabs = E('div', { 'class': 'detour-period' }, PERIODS.map(function(p) {
-			return E('button', { 'class': 'btn' + (p[0] == self.period ? ' cbi-button-action' : ''), 'click': function() {
+			return E('button', { 'class': 'btn' + (p[0] == self.period ? ' cbi-button-action detour-on' : ''), 'aria-pressed': String(p[0] == self.period), 'click': function() {
 				self.period = p[0]; return self.refresh();
 			} }, p[1]);
 		}));
