@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import { cursor } from 'uci';
 import { run, shq, log, vlog, PERSIST, RUN } from 'detour.core';
 import * as P from 'detour.warppool';
+import * as MK from 'detour.warpmask';
 
 const SCAN_TABLE = 31999, SCAN_PREF = 90, NFT_T = 'inet detour';
 const LOCK = RUN + '/warp-pick.lock';
@@ -214,6 +215,65 @@ function scan(t, s, st, current, need, t_end, all) {
 	return res;
 }
 
+// the masking (warpmask.uc): no address passed in this run - try the next variants on the scanner tunnel, first the
+// addresses that got no handshake (the masking may be why), a few fresh ones besides; the first variant that gets
+// a passing point is kept: into the live tunnel's device and UCI, the router's start for new exits. Variants
+// already tried from the same masking (a day) are skipped: a run may cover only a part (its own budget, until)
+//   -> { from, to (null: none passed), tried, results, passes }
+function tune(t, s, st, results, until) {
+	const cur = MK.current(t.name, t.iface);
+	const res = { from: MK.label(cur), to: null, tried: 0, results: [], passes: [] };
+	const sample = [], seen = {};
+	const add = (x) => { const k = x.host + ':' + x.port; if (x.host && !seen[k] && length(sample) < 4) { seen[k] = 1; push(sample, x); } };
+	for (let r in results) if (r.verdict == 'none' && length(sample) < 3) add(P.parse_key(r.endpoint));
+	for (let c in candidates(t, s, st, null, false, false)) add(c);
+	if (!length(sample)) return res;
+	const prev = st.tune;
+	const tried = (prev?.from == res.from && time() - (prev.at ?? 0) < 86400) ? [ ...(prev.tried ?? []) ] : [];
+	const up = side_up(t);
+	if (up.error) { res.error = up.error; return res; }
+	const packets = {};
+	let win = null;
+	try {
+		for (let v in MK.ladder(cur)) {
+			if (index(tried, MK.label(v)) >= 0) continue;
+			if (time() >= until) break;
+			packets[v.i1] ??= MK.i1_packet(v.i1, run, shq);
+			if (!packets[v.i1]) continue;
+			if (run(sprintf('awg set %s jc %d jmin %d jmax %d i1 %s', shq(up.dev), v.jc, v.jmin, v.jmax, shq(packets[v.i1]))).code != 0) continue;
+			res.tried++;
+			let all = true;
+			for (let a in sample) {
+				if (time() >= until) { all = false; break; }
+				side_route(up.dev);
+				const r = try_one(t, up.dev, s, a.host, a.port, true);
+				push(res.results, { variant: MK.label(v), endpoint: P.key(r), verdict: r.verdict, colo: r.colo, country: r.country });
+				vlog('warp', sprintf('%s masking %s: %s -> %s %s', t.name, MK.label(v), P.key(r), r.verdict, r.colo ?? ''));
+				if (r.verdict == 'pass') { win = v; push(res.passes, r); break; }
+			}
+			if (win) break;
+			if (all) push(tried, MK.label(v));
+		}
+	}
+	catch (x) { res.error = '' + x; }
+	side_down(up.dev);
+	if (!win) { st.tune = { from: res.from, tried, at: time(), failed: time() }; return res; }
+	// into the live device (the next handshake uses it: the move re-creates its peer) and UCI (the next ifup)
+	run(sprintf('awg set %s jc %d jmin %d jmax %d i1 %s', shq(t.dev), win.jc, win.jmin, win.jmax, shq(packets[win.i1])));
+	const c = cursor();
+	for (let k, v in MK.options(win, packets[win.i1])) c.set('network', t.iface, k, v);
+	c.commit('network');
+	c.set('detour', t.name, 'warp_i1', win.i1);
+	c.commit('detour');
+	MK.remember(win);
+	st.tune = null;
+	// the addresses did not fail - the masking did: what the pool counted against them goes
+	for (let x in st.entries) x.fails = 0;
+	for (let r in res.passes) P.apply(st.entries, s, r, time());
+	res.to = MK.label(win);
+	return res;
+}
+
 // waits for a run of the daemon (by hand) up to <wait> s
 function lock(wait) {
 	const until = time() + wait;
@@ -252,16 +312,16 @@ function tend_locked(t, s, opts) {
 	if (cur.ok) P.apply(st.entries, s, { host: t.host, port: t.port, verdict: fine ? 'pass' : 'filtered', colo: cur.colo, country: cur.country, src: 'live' }, now);
 	else push(live, { host: t.host, port: t.port, verdict: handshake(t, t.dev) > now - 180 ? 'hs' : 'none' });
 
-	// into the live tunnel, checked: the pool's best first
-	const move_to = function(list, why) {
+	// into the live tunnel, checked: the pool's best first. excluded: a point the filters exclude is taken too
+	const move_to = function(list, why, excluded, until) {
 		for (let x in list) {
-			if (time() >= t_end) break;
+			if (time() >= (until ?? t_end)) break;
 			const r = try_one(t, t.dev, s, x.host, x.port, false);
 			r.src = x.src;
 			push(live, r);
 			if (r.verdict == 'pass') P.apply(st.entries, s, r, time());   // the failover target counts now: the scan below must see it
 			vlog('warp', sprintf('%s %s %s:%d -> %s %s', name, why, x.host, x.port, r.verdict, r.colo ?? ''));
-			if (r.verdict != 'pass') continue;
+			if (r.verdict != 'pass' && !(excluded && r.verdict == 'filtered')) continue;
 			persist(t, x.host, x.port);
 			write_colo(name, r.colo, r.country);
 			log(sprintf('WARP %s: %s -> %s:%d (colo %s)', name, cur.colo ?? 'no answer', x.host, x.port, r.colo));
@@ -289,11 +349,30 @@ function tend_locked(t, s, opts) {
 			if (sc.outage) out.outage = true;
 			done = move_to(P.usable(st.entries, current), 'failover');
 		}
-		if (!done) {
-			// nothing better: a point the filters exclude that works beats a dead tunnel; else back where it was
+		// nothing passed: perhaps the masking - its variants on the scanner, with their own time
+		if (!done && s.mask_auto && t.tool == 'awg' && out.scan_ran
+				&& (opts.tune || !st.tune?.failed || time() - st.tune.failed >= s.tune_every)) {
+			const tu = tune(t, s, st, out.results ?? [], max(t_end, time()) + s.tune_budget);
+			out.mask = { from: tu.from, to: tu.to, tried: tu.tried, error: tu.error };
+			out.mask_results = tu.results;
+			if (tu.to) { out.outage = false; done = move_to(P.usable(st.entries, current), 'failover', false, time() + 30); }
+		}
+		// nothing passes the filters and the live tunnel is dead: a point the filters exclude that works beats it
+		// (the addresses the scan found leading there, in the order found); the next checks keep looking for a
+		// point that passes. The live tunnel on such a point already: it stays there
+		if (!done && !cur.ok) {
+			const ex = filter(out.results ?? [], (r) => r.verdict == 'filtered');
+			// its own time: the scan before it may have used up the run's budget (each try takes a few seconds)
+			if (length(ex) && move_to(map(ex, (r) => P.parse_key(r.endpoint)), 'excluded', true, max(t_end, time()) + 30))
+				out.note = sprintf('only points the filters exclude answered: on %s until another one does', out.colo ?? '?');
+		}
+		if (!done && !out.moved) {
 			set_endpoint(t, t.dev, t.host, t.port);
 			write_colo(name, cur.ok ? cur.colo : null, cur.country);
+			const ex = filter(out.results ?? [], (r) => r.verdict == 'filtered');
 			out.note = cur.ok ? sprintf('no endpoint outside the filters answered (%s)', P.why_not(s, cur.colo, cur.country))
+				: length(ex) ? sprintf('the tunnel does not answer, and the %d addresses that do lead only to points the filters exclude (%s)',
+					length(ex), join(', ', uniq(map(ex, (r) => r.colo ?? '?'))))
 				: 'no endpoint answered through the tunnel';
 		}
 	}
@@ -307,7 +386,8 @@ function tend_locked(t, s, opts) {
 		if (sc.error) out.note = sc.error;
 		if (sc.outage) out.outage = true;
 	}
-	if (P.settle(st.entries, s, live, time()) == 'outage') out.outage = true;
+	// the live tunnel's tries got no handshake: an outage only if the scan did not reach WARP either
+	if (P.settle(st.entries, s, live, time()) == 'outage' && !out.scan_ran) out.outage = true;
 	const pr = P.prune(st.entries, s, time(), out.endpoint);
 	st.entries = pr.pool;
 	out.dropped += length(pr.dropped);
@@ -317,7 +397,8 @@ function tend_locked(t, s, opts) {
 	return out;
 }
 
-// opts: { force: move even when fine, scan: scan now, use: 'ip:port' into the live tunnel, drop: 'ip:port' out of the pool }
+// opts: { force: move even when fine, scan: scan now, tune: try the masking now if nothing passes (not waiting for
+// warp_tune_every), use: 'ip:port' into the live tunnel, drop: 'ip:port' out of the pool }
 // -> { colo, country, endpoint, moved, from, pool, scanned, added, dropped, note, results }
 export function tend(name, opts) {
 	opts ??= {};
@@ -343,8 +424,9 @@ export function state(name) {
 	try { last = json(fs.readfile(sprintf('%s/warp-pick-%s.json', RUN, name))); } catch (x) { }
 	return { name, endpoint: sprintf('%s:%d', t.host, t.port), colo: length(cf[0]) ? cf[0] : null, country: cf[1] ?? null,
 		scan: st.scan ?? 0, busy: fs.access(LOCK) ? true : false,
-		last: last ? { results: last.results ?? [], note: last.note, outage: last.outage ?? false, moved: last.moved ?? false } : null,
+		last: last ? { results: last.results ?? [], note: last.note, outage: last.outage ?? false, moved: last.moved ?? false, mask_results: last.mask_results ?? [] } : null,
 		settings: { colo: s.colo, xcolo: s.xcolo, country: s.country, xcountry: s.xcountry, size: s.size, min: s.min, check: s.check, scan_every: s.scan_every },
+		mask: t.tool == 'awg' ? { auto: s.mask_auto, ...MK.current(name, t.iface), last: last?.mask ?? null, tune: st.tune ?? null } : null,
 		entries: map(P.sorted(st.entries), (x) => ({ endpoint: P.key(x), colo: x.colo, country: x.country, ms: x.ms, loss: x.loss, ok: x.ok, seen: x.seen, fails: x.fails ?? 0, src: x.src })) };
 };
 

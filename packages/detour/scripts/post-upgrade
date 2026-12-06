@@ -30,6 +30,15 @@ if [ -n "$(uci -q get detour.notify.event)" ]; then
 		uci set detour.notify.ev_rev=4; uci commit detour
 	fi
 fi
+# WARP masking picked by itself (0.6.7): said outright for the exits Detour registered before it, so the exit's
+# dialog and the daemon agree (an imported config keeps its masking: no registration file, nothing set)
+ch=''
+for f in /etc/detour/warp/*.json; do
+	n=$(basename "$f" .json)
+	[ "$(uci -q get detour.$n.warp)" = 1 ] && [ -z "$(uci -q get detour.$n.warp_mask_auto)" ] || continue
+	uci set detour.$n.warp_mask_auto=1; ch=1
+done
+[ -n "$ch" ] && uci commit detour
 # cron: watchdog (hung daemon) and the nightly update of big lists - one managed block
 mkdir -p /etc/crontabs
 sed -i '\#/usr/libexec/detour/#d' /etc/crontabs/root 2>/dev/null

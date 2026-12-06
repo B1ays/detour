@@ -1588,7 +1588,12 @@ function warp_done(e, code) {
 		ev(sprintf('WARP %s moved to %s (colo %s, was %s)', e.name, r.endpoint, r.colo, r.from ?? '?'));
 		tell('switch', 'warp:' + e.name, sprintf(_('WARP %s moved to the Cloudflare point %s (it was %s)'), watch.q(e.label ?? e.name), r.colo, r.from ?? _('no answer')));
 	}
-	else if (r?.note) ev(sprintf('WARP %s: %s', e.name, r.note));
+	if (r?.mask?.to) {
+		ev(sprintf('WARP %s: masking %s -> %s (%d variants tried)', e.name, r.mask.from, r.mask.to, r.mask.tried ?? 0));
+		tell('switch', 'warpmask:' + e.name, sprintf(_('WARP %s: the provider stopped letting the masking %s through, picked %s'), watch.q(e.label ?? e.name), r.mask.from, r.mask.to));
+	}
+	else if (r?.mask) ev(sprintf('WARP %s: masking %s - %s', e.name, r.mask.from ?? '?', r.mask.error ?? sprintf('%d variants tried, none passed', r.mask.tried ?? 0)));
+	if (r?.note) ev(sprintf('WARP %s: %s', e.name, r.note));
 	if (r?.scan_ran) ev(sprintf('WARP %s: pool scan, %d tried, %d added, %d dropped, %d in the pool', e.name, r.scanned, r.added ?? 0, r.dropped ?? 0, r.pool ?? 0));
 	if (r?.outage) ev(sprintf('WARP %s: no address answered - WARP seems unreachable, the pool is kept', e.name));
 	if (r && !r.error && !r.outage && r.pool == 0) ev(sprintf('WARP %s: no address in the pool passes the filters', e.name));

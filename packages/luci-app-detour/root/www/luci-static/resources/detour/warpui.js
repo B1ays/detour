@@ -60,6 +60,14 @@ function lastRun(l) {
 		}))
 	]);
 }
+// "Masking: Jc 8, I1 QUIC, picked automatically" (+ the variants tried that found none)
+function maskLine(m) {
+	if (!m) return '';
+	const v = _('Jc %d, I1 %s').format(m.jc, String(m.i1 || '').toUpperCase());
+	const t = m.tune;
+	return E('p', {}, [ _('Masking: %s, %s.').format(v, m.auto ? _('picked automatically') : _('set by hand')),
+		(m.auto && t && t.failed) ? E('span', { 'class': 'detour-bad' }, ' ' + N_((t.tried || []).length, 'Tried %d other variant %s - none got through.', 'Tried %d other variants %s - none got through.').format((t.tried || []).length, ago(t.failed))) : '' ]);
+}
 function busy(btn, on) { btn.disabled = on; btn.classList.toggle('spinning', on); }
 function sleep(ms) { return new Promise(function(r) { window.setTimeout(r, ms); }); }
 
@@ -128,6 +136,7 @@ return baseclass.extend({
 					filt.length ? _('Filters: %s.').format(filt.join('; ')) : _('No filters: any point.') ]),
 				(p.entries || []).length ? E('table', { 'class': 'table' }, rows)
 					: E('p', { 'class': 'detour-muted' }, _('The pool is empty: no address that passes the filters was found yet.')),
+				maskLine(p.mask),
 				lastRun(p.last),
 				E('p', { 'class': 'detour-muted' }, _('When the point is wrong or the tunnel stops, Detour moves to the best address of the pool (a few seconds). The pool is refilled through a second tunnel with the same key - the working one is not interrupted. Last scan: %s.').format(ago(p.scan))));
 			status.replaceChildren((p.running || p.queued) ? E('em', {}, p.running == x.name ? _('Checking and scanning now (up to a few minutes)…') : _('Waiting for another WARP exit\'s check…')) : '');
@@ -167,11 +176,15 @@ return baseclass.extend({
 		const proto = E('select', { 'class': 'cbi-input-select' }, [
 			E('option', { 'value': 'wg', 'selected': isAwg ? null : '' }, 'WireGuard'),
 			E('option', { 'value': 'awg', 'selected': isAwg ? '' : null }, _('AmneziaWG (masking)')) ]);
+		// the masking: picked by the router itself (auto) or one I1 profile kept as it is
+		const ma = g('warp_mask_auto'), mi = g('warp_i1');
+		const mask0 = !isAwg ? 'auto' : ma == '1' ? 'auto' : (ma == '0' && mi) ? mi : '';
 		const mask = E('select', { 'class': 'cbi-input-select' }, [
-			E('option', { 'value': '' }, isAwg ? _('keep the current one') : 'QUIC'),
+			mask0 === '' ? E('option', { 'value': '' }, _('keep the current one')) : '',
+			E('option', { 'value': 'auto' }, _('Pick automatically')),
 			E('option', { 'value': 'quic' }, 'QUIC'), E('option', { 'value': 'dns' }, 'DNS'), E('option', { 'value': 'stun' }, 'STUN') ]);
-		if (!isAwg) mask.removeChild(mask.options[1]);
-		const maskRow = row(_('Imitation packet (I1)'), mask, _('What the first packet looks like to the provider. If WARP stops shaking hands, try another one.'));
+		mask.value = mask0;
+		const maskRow = row(_('Masking'), mask, _('Automatically: when WARP stops answering, the router tries more junk packets and other imitation packets (I1: QUIC, DNS, STUN) and keeps the first that gets through. A profile chosen by hand is kept as it is.'));
 		const showMask = function() { maskRow.style.display = proto.value == 'awg' ? '' : 'none'; };
 		proto.addEventListener('change', showMask);
 		showMask();
@@ -229,8 +242,8 @@ return baseclass.extend({
 			// after the UCI apply: the protocol / I1 change (the router rebuilds the interface)
 			after: function() {
 				const awg = proto.value == 'awg';
-				if (awg == isAwg && !(awg && mask.value)) return Promise.resolve();
-				return callProto(x.name, awg, awg ? (mask.value || (isAwg ? '' : 'quic')) : '').then(function(r) {
+				if (awg == isAwg && !(awg && mask.value != mask0)) return Promise.resolve();
+				return callProto(x.name, awg, awg ? (mask.value || 'auto') : '').then(function(r) {
 					if (!r || r.error) throw new Error((r && r.error) || _('No answer from the router'));
 				});
 			}

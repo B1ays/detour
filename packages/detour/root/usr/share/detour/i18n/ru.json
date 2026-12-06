@@ -36,6 +36,7 @@
 	"The subscription %s: %d%% of the traffic used (%s of %s)": "Подписка %s: израсходовано %d%% трафика (%s из %s)",
 	"There is no previous one, the list is empty for now": "Прежнего нет, список пока пуст",
 	"WARP %s moved to the Cloudflare point %s (it was %s)": "WARP %s перешёл на точку Cloudflare %s (была %s)",
+	"WARP %s: the provider stopped letting the masking %s through, picked %s": "WARP %s: провайдер перестал пропускать маскировку %s, подобрана %s",
 	"could not download from %s": "не удалось скачать с %s",
 	"could not download the v2fly category %s": "не удалось скачать категорию v2fly %s",
 	"its policy %s is gone": "его политики %s больше нет",

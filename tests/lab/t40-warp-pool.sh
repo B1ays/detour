@@ -3,6 +3,7 @@
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 cat > /tmp/t40.uc <<'EOF'
 import * as P from 'detour.warppool';
+import * as MK from 'detour.warpmask';
 const s = P.settings_of({}, {});
 const s2 = P.settings_of({ warp_colo: 'hel arn', warp_exclude_country: 'SE' }, {});
 const s3 = P.settings_of({ warp_country: 'FI', warp_pool: '2' }, { warp_bad_colo: 'DME WAW' });
@@ -44,6 +45,14 @@ out.outage = P.settle(p5, s, [ { host: '5.5.5.5', port: 500, verdict: 'none' }, 
 out.outage_fails = p5[0].fails;
 out.real = P.settle(p5, s, [ { host: '5.5.5.5', port: 500, verdict: 'none' }, { host: '6.6.6.6', port: 500, verdict: 'hs' } ], 1200);
 out.real_drop = p5[0].drop;
+// masking variants (warpmask.uc): more junk with the same I1 first, then the other profiles; nothing repeats
+const lad = MK.ladder({ jc: 4, jmin: 40, jmax: 70, i1: 'quic' });
+out.lad = map(lad, MK.label);
+out.lad_top = map(MK.ladder({ jc: 64, jmin: 40, jmax: 70, i1: 'stun' }), MK.label);
+const o = MK.options({ jc: 8, jmin: 40, jmax: 70 }, '<b 0x01>');
+out.opt = [ o.awg_jc, o.awg_s1, o.awg_h4, o.awg_i1 ];
+out.valid_bad = MK.valid({ jc: 8, jmin: 80, jmax: 70, i1: 'quic' });
+out.valid_i1 = MK.valid({ jc: 8, jmin: 40, jmax: 70, i1: 'sip' });
 printf('%J\n', out);
 EOF
 R=$(ucode /tmp/t40.uc 2>&1); rm -f /tmp/t40.uc
@@ -63,4 +72,9 @@ j() { echo "$R" | jsonfilter -e "$1" 2>/dev/null; }
 [ "$(j '@.usable[0]')" = 2.2.2.4:500 ] && ok "failover list skips the current one" || bad "usable: $R"
 [ "$(j @.outage)" = outage ] && [ "$(j @.outage_fails)" = 1 ] && ok "no handshake at all: an outage, nothing counted" || bad "outage: $R"
 [ "$(j @.real)" = applied ] && [ "$(j @.real_drop)" = fails ] && ok "another address shook hands: the failure counts" || bad "real failure: $R"
+[ "$(j '@.lad[0]')" = "Jc 8, I1 quic" ] && [ "$(j '@.lad[3]')" = "Jc 64, I1 quic" ] && [ "$(j '@.lad[4]')" = "Jc 4, I1 dns" ] \
+	&& [ "$(j '@.lad[14]')" = "" ] && [ "$(j '@.lad[13]')" = "Jc 64, I1 stun" ] && ok "masking ladder: Jc up first, then the other I1" || bad "ladder: $R"
+[ "$(j '@.lad_top[0]')" = "Jc 64, I1 quic" ] && [ "$(j '@.lad_top[2]')" = "" ] && ok "at the top Jc only the other I1 are left" || bad "ladder top: $R"
+[ "$(j '@.opt[0]')" = 8 ] && [ "$(j '@.opt[1]')" = 0 ] && [ "$(j '@.opt[2]')" = 4 ] && [ "$(j '@.opt[3]')" = "<b 0x01>" ] && ok "variant -> UCI: S/H stay WARP's" || bad "options: $R"
+[ "$(j @.valid_bad)" = false ] && [ "$(j @.valid_i1)" = false ] && ok "bad remembered variants are refused" || bad "valid: $R"
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

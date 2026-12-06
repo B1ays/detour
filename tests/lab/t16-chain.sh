@@ -57,7 +57,8 @@ R=$(detour warp-register warpa api=http://10.0.2.2:8767/v0a2158 peer=$SPUB awg=1
 echo "$R" | grep -q exit_id && ok "registered" || bad "register: $R"
 [ "$(uci -q get network.warpa.proto)" = amneziawg ] && ok "proto amneziawg" || bad "proto"
 [ "$(uci show network | grep -c '=amneziawg_warpa$')" = 1 ] && ok "peer section amneziawg_warpa" || bad "peer section"
-[ "$(uci -q get network.warpa.awg_jc)" = 4 ] && ok "junk packets Jc 4" || bad "jc"
+JC=$(uci -q get network.warpa.awg_jc); [ "${JC:-0}" -ge 1 ] && [ "$(uci -q get network.warpa.awg_s1)" = 0 ] && [ "$(uci -q get network.warpa.awg_h4)" = 4 ] && ok "junk packets Jc $JC, WARP's S/H" || bad "jc $JC"
+[ "$(uci -q get detour.warpa.warp_mask_auto)" = 1 ] && [ "$(uci -q get detour.warpa.warp_i1)" = quic ] && ok "masking picked automatically, starts from I1 quic" || bad "mask auto: $(uci -q get detour.warpa.warp_mask_auto) $(uci -q get detour.warpa.warp_i1)"
 uci -q get network.warpa.awg_i1 > /tmp/warpa.i1 && grep -q '^<b 0xc' /tmp/warpa.i1 && ok "I1 is a QUIC long header (decoded on the PC)" || bad "i1: $(cat /tmp/warpa.i1 | cut -c1-40)"
 detour warp-unregister warpa >/dev/null
 xclear; echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

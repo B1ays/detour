@@ -6,7 +6,8 @@
 // Settings of a WARP exit (detour.<exit>, the old global main.warp_* still count when an exit has none):
 //   warp_colo / warp_exclude_colo (default DME) / warp_country / warp_exclude_country - lists
 //   warp_pool (size, 6), warp_pool_min (refill below it, 3), warp_check (s, 900), warp_scan_every (s, 21600),
-//   warp_ports (list), warp_budget (s a scan may take, 150)
+//   warp_ports (list), warp_budget (s a scan may take, 150); the masking (warpmask.uc): warp_mask_auto,
+//   warp_tune_budget (s the trying of masking variants may take, 90), warp_tune_every (s between tries that found none, 1800)
 'use strict';
 
 import * as fs from 'fs';
@@ -45,6 +46,9 @@ export function settings_of(e, m) {
 		check: num(e.warp_check ?? m.warp_check, 900, 0, 86400),
 		scan_every: num(e.warp_scan_every, 21600, 600, 7 * 86400),
 		budget: num(e.warp_budget ?? m.warp_pick_budget, 150, 20, 900),
+		mask_auto: e.warp_mask_auto == '1',
+		tune_budget: num(e.warp_tune_budget, 90, 20, 600),
+		tune_every: num(e.warp_tune_every ?? m.warp_tune_every, 1800, 60, 86400),
 		ports: length(ports) ? map(ports, (p) => int(p)) : PORTS,
 		// lab: fixed candidate hosts, the probe URLs and the ping target inside the lab "WARP"
 		hosts: as_list(m.warp_hosts),
@@ -57,7 +61,10 @@ export function settings(name) {
 	const c = cursor();
 	const e = c.get_all('detour', name);
 	if (e?.['.type'] != 'exit' || e.warp != '1') return null;
-	return settings_of(e, c.get_all('detour', 'main'));
+	const s = settings_of(e, c.get_all('detour', 'main'));
+	// not set: picked for the exits Detour registered (an imported config keeps the masking it came with)
+	if (e.warp_mask_auto == null) s.mask_auto = !!fs.access(sprintf('%s/warp/%s.json', PERSIST, name));
+	return s;
 };
 
 // does a point pass the exit's filters? (an unknown country passes the exclusions, not an "only these")

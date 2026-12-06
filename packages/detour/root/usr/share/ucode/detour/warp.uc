@@ -9,6 +9,8 @@ import * as fs from 'fs';
 import { cursor } from 'uci';
 import { run, shq, log, load, PERSIST, RUN, M_UNDERLAY, lan_zones } from 'detour.core';
 import { dev_up } from 'detour.net';
+import * as MK from 'detour.warpmask';
+
 
 export const API = 'https://api.cloudflareclient.com/v0a2158';
 const UA = 'okhttp/3.12.1', CV = 'a-6.10-2158';
@@ -156,11 +158,12 @@ export function register(opts) {
 	c.set('network', name, 'addresses', [ v4 + '/32' ]);
 	c.set('network', name, 'mtu', '1280');
 	c.set('network', name, 'fwmark', sprintf('0x%x', M_UNDERLAY));
-	if (opts.awg) {   // stock WARP masking: junk packets + I1 = a real QUIC Initial (warp-i1); kmod-amneziawg needed
-		for (let k, v in { awg_jc: '4', awg_jmin: '40', awg_jmax: '70', awg_s1: '0', awg_s2: '0', awg_h1: '1', awg_h2: '2', awg_h3: '3', awg_h4: '4' })
-			c.set('network', name, k, v);
-		const i1 = trim(run('/usr/libexec/detour/warp-i1 ' + shq(opts.mask ?? 'quic')).out);
-		if (match(i1, /^(<(b 0x[0-9a-fA-F]+|r [0-9]+)>)+$/)) c.set('network', name, 'awg_i1', i1);
+	// AmneziaWG masking (kmod-amneziawg): where this router's last working variant left off (warpmask.uc), then picked
+	// by itself when WARP stops answering; an I1 profile given here is kept as it is
+	const mv = MK.start();
+	if (opts.mask) mv.i1 = opts.mask;
+	if (opts.awg) {
+		for (let k, v in MK.options(mv, MK.i1_packet(mv.i1, run, shq))) c.set('network', name, k, v);
 	}
 	const ps = (opts.awg ? 'amneziawg_' : 'wireguard_') + name;
 	const psec = c.add('network', ps);
@@ -180,6 +183,8 @@ export function register(opts) {
 	c.set('detour', name, 'label', 'WARP ' + name);
 	c.set('detour', name, 'probe', opts.probe ?? 'https://1.1.1.1/cdn-cgi/trace');
 	c.set('detour', name, 'warp', '1');
+	c.set('detour', name, 'warp_mask_auto', opts.mask ? '0' : '1');
+	if (opts.awg) c.set('detour', name, 'warp_i1', mv.i1);
 	c.commit('network'); c.commit('firewall'); c.commit('detour');
 	run('/etc/init.d/network reload; fw4 -q reload');
 	log(sprintf('WARP %s registered (exit id %d)', name, id));
@@ -232,12 +237,13 @@ export function unregister(name) {
 };
 
 // WireGuard <-> AmneziaWG of a WARP exit (same key, same registration): the netifd proto and its peer section
-// type change; AmneziaWG gets the stock WARP masking (junk Jc 4 / 40-70, H1-H4 = 1-4) and an I1 imitation packet
-// made by warp-i1 (quic | dns | stun). An AmneziaWG exit given only a new I1 profile keeps its other values.
+// type change; AmneziaWG gets the masking this router starts from (warpmask.uc) and an I1 imitation packet made by
+// warp-i1 (quic | dns | stun). An AmneziaWG exit given only a new I1 profile keeps its other values; a profile given
+// by hand stops the picking (warp_mask_auto 0), mask 'auto' starts it again.
 export function set_proto(name, awg, mask) {
 	const c = cursor();
 	if (c.get('detour', name) != 'exit' || c.get('detour', name, 'warp') != '1') return { error: 'no WARP exit ' + name };
-	if (mask != null && index([ 'quic', 'dns', 'stun' ], mask) < 0) return { error: 'I1 profile: quic, dns or stun' };
+	if (mask != null && index([ ...MK.I1S, 'auto' ], mask) < 0) return { error: 'I1 profile: quic, dns, stun or auto' };
 	if (awg && !fs.access('/usr/bin/awg')) return { error: 'AmneziaWG is not installed (kmod-amneziawg, amneziawg-tools)' };
 	const iface = c.get('detour', name, 'iface') ?? name;
 	const was = c.get('network', iface, 'proto');
@@ -255,13 +261,19 @@ export function set_proto(name, awg, mask) {
 		c.set('network', iface, 'proto', want);
 	}
 	if (awg) {
-		for (let k, v in { awg_jc: '4', awg_jmin: '40', awg_jmax: '70', awg_s1: '0', awg_s2: '0', awg_h1: '1', awg_h2: '2', awg_h3: '3', awg_h4: '4' })
+		const mv = (want != was) ? MK.start() : MK.current(name, iface);
+		if (mask != null && mask != 'auto') mv.i1 = mask;
+		const opts = MK.options(mv, null);
+		for (let k, v in opts)
 			if (want != was || c.get('network', iface, k) == null) c.set('network', iface, k, v);
-		if (want != was || mask != null) {
-			const i1 = trim(run('/usr/libexec/detour/warp-i1 ' + shq(mask ?? 'quic')).out);
-			if (!match(i1, /^(<(b 0x[0-9a-fA-F]+|r [0-9]+)>)+$/)) return { error: 'warp-i1 made no packet' };
+		if (want != was || (mask != null && mask != 'auto')) {
+			const i1 = MK.i1_packet(mv.i1, run, shq);
+			if (!i1) return { error: 'warp-i1 made no packet' };
 			c.set('network', iface, 'awg_i1', i1);
+			c.set('detour', name, 'warp_i1', mv.i1);
 		}
+		if (mask != null) c.set('detour', name, 'warp_mask_auto', mask == 'auto' ? '1' : '0');
+		c.commit('detour');
 	}
 	else for (let k in [ 'jc', 'jmin', 'jmax', 's1', 's2', 'h1', 'h2', 'h3', 'h4', 'i1', 'i2', 'i3', 'i4', 'i5' ]) c.delete('network', iface, 'awg_' + k);
 	c.commit('network');

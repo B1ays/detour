@@ -123,6 +123,31 @@ echo "$R" | grep -q 'no endpoint outside the filters' && [ "$(echo "$R" | jsonfi
 [ "$(curl -s -m 5 --interface wd http://198.51.100.80/cdn-cgi/trace | sed -n 's/^warp=//p')" = on ] && ok "tunnel still works" || bad "tunnel broken"
 inpool 10.199.4.2:51820 && bad "address now on DME still in the pool" || ok "address that drifted to DME left the pool"
 
+echo "== the live tunnel dead, only DME answers: onto DME rather than no tunnel"
+SP=$(jsonfilter -i /etc/detour/warp/wd.json -e '@.peer')
+# the servers forget the client (else their keepalives roam the tunnel back), the tunnel points at nothing
+for N in 3 4; do ip netns exec ex$N wg set wgex peer "$CPUB" remove; ip netns exec ex$N wg set wgex peer "$CPUB" allowed-ips 0.0.0.0/0; done
+wg set wd peer "$SP" remove; wg set wd peer "$SP" endpoint 10.199.9.9:51820 allowed-ips 0.0.0.0/0 persistent-keepalive 25
+uci set network.@wireguard_wd[0].endpoint_host=10.199.9.9; uci commit network; sleep 2
+[ -z "$(curl -s -m 4 --interface wd http://198.51.100.80/cdn-cgi/trace)" ] && ok "the live tunnel is dead" || bad "the live tunnel still answers"
+# the DME address found first, then dead ones until the scan's budget (20 s) is gone: the move must still get its time
+uci set detour.main.warp_hosts='10.199.4.2 10.199.9.1 10.199.9.2 10.199.9.3 10.199.9.4 10.199.9.5'; uci set detour.wd.warp_budget=20; uci commit detour
+R=$(detour warp-pick wd)
+uci set detour.main.warp_hosts=10.199.4.2; uci -q delete detour.wd.warp_budget; uci commit detour
+echo "$R" | grep -q '"moved": true' && [ "$(echo "$R" | jsonfilter -e '@.colo')" = DME ] && echo "$R" | grep -q 'only points the filters exclude answered' \
+	&& ok "moved to a DME address that works" || bad "dead + DME: $R"
+echo "$R" | grep -q '"outage": true' && bad "reported as an outage: $R" || ok "not an outage (addresses answered)"
+[ "$(curl -s -m 5 --interface wd http://198.51.100.80/cdn-cgi/trace | sed -n 's/^warp=//p')" = on ] && ok "tunnel works again" || bad "tunnel still dead"
+[ "$(uci -q get network.@wireguard_wd[0].endpoint_host)" != 10.199.9.9 ] && ok "the dead address left UCI" || bad "uci still on the dead address"
+R=$(detour warp-pick wd); echo "$R" | grep -q 'no endpoint outside the filters' && echo "$R" | grep -q '"colo": "DME"' && ok "next check: stays on DME, keeps looking" || bad "next pick: $R"
+ip netns exec ex4 wg set wgex listen-port 51821   # ex4 silent too: nothing answers at all
+for N in 3 4; do ip netns exec ex$N wg set wgex peer "$CPUB" remove; ip netns exec ex$N wg set wgex peer "$CPUB" allowed-ips 0.0.0.0/0; done
+wg set wd peer "$SP" remove; wg set wd peer "$SP" endpoint 10.199.9.9:51820 allowed-ips 0.0.0.0/0 persistent-keepalive 25
+uci set network.@wireguard_wd[0].endpoint_host=10.199.9.9; uci commit network; sleep 2
+R=$(detour warp-pick wd)
+echo "$R" | grep -q '"outage": true' && echo "$R" | grep -q '"moved": false' && ok "nothing answers: an outage, no move" || bad "all dead: $R"
+ip netns exec ex4 wg set wgex listen-port 51820
+
 echo "== use / drop by hand"
 colo_srv 4 ARN SE
 R=$(detour warp-pick wd use=10.199.4.2:51820)
@@ -148,13 +173,13 @@ if [ -x /usr/bin/awg ]; then
 	R=$(detour warp-proto wd awg dns)
 	[ "$(uci -q get network.wd.proto)" = amneziawg ] && [ "$(uci show network | grep -c '=amneziawg_wd$')" = 1 ] && [ "$(uci show network | grep -c '=wireguard_wd$')" = 0 ] && ok "to AmneziaWG: proto and peer section" || bad "to awg: $R"
 	[ "$(uci -q get network.@amneziawg_wd[0].endpoint_host)" != "" ] && ok "peer options moved along" || bad "peer options lost"
-	[ "$(uci -q get network.wd.awg_jc)" = 4 ] && uci -q get network.wd.awg_i1 | grep -q '^<' && ok "stock masking + I1" || bad "masking"
+	[ "$(uci -q get network.wd.awg_jc)" -ge 1 ] && uci -q get network.wd.awg_i1 | grep -q '^<' && [ "$(uci -q get detour.wd.warp_i1)" = dns ] && [ "$(uci -q get detour.wd.warp_mask_auto)" = 0 ] && ok "masking + I1 by hand (no picking)" || bad "masking"
 	R=$(detour warp-proto wd wg)
 	[ "$(uci -q get network.wd.proto)" = wireguard ] && [ -z "$(uci -q get network.wd.awg_jc)" ] && [ "$(uci show network | grep -c '=wireguard_wd$')" = 1 ] && ok "back to WireGuard, masking removed" || bad "to wg: $R"
 else
 	R=$(detour warp-proto wd awg); echo "$R" | grep -q 'not installed' && ok "AmneziaWG missing: refused" || bad "awg missing: $R"
 fi
-R=$(detour warp-proto wd awg xyz); echo "$R" | grep -q 'quic, dns or stun' && ok "unknown I1 profile refused" || bad "mask check: $R"
+R=$(detour warp-proto wd awg xyz); echo "$R" | grep -q 'quic, dns, stun or auto' && ok "unknown I1 profile refused" || bad "mask check: $R"
 
 echo "== a server key that is not WARP's is refused"
 wget -qO- "$S/setpeer?key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%3D" >/dev/null

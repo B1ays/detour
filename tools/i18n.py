@@ -156,6 +156,7 @@ RU_NOTIFY = {
 	'the engine cannot make its tunnel: the kernel module kmod-tun is missing': 'движок не может создать туннель: нет модуля ядра kmod-tun',
 	'Exit %s stopped answering': 'Выход %s перестал отвечать',
 	'WARP %s moved to the Cloudflare point %s (it was %s)': 'WARP %s перешёл на точку Cloudflare %s (была %s)',
+	'WARP %s: the provider stopped letting the masking %s through, picked %s': 'WARP %s: провайдер перестал пропускать маскировку %s, подобрана %s',
 	'no answer': 'без ответа',
 	'(at %s)': '(в %s)',
 	'Test message: notifications work': 'Проверочное сообщение: уведомления работают',
