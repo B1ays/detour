@@ -332,7 +332,9 @@ export function apply(o, pwfile) {
 	// 4. files: everything of /etc/detour but the derived ones and the traffic history is replaced
 	const keep = join(' ', map([ ...SKIP_FILES, 'traffic' ], (f) => '! -name ' + shq(f)));
 	run(sprintf('mkdir -p %s; find %s -mindepth 1 -maxdepth 1 %s -exec rm -rf {} +', PERSIST, PERSIST, keep));
-	run(sprintf('rm -f %s/ruleset.good %s/dom.save', PERSIST, PERSIST));   // they describe the old rules
+	// the domain sets describe the old rules. The last working rules stay until the restored settings load: a boot
+	// with a restored config nft refuses would otherwise have no rules at all (fw.apply writes them anew)
+	run(sprintf('rm -f %s/dom.save', PERSIST));
 	// not the traffic history (merged below), not the panel tunnel's key of an older backup (no longer Detour's)
 	run(sprintf('cd %s/files && for f in * .[!.]*; do [ -e "$f" ] && [ "$f" != traffic ] && [ "$f" != sshtun ] && cp -a "$f" %s/; done', src, PERSIST));
 	merge_traffic(src + '/files/traffic');

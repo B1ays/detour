@@ -1953,6 +1953,22 @@ conn.publish('detour', logged({
 		return r; }, args: { name: '', long: false, ...S } },
 }));
 
+// a network a policy names came up on a device the rules do not have (it was down, or renamed): the rules anew -
+// until then its traffic would go unmarked, directly (declared before the listener that calls it: ucode)
+let net_up_timer = null;
+function net_up_check(n) {
+	const ps = filter(cfg.policies, (p) => p.enabled && index(p.networks ?? [], n) >= 0);
+	if (!length(ps)) return;
+	let st = null;
+	try { st = json(core.run('ubus call network.interface.' + n + ' status 2>/dev/null').out); } catch (x) { }
+	const dev = st?.l3_device ?? st?.device;
+	if (!dev || !length(filter(ps, (p) => index(p.ifdevs ?? [], dev) < 0))) return;
+	ev(sprintf('network %s up on %s: the rules anew', n, dev));
+	// several networks come up together at boot: one reload for them
+	if (net_up_timer) net_up_timer.cancel();
+	net_up_timer = uloop.timer(1000, () => { net_up_timer = null; if (!off) { load_all('network ' + n); evaluate(); } });
+}
+
 // netifd: put the exit route back on ifup (netifd does not restore routes in our tables)
 conn.listener('network.interface', function(t, data) {
 	if (off) return;
@@ -1962,6 +1978,9 @@ conn.listener('network.interface', function(t, data) {
 		else if (data.action == 'ifdown') { net.drop_route(e); ev(sprintf('exit %s: %s down', e.name, e.iface)); }
 		evaluate();
 	}
+	// a network a policy names came up on a device the rules do not have (it was down, or renamed): the rules anew -
+	// until then its traffic would go unmarked, directly
+	if (data?.action == 'ifup' && data.interface) net_up_check(data.interface);
 });
 
 

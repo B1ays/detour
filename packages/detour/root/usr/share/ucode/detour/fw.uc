@@ -55,9 +55,21 @@ export function skip_uid(cfg) {
 	return out;
 };
 
-// the networks of the policies (logical names: guest, iot ...) -> their devices, from netifd now
+// a network's device as its config names it (option device; the old "type bridge" made br-<name>): at boot, before
+// netifd runs (detour-fw START 18, the network 20), netifd does not answer - without it the network's traffic would
+// go unmarked, directly, until the daemon came up (UP-01). Sets by name take a device that does not exist yet.
+function uci_device(c, n) {
+	const s = c.get_all('network', n);
+	if (s?.['.type'] != 'interface') return null;
+	if (type(s.device) == 'string' && match(s.device, /^[A-Za-z0-9_.@-]+$/) && substr(s.device, 0, 1) != '@') return s.device;
+	if (s.type == 'bridge') return 'br-' + n;
+	return null;
+}
+
+// the networks of the policies (logical names: guest, iot ...) -> their devices, from netifd now, else from the config
 function resolve_networks(cfg) {
 	const dev = {};
+	let c = null;
 	for (let p in cfg.policies) {
 		p.ifdevs = [];
 		for (let n in p.networks) {
@@ -65,6 +77,7 @@ function resolve_networks(cfg) {
 				let st = null;
 				try { st = json(core.run('ubus call network.interface.' + n + ' status 2>/dev/null').out); } catch (e) { st = null; }
 				dev[n] = st?.l3_device ?? st?.device ?? null;
+				if (!dev[n]) { c ??= cursor(); dev[n] = uci_device(c, n); }
 			}
 			if (dev[n]) { if (index(p.ifdevs, dev[n]) < 0) push(p.ifdevs, dev[n]); }
 			else push(cfg.errors, sprintf('policy %s: network "%s" has no device now (missing or down)', p.name, n));
@@ -96,7 +109,9 @@ export function apply(cfg, active) {
 		// the same rules for an empty table (no removals of old objects, exits as chosen at boot); flash is
 		// written only when they change
 		const good = nft.render(cfg, active_map(cfg, true), { skip_uid: uids, doh });
-		if (fs.readfile(GOOD) != good) {
+		// not rules that miss a network of a policy (its device not known now): the saved ones may have it
+		const partial = length(filter(cfg.errors, (x) => index(x, 'has no device now') >= 0)) > 0;
+		if (!partial && fs.readfile(GOOD) != good) {
 			fs.mkdir(core.PERSIST);
 			fs.writefile(GOOD + '.tmp', good);
 			fs.rename(GOOD + '.tmp', GOOD);
@@ -155,7 +170,17 @@ export function start() {
 		if (restart && core.run('pidof dnsmasq').code == 0) dns.restart();
 		return { ok: true, errors: [ 'disabled' ] };
 	}
-	const res = apply(cfg);
+	let res;
+	try { res = apply(cfg); }
+	catch (x) {
+		// a fault before the rules (the config, the DNS files): at boot no table would stay - the saved rules instead
+		res = { ok: false, errors: [ 'start: ' + x ], dns_restart: false };
+		if (!table_present() && fs.access(GOOD)) {
+			const g = core.run('nft -f ' + GOOD);
+			push(res.errors, (g.code == 0) ? 'the last working rules are loaded instead - fix the configuration'
+				: 'the last working rules did not load either: ' + trim(g.out));
+		}
+	}
 	if (res.ok) nft.restore_dom(DOMSAVE);
 	// big lists: from RAM or the flash snapshot, no downloads (boot: before dnsmasq and WAN)
 	if (res.ok && has_lists()) core.run('/usr/libexec/detour/lists-update --restore');

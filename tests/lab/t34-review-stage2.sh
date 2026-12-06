@@ -58,6 +58,43 @@ commit detour
 U
 ubus call detour reload >/dev/null
 errs | grep -q 'policy tbad: network "nosuch" has no device now' && ok "reported" || bad "errors: $(errs)"
+# rules that miss a network are not saved as the last working ones (UP-01)
+G0=$(md5sum < /etc/detour/ruleset.good 2>/dev/null); uci set detour.tbad.src=192.168.1.199; uci commit detour; ubus call detour reload >/dev/null
+[ "$(md5sum < /etc/detour/ruleset.good 2>/dev/null)" = "$G0" ] && ok "the last working rules kept (not overwritten by ones without the network)" || bad "ruleset.good rewritten without the network"
+uci delete detour.tbad; uci commit detour; ubus call detour reload >/dev/null
+
+echo "== a network netifd does not know yet (boot: detour-fw before the network): its device from the config (UP-01)"
+uci -q batch <<'U'
+set network.tgst=interface
+set network.tgst.proto=static
+set network.tgst.device=tgold
+set network.tgst.ipaddr=10.250.34.1/24
+commit network
+set detour.tgp=policy
+set detour.tgp.id=37
+add_list detour.tgp.exit=warp
+add_list detour.tgp.network=tgst
+commit detour
+U
+ubus call detour reload >/dev/null
+nft list set $T ifs_p37 | grep -q '"tgold"' && ok "the device from the config (netifd has not got it)" || bad "ifs_p37: $(nft list set $T ifs_p37)"
+nft list set $T lan_ifs | grep -q '"tgold"' && ok "and it counts as a home network" || bad "lan_ifs: $(nft list set $T lan_ifs)"
+errs | grep -q 'tgst' && bad "an error for it: $(errs)" || ok "no error for it"
+echo "== the network comes up on another device: the rules anew"
+# an empty bridge netifd makes (bridge_empty: up without ports - the lab has no dummy module)
+uci -q batch <<'U'
+set network.tgdev=device
+set network.tgdev.name=tgdum
+set network.tgdev.type=bridge
+set network.tgdev.bridge_empty=1
+set network.tgst.device=tgdum
+commit network
+U
+/etc/init.d/network reload
+waitfor 1 "nft list set $T ifs_p37 | grep -c '\"tgdum\"'" 20 && ok "on ifup: its device in the rules" || bad "ifs_p37 after ifup: $(nft list set $T ifs_p37)"
+logread | grep -q 'network tgst up on tgdum: the rules anew' && ok "logged" || bad "no log line"
+uci -q delete network.tgst; uci -q delete network.tgdev; uci commit network; /etc/init.d/network reload
+uci -q delete detour.tgp; uci commit detour; ubus call detour reload >/dev/null
 
 echo "== dnsproxy in the status"
 [ "$(ubus call detour status | jsonfilter -e '@.dnsproxy')" = "$([ -x /usr/bin/dnsproxy ] && echo true || echo false)" ] && ok "status.dnsproxy matches the system" || bad "status.dnsproxy"
