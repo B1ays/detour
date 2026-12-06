@@ -104,8 +104,15 @@ export function apply(cfg, active) {
 	}
 	// through the tunnel works on dnsmasq alone (dnsproxy only encrypts the fallback while its exits are down);
 	// encrypted needs dnsproxy - without it the router keeps the provider's DNS (LuCI does not offer it then)
-	if (cfg.main.dns == 'encrypted' && !core.dnsproxy_bin())
-		push(errors, 'encrypted router DNS: dnsproxy is not installed - the router uses the provider DNS, unencrypted');
+	// main.dns_plain_fallback off: no open DNS instead - the names are not looked up (dns.write_servers)
+	if (dns.managed(cfg) && !core.dnsproxy_bin()) {
+		const strict = !cfg.main.dns_plain;
+		if (cfg.main.dns == 'encrypted')
+			push(errors, strict ? 'encrypted router DNS: dnsproxy is not installed - no name is looked up (plain DNS is off)'
+				: 'encrypted router DNS: dnsproxy is not installed - the router uses the provider DNS, unencrypted');
+		else if (strict)
+			push(errors, 'router DNS through the tunnel: dnsproxy is not installed - the names of the VPN servers are not looked up (plain DNS is off)');
+	}
 	net.sync_rules(cfg);
 	net.discard6(true);
 	for (let e in cfg.exits) (e.enabled ? net.ensure_route(e) : net.drop_route(e));

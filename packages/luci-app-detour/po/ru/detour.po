@@ -1168,6 +1168,10 @@ msgstr "DNS-серверы"
 msgid "DNS through the tunnel: the dnsproxy package is not installed - if the exits fail, the provider's DNS is used unencrypted"
 msgstr "DNS через туннель: не установлен пакет dnsproxy — при отказе выходов используется DNS провайдера без шифрования"
 
+#: root/www/luci-static/resources/detour/msg.js:207
+msgid "DNS through the tunnel: the dnsproxy package is not installed, and plain DNS is off - the names of the VPN servers are not looked up"
+msgstr "DNS через туннель: пакет dnsproxy не установлен, а открытый DNS выключен - имена VPN-серверов не определяются"
+
 #: root/www/luci-static/resources/view/detour/exits.js:55
 msgid "Data padding (S4)"
 msgstr "Дополнение данных (S4)"
@@ -4821,9 +4825,13 @@ msgstr "пусто"
 msgid "empty: no obfuscation"
 msgstr "пусто — без обфускации"
 
-#: root/www/luci-static/resources/detour/msg.js:207
+#: root/www/luci-static/resources/detour/msg.js:209
 msgid "encrypted DNS: the dnsproxy package is not installed - the provider's DNS is used unencrypted"
 msgstr "шифрованный DNS: не установлен пакет dnsproxy — используется DNS провайдера без шифрования"
+
+#: root/www/luci-static/resources/detour/msg.js:208
+msgid "encrypted DNS: the dnsproxy package is not installed, and plain DNS is off - the router looks up no names"
+msgstr "шифрованный DNS: пакет dnsproxy не установлен, а открытый DNS выключен - роутер не определяет имена"
 
 #: root/www/luci-static/resources/view/detour/exits.js:475
 msgid "ended %s"

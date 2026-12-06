@@ -1149,6 +1149,10 @@ msgstr ""
 msgid "DNS through the tunnel: the dnsproxy package is not installed - if the exits fail, the provider's DNS is used unencrypted"
 msgstr ""
 
+#: root/www/luci-static/resources/detour/msg.js:207
+msgid "DNS through the tunnel: the dnsproxy package is not installed, and plain DNS is off - the names of the VPN servers are not looked up"
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/exits.js:55
 msgid "Data padding (S4)"
 msgstr ""
@@ -4799,8 +4803,12 @@ msgstr ""
 msgid "empty: no obfuscation"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/msg.js:207
+#: root/www/luci-static/resources/detour/msg.js:209
 msgid "encrypted DNS: the dnsproxy package is not installed - the provider's DNS is used unencrypted"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/msg.js:208
+msgid "encrypted DNS: the dnsproxy package is not installed, and plain DNS is off - the router looks up no names"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:475

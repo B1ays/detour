@@ -92,15 +92,25 @@ export function engine_hosts() {
 // (the BE7000: st_main restarted and stayed down; the subscription's servers were in the same trap).
 // Where the direct ones ask depends on the router's DNS mode, so while Detour manages it they are written into the
 // servers-file (write_servers: re-read on SIGHUP, it changes with the mode); the conf keeps the chained ones.
-// direct: the servers asked for the names dialed directly; chained: the lines of the chained ones too
+// direct: the servers asked for the names dialed directly; chained: the servers of the chained ones - null: through
+// the exit before them (an open query inside that tunnel). A name some engine dials directly is asked one way only:
+// two servers for one name would have dnsmasq ask both
 function engine_server_lines(cfg, direct, chained) {
-	const L = [], tun = cfg.main.dns_servers[0] ?? '1.1.1.1';
-	for (let h in engine_hosts()) {
-		if (h.via_dev) { if (chained) push(L, sprintf('server=/%s/%s@%s', h.host, tun, h.via_dev)); }
-		else for (let s in direct) push(L, sprintf('server=/%s/%s', h.host, s));
+	const L = [], tun = cfg.main.dns_servers[0] ?? '1.1.1.1', hs = engine_hosts(), dir = {}, seen = {};
+	for (let h in hs) if (!h.via_dev) dir[h.host] = true;
+	const add = (l) => { if (!seen[l]) { seen[l] = true; push(L, l); } };
+	for (let h in hs) {
+		if (h.via_dev && dir[h.host]) continue;
+		if (h.via_dev && chained == null) add(sprintf('server=/%s/%s@%s', h.host, tun, h.via_dev));
+		else for (let s in (h.via_dev ? chained : direct)) add(sprintf('server=/%s/%s', h.host, s));
 	}
 	return L;
 }
+
+// main.dns_plain_fallback off: no open DNS at all - where dnsproxy is missing or silent the names are asked of its port,
+// where nothing answers (the lookup fails, and the reason is in the errors) instead of the provider's DNS
+function strict(cfg) { return !cfg.main.dns_plain; }
+function proxy_addr(cfg) { return sprintf('127.0.0.1#%d', cfg.main.dns_fallback_port); }
 
 // the provider's DNS asked directly (the WAN's, else the bootstrap servers)
 function plain_direct(cfg) {
@@ -132,9 +142,9 @@ export function render_conf(cfg, dir) {
 	// a zone given to a server of its own is meant to have local addresses: rebind protection lets them through
 	if (managed(cfg) && dnsproxy_bin())
 		for (let ch in chunks(cfg.main.dns_pinned ?? [], 40)) push(L, sprintf('rebind-domain-ok=/%s/', join('/', ch)));
-	// managed: the chained names here, the direct ones in the servers-file; not managed: all here, the direct ones
-	// asking the provider's DNS
-	push(L, ...engine_server_lines(cfg, managed(cfg) ? [] : plain_direct(cfg), true));
+	// managed: the servers' names in the servers-file (write_servers); not managed: here, the direct ones asking the
+	// provider's DNS, the chained ones through the exit before them
+	if (!managed(cfg)) push(L, ...engine_server_lines(cfg, plain_direct(cfg), null));
 	// the known DoH resolvers: "no such name" - a browser then asks the router (Firefox: no DoH at all)
 	if (cfg.main.doh_block)
 		for (let ch in chunks(doh_list().names, 40)) push(L, sprintf('address=/%s/', join('/', ch)));
@@ -208,18 +218,21 @@ export function write_servers(cfg, mode, plain) {
 	let L = [];
 	if (mode == 'fallback' || mode == 'encrypted') {
 		// the encrypted resolver (dnsproxy, direct); without it (or silent) the provider's DNS, so names still resolve
-		if (dnsproxy_bin() && !plain) push(L, sprintf('server=127.0.0.1#%d', cfg.main.dns_fallback_port));
+		// (no open DNS allowed: its port even without it - nothing answers, the names wait)
+		if ((dnsproxy_bin() && !plain) || strict(cfg)) push(L, 'server=' + proxy_addr(cfg));
 		else for (let s in wan_dns()) push(L, 'server=' + s);
 	}
 	else
 		for (let s in cfg.main.dns_servers) push(L, 'server=' + s);
 	// the servers the engines dial directly: never through the tunnels they carry - to the encrypted resolver
 	// (dnsproxy goes direct, so it needs no tunnel: the engines come up before any), in every mode: the provider must
-	// not see which VPN servers the router looks up. While it is silent (detourd checks it in both modes), the
-	// provider's DNS only if main.dns_plain_fallback allows it (plain), else the names wait for it. No dnsproxy
-	// installed: the provider's DNS
-	const proxy = dnsproxy_bin() ? sprintf('127.0.0.1#%d', cfg.main.dns_fallback_port) : null;
-	push(L, ...engine_server_lines(cfg, (proxy && !plain) ? [ proxy ] : plain_direct(cfg), false));
+	// not see which VPN servers the router looks up. The chained ones too (before 0.6.7 they were asked openly through
+	// the exit before them). While it is silent (detourd checks it in both modes), the provider's DNS (the chained
+	// ones: through the exit before them) only if main.dns_plain_fallback allows it (plain), else the names wait for
+	// it. No dnsproxy installed: the same, the open ways only if main.dns_plain_fallback allows them
+	const proxy = dnsproxy_bin() ? proxy_addr(cfg) : null;
+	if ((proxy && !plain) || strict(cfg)) push(L, ...engine_server_lines(cfg, [ proxy_addr(cfg) ], [ proxy_addr(cfg) ]));
+	else push(L, ...engine_server_lines(cfg, plain_direct(cfg), null));
 	// the zones some encrypted server takes "only" (a home or work network's own names): always to dnsproxy, which
 	// gives them to that server alone - not through the tunnel, not to the provider, also while the others are silent
 	if (proxy) for (let ch in chunks(cfg.main.dns_pinned ?? [], 40)) push(L, sprintf('server=/%s/%s', join('/', ch), proxy));

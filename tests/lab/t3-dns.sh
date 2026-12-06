@@ -72,7 +72,9 @@ uci set detour.te1.enabled=1; uci set detour.te2.enabled=1; uci commit detour
 # enabled engines with junk outbounds would fail to start: only the DNS side is looked at, then removed
 ubus call detour reload >/dev/null; sleep 2
 C=$(cat /tmp/dnsmasq.*.d/detour.conf)
-echo "$C" | grep -q '^server=/chained.example/1.1.1.1@wgx2$' && ok "chained engine: asked through its carrying exit" || bad "chained: $(echo "$C" | grep chained)"
+# managed (0.6.7): a chained one too to dnsproxy, not openly through its carrying exit (UP-03)
+grep -qx "server=/chained.example/127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)" "$(srvf)" && ! echo "$C" | grep -q chained.example \
+	&& ok "chained engine: asked dnsproxy, not openly through its carrying exit" || bad "chained: $(grep -h chained.example "$(srvf)" /tmp/dnsmasq.*.d/detour.conf)"
 W=$(sed -n 's/^nameserver \([0-9.]*\)$/\1/p' /tmp/resolv.conf.d/resolv.conf.auto | head -1)
 # a direct one: in the servers-file (managed), to dnsproxy - it goes direct, the provider does not see the name
 grep -qx "server=/direct.example/127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)" "$(srvf)" && ok "direct engine: asked dnsproxy" || bad "direct: $(grep direct.example "$(srvf)" /tmp/dnsmasq.*.d/detour.conf)"
@@ -87,6 +89,13 @@ expect "client DNS without dnsproxy" "$(q example.org)" "ok"
 # through the tunnel works on dnsmasq alone: no config error for a missing dnsproxy (only encrypted needs it)
 ubus call detour reload >/dev/null; ubus call detour status | jsonfilter -e "@.errors[*]" | grep -q "dnsproxy is not installed" && bad "an error for the tunnel mode without dnsproxy" || ok "no error: the tunnel mode needs no dnsproxy"
 [ "$(ubus call detour status | jsonfilter -e '@.dnsproxy')" = false ] && ok "status: no dnsproxy" || bad "status.dnsproxy"
+# plain DNS off (main.dns_plain_fallback 0): no provider's DNS instead - the names wait for dnsproxy's port, an error says why
+uci set detour.main.dns_plain_fallback=0; uci commit detour; ubus call detour reload >/dev/null
+waitfor 1 "grep -cx 'server=127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)' $(srvf)" 20
+grep -qx "server=127.0.0.1#$(uci -q get detour.main.dns_fallback_port || echo 5354)" "$(srvf)" && ! grep -q "^server=$W$" "$(srvf)" \
+	&& ok "plain DNS off, no dnsproxy: not the provider's DNS" || bad "strict servers: $(cat "$(srvf)")"
+ubus call detour status | jsonfilter -e "@.errors[*]" | grep -q "the names of the VPN servers are not looked up" && ok "plain DNS off, no dnsproxy: an error says so" || bad "no strict error: $(ubus call detour status | jsonfilter -e '@.errors[*]')"
+uci delete detour.main.dns_plain_fallback; uci commit detour; ubus call detour reload >/dev/null
 ifup wgx1; ifup wgx2; apk add -q dnsproxy; /etc/init.d/dnsproxy disable 2>/dev/null; /etc/init.d/dnsproxy stop 2>/dev/null
 waitfor tunnel dmode 25 && ok "back to tunnel" || bad "mode $(dmode)"
 
@@ -275,22 +284,37 @@ echo "== the names of the VPN servers: encrypted mode asks them of the encrypted
 # a proxy engine whose server is a name (uci changes not committed: only this check reads them)
 echo '{"type":"vless","tag":"x","server":"vpn-t3.example","server_port":443}' > /tmp/t3-ob.json
 uci set detour.t3eng=engine; uci set detour.t3eng.type=singbox; uci set detour.t3eng.outbound=/tmp/t3-ob.json
+# a chained one: its own name, and the direct one's name again (one name, one way: the direct one's)
+echo '[{"type":"vless","tag":"y","server":"vpn-t3c.example","server_port":443},{"type":"vless","tag":"z","server":"vpn-t3.example","server_port":443}]' > /tmp/t3-oc.json
+uci set detour.t3ch=engine; uci set detour.t3ch.type=singbox; uci set detour.t3ch.outbound=/tmp/t3-oc.json; uci set detour.t3ch.via=alt
 SL=$(ucode -e '
 import * as fs from "fs"; import * as core from "detour.core"; import * as dns from "detour.dns";
 const cfg = core.load(); cfg.main.dns = "encrypted";
 const f = "/tmp/t3-srv", L = (t) => join(",", filter(split(t, "\n"), (l) => index(l, "vpn-t3.example") >= 0));
+const LC = (t) => join(",", filter(split(t, "\n"), (l) => index(l, "vpn-t3c.example") >= 0));
 dns.write_servers(cfg, "encrypted", false); const a = L(fs.readfile(dns.servers_files()[0]));
 dns.write_servers(cfg, "encrypted", true); const b = L(fs.readfile(dns.servers_files()[0]));
 dns.write_servers(cfg, "tunnel", false); const c = L(fs.readfile(dns.servers_files()[0]));
 const d = L(dns.render_conf(cfg, "/x"));
-cfg.main.dns = "off"; const e = L(dns.render_conf(cfg, "/x"));
-print(join(" | ", [ a, b, c, d, e ]));' 2>&1)
-uci revert detour.t3eng; rm -f /tmp/t3-ob.json /tmp/dnsmasq.*.d/.detour.servers
+dns.write_servers(cfg, "encrypted", false); const g = LC(fs.readfile(dns.servers_files()[0]));
+dns.write_servers(cfg, "encrypted", true); const h = LC(fs.readfile(dns.servers_files()[0]));
+cfg.main.dns_plain = false;
+dns.write_servers(cfg, "encrypted", true); const i = L(fs.readfile(dns.servers_files()[0])) + "," + LC(fs.readfile(dns.servers_files()[0]));
+cfg.main.dns_plain = true;
+cfg.main.dns = "off"; const e = L(dns.render_conf(cfg, "/x")); const k = LC(dns.render_conf(cfg, "/x"));
+print(join(" | ", [ a, b, c, d, e, g, h, i, k ]));' 2>&1)
+uci revert detour.t3eng; uci revert detour.t3ch; rm -f /tmp/t3-ob.json /tmp/t3-oc.json /tmp/dnsmasq.*.d/.detour.servers
+ALTDEV=$(uci -q get detour.alt.device || uci -q get detour.alt.iface || echo alt)
 P=$(uci -q get detour.main.dns_fallback_port || echo 5354)
 echo "$SL" | cut -d'|' -f1 | grep -q "^server=/vpn-t3.example/127.0.0.1#$P *$" && ok "encrypted: the server's name to dnsproxy only" || bad "encrypted: $SL"
 echo "$SL" | cut -d'|' -f2 | grep -q "127.0.0.1" && bad "encrypted, the servers silent (plain fallback on): still dnsproxy: $SL" || ok "encrypted, the provider's DNS allowed meanwhile: the provider's"
 echo "$SL" | cut -d'|' -f3 | grep -q "^ *server=/vpn-t3.example/127.0.0.1#$P *$" && ok "through the tunnel: dnsproxy too (it goes direct, needs no tunnel)" || bad "tunnel: $SL"
 [ -z "$(echo "$SL" | cut -d'|' -f4 | tr -d ' ')" ] && ok "managed: no direct names in detour.conf (the servers-file has them)" || bad "detour.conf: $SL"
 echo "$SL" | cut -d'|' -f5 | grep -q "server=/vpn-t3.example/" && ok "dns off: in detour.conf, the provider's DNS" || bad "dns off: $SL"
+echo "$SL" | cut -d'|' -f1 | grep -q "@" && bad "a name both direct and chained: asked twice: $SL" || ok "a name both direct and chained: one way (the direct one's)"
+echo "$SL" | cut -d'|' -f6 | grep -q "^ *server=/vpn-t3c.example/127.0.0.1#$P *$" && ok "encrypted: a chained server's name to dnsproxy too" || bad "chained, encrypted: $SL"
+echo "$SL" | cut -d'|' -f7 | grep -q "^ *server=/vpn-t3c.example/1.1.1.1@$ALTDEV *$" && ok "encrypted, the servers silent, plain allowed: through the exit before it" || bad "chained, plain: $SL"
+echo "$SL" | cut -d'|' -f8 | grep -q "^ *server=/vpn-t3.example/127.0.0.1#$P,server=/vpn-t3c.example/127.0.0.1#$P *$" && ok "plain DNS off: dnsproxy even while it is silent, never the provider" || bad "strict: $SL"
+echo "$SL" | cut -d'|' -f9 | grep -q "^ *server=/vpn-t3c.example/1.1.1.1@$ALTDEV *$" && ok "dns off: a chained one through the exit before it, as before" || bad "chained, dns off: $SL"
 
 xclear; echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
