@@ -146,12 +146,22 @@ if [ "$DUE" = 1 ]; then
 fi
 ACCEPTED=0   # bytes the lists of this run have added (not yet seen in MemAvailable)
 : > "$RUN/.targets"
+# the lists this run downloaded anew, "<list> <target> <kind> <snapshot: plain|gz|none>": their flash snapshots are
+# written at the end, only for those whose data the kernel (nft) and dnsmasq took - a snapshot of data that does not
+# load would come back at every boot (UP-05)
+: > "$RUN/.fresh"; rm -f "$RUN"/.*.snapgz
 [ "$RESTORE" = 1 ] || rm -f "$RUN/.shas"   # the commits are asked once per run
 
 status() {  # status <list> <ok 0|1> <count> <kind> <target> <message> [the date of the source's commit] [the host it came from, not the one given]
 	vlog lists "$1: $([ "$2" = 1 ] && echo ok || echo failed), $3 lines, $4 -> $5: $6${7:+ (source of $7)}${8:+ via $8}"
 	printf '{"name":"%s","ok":%s,"count":%d,"kind":"%s","target":"%s","ts":%d,"message":"%s","upstream":"%s","via":"%s"}\n' \
 		"$1" "$([ "$2" = 1 ] && echo true || echo false)" "${3:-0}" "$4" "$5" "$(date +%s)" "$(printf '%s' "$6" | tr -d '"\\\n')" "$(printf '%s' "$7" | tr -cd '0-9TZ:-')" "$(printf '%s' "$8" | tr -cd 'a-z0-9.-')" > "$RUN/$1.status"
+}
+
+# a list's status that said "updated" or "restored": not in force after all (ok false, the reason)
+unconfirm() {   # unconfirm <list> <why>
+	[ -e "$RUN/$1.status" ] || return
+	sed -i -e 's/"ok":true/"ok":false/' -e "s#\"message\":\"[^\"]*\"#\"message\":\"$2\"#" "$RUN/$1.status"
 }
 
 # IPv4 and IPv6 networks, one per line; local, private and multicast ones are left out (never classified anyway)
@@ -370,14 +380,16 @@ handle_list() {
 		mv "$RUN/$s.new" "$RUN/$s.data"; echo "$kind" > "$RUN/$s.kind"
 		if [ -s "$RUN/$s.allow.new" ]; then mv "$RUN/$s.allow.new" "$RUN/$s.allow"; else rm -f "$RUN/$s.allow.new" "$RUN/$s.allow"; fi
 		# what these data came from (the shrink check compares it); flash written only when it changes
-		[ "$(cat "$SNAP/$s.src" 2>/dev/null)" = "$srcsum" ] || echo "$srcsum" > "$SNAP/$s.src"
+		[ "$(cat "$SNAP/$s.src" 2>/dev/null)" = "$srcsum" ] || echo "$srcsum" 2>/dev/null > "$SNAP/$s.src" || true
 		rm -f "$SNAP/$s.shrunk"
-		if [ "$n" -le "$MAXSNAP" ]; then cp "$RUN/$s.data" "$SNAP/$s.snap.tmp" && mv "$SNAP/$s.snap.tmp" "$SNAP/$s.snap"; echo "$kind" > "$SNAP/$s.kind"; rm -f "$SNAP/$s.snap.gz"
-		elif [ "$blk" = 1 ] && gzip -c "$RUN/$s.data" > "$SNAP/$s.snap.gz.tmp" && [ "$(wc -c < "$SNAP/$s.snap.gz.tmp")" -le "$MAXGZ" ]; then
+		# the flash snapshot: written at the end (snap_put), once the data are in force
+		if [ "$n" -le "$MAXSNAP" ]; then sm=plain
+		elif [ "$blk" = 1 ] && gzip -c "$RUN/$s.data" > "$RUN/.$s.snapgz" && [ "$(wc -c < "$RUN/.$s.snapgz")" -le "$MAXGZ" ]; then
 			# a Block policy's list (an ad list: 100 000s of names) as a gzip snapshot: after a reboot without
 			# internet the blocking still works with yesterday's list
-			mv "$SNAP/$s.snap.gz.tmp" "$SNAP/$s.snap.gz"; rm -f "$SNAP/$s.snap"; echo "$kind" > "$SNAP/$s.kind"; msg=
-		else rm -f "$SNAP/$s.snap" "$SNAP/$s.snap.gz" "$SNAP/$s.snap.gz.tmp"; msg="(too big for a flash snapshot)"; fi
+			sm=gz; msg=
+		else rm -f "$RUN/.$s.snapgz"; sm=none; msg="(too big for a flash snapshot)"; fi
+		echo "$s $tgt $kind $sm" >> "$RUN/.fresh"
 		status "$s" 1 "$n" "$kind" "$tgt" "updated $msg" "$up" "$via"
 	fi
 	[ -s "$RUN/$s.data" ] && echo "$s $tgt $(cat "$RUN/$s.kind" 2>/dev/null || echo "$kind")" >> "$RUN/.targets"
@@ -392,7 +404,11 @@ config_foreach handle_list list
 # l4_p<id> (l6_p<id>) that looks the address up in each, masked to that length, and goes to lv4_p<id> (the policy's
 # verdict, written by the rules). Hash sets, not one interval set: changing any element of a set makes nft read the
 # elements of every interval set first - with big lists dnsmasq waited seconds for each address it adds.
-nft -t list table $T >/dev/null 2>&1 || { logger -t detour "lists: table $T missing"; exit 1; }
+if ! nft -t list table $T >/dev/null 2>&1; then
+	logger -t detour "lists: table $T missing"
+	while read -r s tgt kind; do [ "$kind" = cidr ] && unconfirm "$s" "the rules' table is missing - the list is not in force"; done < "$RUN/.targets"
+	exit 1
+fi
 tbl="$(nft -a -t list table $T)"
 # the policies' list chains: "4:5 6:5 ..." (family:policy id); their handles (a chain made anew: another sum)
 lchains="$(echo "$tbl" | sed -n 's/^[[:space:]]*chain l\([46]\)_p\([0-9]*\) {.*/\1:\2/p')"
@@ -401,6 +417,7 @@ lsets="$(echo "$tbl" | sed -n 's/^[[:space:]]*set \(lst[46]_p[0-9]*_[0-9]*\) {.*
 # home networks are dropped at the end - a connection keeps the way it got when it opened, and one to an address
 # the lists now cover would go directly while it lasts (hours for a messenger). Not at boot (--restore).
 grew=0
+NFTBAD=" "   # the policies whose sets nft refused: " p<id> ..."
 # the mask of a prefix length: IPv4 dotted, IPv6 in 8 groups
 mask() {
 	awk -v fam="$1" -v L="$2" 'BEGIN { w = (fam == 4) ? 8 : 16; n = (fam == 4) ? 4 : 8; out = ""
@@ -441,7 +458,15 @@ for fp in $lchains; do
 			echo " $lens " | tr '\n' ' ' | grep -q " ${s##*_} " || echo "delete set $T $s"
 		done
 	} > "$f"
-	nft -f "$f" || logger -t detour "lists: loading $ch failed"
+	if ! nft -f "$f"; then
+		# refused (a set too big for the memory, a broken line): the kernel keeps the previous sets whole. Their lists
+		# say so; no checksum (the next run that loads them resets the flows), no networks file (the site check would
+		# find addresses the kernel does not have - it asks the sets then)
+		logger -t detour "lists: loading $ch failed - the previous addresses of policy $pid stay"
+		NFTBAD="$NFTBAD$tgt "
+		rm -f "$f" "$nets" "$RUN/.lst${fam}_p$pid.sum"
+		continue
+	fi
 	# only its checksum is kept (a copy of a big list would take as much memory again)
 	sum="$(echo "$tbl" | sed -n "s/^[[:space:]]*chain $ch { # handle \([0-9]*\).*/\1/p") $(md5sum < "$nets" | cut -c1-32)"
 	[ "$RESTORE" = 0 ] && [ "$sum" != "$(cat "$RUN/.lst${fam}_p$pid.sum" 2>/dev/null)" ] && [ -s "$nets" ] && grew=1
@@ -450,6 +475,9 @@ for fp in $lchains; do
 	# reads the elements of every set first, seconds for each lookup with big lists
 	rm -f "$f"
 done
+while read -r s tgt kind; do
+	[ "$kind" = cidr ] && case "$NFTBAD" in *" $tgt "*) unconfirm "$s" "nft refused the address sets - the previous addresses stay in force" ;; esac
+done < "$RUN/.targets"
 # those of policies that are gone
 for f in "$RUN"/.lst[46]_p*.nets; do
 	[ -e "$f" ] || continue
@@ -579,8 +607,14 @@ if [ "$changed" = 1 ] || [ "$bchanged" = 1 ]; then
 fi
 # dnsmasq did not take the new files (it did not come back, or refused ours - set aside): the domain lists are not
 # in force, whatever their download says - their status says so (LuCI, the "list failed" message, the next --due)
+# 3: it is still restarting (a long start with big lists) - not in force yet; dnsmasq-restart corrects these statuses
+# when it is done
 if [ "$DNSRC" != 0 ]; then
-	[ "$DNSRC" = 1 ] && why="dnsmasq is not running after the update" || why="dnsmasq refused the list files - set aside to /tmp/detour/dnsmasq-off"
+	case "$DNSRC" in
+		1) why="dnsmasq is not running after the update" ;;
+		3) why="dnsmasq is still restarting - the domains of the list are not in force yet" ;;
+		*) why="dnsmasq refused the list files - set aside to /tmp/detour/dnsmasq-off" ;;
+	esac
 	off=/tmp/detour/dnsmasq-off
 	while read -r s tgt kind; do
 		[ "$kind" = domain ] && [ -e "$RUN/$s.status" ] || continue
@@ -590,8 +624,17 @@ if [ "$DNSRC" != 0 ]; then
 			for f in "$off"/detour-list-$s.conf "$off"/detour-block-$tgt.conf; do [ "$f" -nt "$RUN/.targets" ] && hit=1; done
 			[ "$hit" = 1 ] || continue
 		fi
-		sed -i -e 's/"ok":true/"ok":false/' -e "s#\"message\":\"[^\"]*\"#\"message\":\"$why\"#" "$RUN/$s.status"
+		unconfirm "$s" "$why"
 	done < "$RUN/.targets"
+	# the restart ended while these statuses were written (it corrects only those it finds): they are set here
+	if [ "$DNSRC" = 3 ] && ! ps w | grep -q '[d]nsmasq-restart --work'; then
+		pidof dnsmasq >/dev/null && ok=1 || ok=0
+		for f in "$RUN"/*.status; do
+			grep -q '"message":"dnsmasq is still restarting' "$f" 2>/dev/null || continue
+			if [ "$ok" = 1 ]; then sed -i -e 's/"ok":false/"ok":true/' -e 's#"message":"[^"]*"#"message":"updated (dnsmasq took long to start)"#' "$f"
+			else sed -i 's#"message":"[^"]*"#"message":"dnsmasq is not running after the update"#' "$f"; fi
+		done
+	fi
 	logger -t detour "lists: $why"
 fi
 # the domain lists of the policies that route changed too (dnsmasq has just restarted with them): the next
@@ -601,6 +644,28 @@ if [ "$RESTORE" = 0 ] && { [ "$grew" = 1 ] || [ "$changed" = 1 ]; }; then
 	n=$(/usr/sbin/detour flows-reset 2>/dev/null)
 	logger -t detour "lists changed: direct connections of the home networks reset (${n:-0}), they go by the new lists"
 fi
+# the flash snapshots of the lists downloaded anew whose data are in force: an address list once nft took its policy's
+# sets, a domain list once dnsmasq runs with it (or is still starting: the data are good). A write that fails (the
+# flash full or read-only) leaves the list in force - its status says the snapshot is missing, the next boot would
+# load the previous one
+snap_put() {   # snap_put <list> <kind> <plain|gz|none>
+	case "$3" in
+		plain) cp "$RUN/$1.data" "$SNAP/$1.snap.tmp" && mv "$SNAP/$1.snap.tmp" "$SNAP/$1.snap" && echo "$2" > "$SNAP/$1.kind" && rm -f "$SNAP/$1.snap.gz" ;;
+		gz) cp "$RUN/.$1.snapgz" "$SNAP/$1.snap.gz.tmp" && mv "$SNAP/$1.snap.gz.tmp" "$SNAP/$1.snap.gz" && echo "$2" > "$SNAP/$1.kind" && rm -f "$SNAP/$1.snap" ;;
+		*) rm -f "$SNAP/$1.snap" "$SNAP/$1.snap.gz" ;;
+	esac
+}
+while read -r s tgt kind sm; do
+	[ -n "$s" ] || continue
+	if [ "$kind" = cidr ]; then case "$NFTBAD" in *" $tgt "*) continue ;; esac
+	else case "$DNSRC" in 1|2) continue ;; esac; fi
+	if ! snap_put "$s" "$kind" "$sm" 2>/dev/null; then
+		rm -f "$SNAP/$s.snap.tmp" "$SNAP/$s.snap.gz.tmp" 2>/dev/null
+		logger -t detour "list $s: its flash snapshot could not be written - the next boot loads the previous one"
+		[ -e "$RUN/$s.status" ] && sed -i "s#\"message\":\"\([^\"]*\)\"#\"message\":\"\1; flash snapshot not written\"#" "$RUN/$s.status"
+	fi
+done < "$RUN/.fresh"
+rm -f "$RUN"/.*.snapgz
 # snapshots of lists that are gone from the config
 for f in "$SNAP"/*.snap "$SNAP"/*.snap.gz; do
 	[ -e "$f" ] || continue
@@ -613,5 +678,10 @@ for f in "$SNAP"/*.src; do
 	s=${f##*/}; s=${s%.src}
 	[ "$(uci -q get detour."$s")" = list ] || rm -f "$f" "$SNAP/$s.shrunk"
 done
-[ "$DNSRC" = 0 ] || exit 1
-exit 0
+# (what LuCI shows of a failed run; the lists' statuses say which)
+[ "$NFTBAD" = " " ] || { echo "nft refused the address sets of policies$NFTBAD- the previous addresses stay in force"; exit 1; }
+case "$DNSRC" in
+	0) exit 0 ;;
+	3) echo "dnsmasq is still restarting - the domain lists are not in force yet"; exit 3 ;;
+	*) echo "$why"; exit 1 ;;
+esac

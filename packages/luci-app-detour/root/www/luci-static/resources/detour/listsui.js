@@ -67,6 +67,9 @@ function failText(m) {
 	else if ((x = m.match(/^download too big for the memory: over (\d+) MB(.*)$/))) t = _('the download is bigger than the memory can take (over %d MB)').format(+x[1]) + memWhy(x[2]);
 	else if (/^dnsmasq is not running after the update/.test(m)) t = _('the router\'s DNS (dnsmasq) did not start after the update: the domains of the list are not in force');
 	else if (/^dnsmasq refused the list files/.test(m)) t = _('the router\'s DNS (dnsmasq) refused the list files: they are set aside, the domains of the list are not in force');
+	else if (/^dnsmasq is still restarting/.test(m)) t = _('the router\'s DNS (dnsmasq) is still restarting: the domains of the list are not in force yet');
+	else if (/^nft refused the address sets/.test(m)) t = _('the router did not take the addresses of the list (nft refused them): the previous ones stay in force');
+	else if (/^the rules' table is missing/.test(m)) t = _('Detour\'s rules are not loaded: the list is not in force');
 	return kept ? t + '; ' + _('the previous list stays in use') : t;
 }
 

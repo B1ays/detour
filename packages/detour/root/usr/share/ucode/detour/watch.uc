@@ -64,6 +64,9 @@ function list_reason(m) {
 		return sprintf(_('the download is bigger than the memory holds (over %s MB)'), x[1]) + mem_why(x[2]);
 	if (match(m, /^dnsmasq is not running after the update/)) return _('the router\'s DNS (dnsmasq) did not start after the update: the domains of the list are not in force');
 	if (match(m, /^dnsmasq refused the list files/)) return _('the router\'s DNS (dnsmasq) refused the list files: they are set aside, the domains of the list are not in force');
+	if (match(m, /^dnsmasq is still restarting/)) return _('the router\'s DNS (dnsmasq) is still restarting: the domains of the list are not in force yet');
+	if (match(m, /^nft refused the address sets/)) return _('the router did not take the addresses of the list (nft refused them): the previous ones stay in force');
+	if (match(m, /^the rules' table is missing/)) return _('Detour\'s rules are not loaded: the list is not in force');
 	return m;
 }
 
