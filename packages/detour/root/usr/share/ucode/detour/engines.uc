@@ -188,6 +188,33 @@ function read_outbound(e) {
 	return { o: list[0], all: list };
 }
 
+// TrustTunnel's addresses given by name: the client resolves a name itself and takes one family only (on a router
+// without IPv6 out it tried the AAAA address alone: "Network unreachable", never IPv4). Resolved here instead: IPv4
+// first, an IPv6 address only where a route to it exists (through the device the client binds to). A name that does
+// not resolve (no DNS yet at boot) stays as it is.
+function tt_addresses(list, bind) {
+	const out = [];
+	const add = (a) => { if (index(out, a) < 0) push(out, a); };
+	for (let a in list ?? []) {
+		const m = match(a, /^([A-Za-z0-9.-]*[A-Za-z][A-Za-z0-9.-]*):([0-9]+)$/);
+		if (!m) { add(a); continue; }
+		const r = run(sprintf("nslookup '%s' 127.0.0.1 2>/dev/null", m[1]));
+		const v4 = [], v6 = [];
+		let past = false;   // the lines after "Name:" (before it: the DNS server's own address)
+		for (let l in split(r.out ?? '', '\n')) {
+			if (match(l, /^Name:/)) { past = true; continue; }
+			const x = past && match(l, /^Address:?[ \t]+([0-9a-fA-F:.]+)[ \t]*$/);
+			if (!x) continue;
+			if (index(x[1], ':') < 0) push(v4, x[1]);
+			else if (run(sprintf("ip -6 route get '%s'%s >/dev/null 2>&1", x[1], bind ? sprintf(" oif '%s'", bind) : '')).code == 0) push(v6, x[1]);
+		}
+		if (!length(v4) && !length(v6)) { add(a); continue; }
+		for (let ip in sort(v4)) add(ip + ':' + m[2]);
+		for (let ip in sort(v6)) add('[' + ip + ']:' + m[2]);
+	}
+	return out;
+}
+
 export function render(e) {
 	const r = read_outbound(e);
 	if (r.error) return r;
@@ -198,7 +225,8 @@ export function render(e) {
 		if (length(r.all) > 1) return { error: 'a TrustTunnel exit has one server' };
 		const n = tt.normalize(r.o);
 		if (n.error) return n;
-		return tt.render(n.outbound, { device: e.device, bind: e.via_dev ?? e.bind });
+		const bind = e.via_dev ?? e.bind;
+		return tt.render({ ...n.outbound, addresses: tt_addresses(n.outbound.addresses, bind) }, { device: e.device, bind });
 	}
 	// several servers (a subscription): a group picks a working, fast one and keeps checking. One server chosen
 	// in LuCI (option pick = its key): only that one; a key that is gone after an update falls back to the group

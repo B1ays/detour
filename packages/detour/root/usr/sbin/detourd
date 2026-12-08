@@ -1219,6 +1219,8 @@ function wg_handshake(dev, kind) {
 function diag_exit(name, cb) {
 	const info = exitui.info();
 	const x = filter(info, (i) => i.name == name)[0];
+	// not started (no policy uses it; the 10 minutes of "start for a check" are over): nothing ran to fail
+	if (cfg.by_name[name]?.idle) return cb({ verdict: 'idle', server: x?.server, port: x?.port });
 	if (!x?.server || !x?.port) return cb({ verdict: 'unknown' });
 	// a kernel tunnel says whether the server answers its handshake: stale (or none) - the server is unreachable
 	// or the keys are wrong; fresh - the tunnel is up and what goes through it does not get anywhere

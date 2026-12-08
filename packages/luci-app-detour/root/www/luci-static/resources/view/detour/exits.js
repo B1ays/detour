@@ -271,6 +271,7 @@ return view.extend({
 			silent: _('The server does not answer. There is no other working exit to tell whether the provider blocks it.'),
 			reachable: _('The server answers: the connection itself fails - wrong keys or settings, or the provider filters this protocol.'),
 			dns: _('The server\'s name is not found in DNS.'),
+			idle: _('The exit is not started: no policy uses it (the 10 minutes of a check are over). Start it for a check again, or put it into a policy.'),
 			nodev: _('The engine did not start: its tunnel device is missing. See the router\'s log.'),
 			notun: _('The engine cannot make its tunnel: the kernel module kmod-tun is missing (apk add kmod-tun).'),
 			udp: _('The server works over UDP: the router cannot tell from here whether the provider blocks it.'),

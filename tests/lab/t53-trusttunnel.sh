@@ -88,6 +88,15 @@ conntrack -D -d 1.0.0.1 >/dev/null 2>&1
 e0=$(epkts); r=$(probe); e1=$(epkts)
 expect "LAN traffic over HTTP/3" "$r $([ $((e1 - e0)) -gt 0 ] && echo 1 || echo 0)" "200 1"
 
+echo "== an address by name: resolved by Detour (IPv4 first; IPv6 only with a route)"
+grep -q ' tt1.lab$' /etc/hosts || { echo "10.199.11.2 tt1.lab" >> /etc/hosts; /etc/init.d/dnsmasq reload; sleep 2; }
+o=$(detour link "$(detour exit-export ttx | jsonfilter -e '@.link')" | sed 's|"10.199.11.2:443"|"tt1.lab:443"|')
+expect "config set" "$(detour exit-config-set ttx "$o" | jsonfilter -e '@.error')" ""
+waitfor 1 "grep -c '^addresses = \[\"10.199.11.2:443\"\]' $F" 15 && ok "config: the name resolved" || bad "config: $(grep ^addresses $F)"
+expect "kept by name in Detour's JSON" "$(jsonfilter -i $(uci -q get detour.ttx_eng.outbound) -e '@.addresses[0]')" "tt1.lab:443"
+waitfor true "st healthy" 40 && ok "healthy by name" || bad "not healthy by name"
+sed -i '/ tt1.lab$/d' /etc/hosts; /etc/init.d/dnsmasq reload
+
 echo "== the tun address flushed (netifd) -> put back"
 ip -4 addr flush dev $DEV
 waitfor 1 "ip -4 -o addr show dev $DEV | grep -c ' inet '" 15 && ok "address back" || bad "ttx has no address"
