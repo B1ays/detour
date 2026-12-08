@@ -350,9 +350,10 @@ return view.extend({
 		const addr = function(x) { return pu.isAddr(x) ? x : null; };
 		this.what.replaceChildren(E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, block ? _('What is blocked') : (direct ? _('What goes directly') : _('What goes through'))),
-			E('div', { 'class': 'cbi-section-descr' }, block ? _('Anything that matches one of these is blocked. Bigger sets (advertising, a service) are lists, below.')
-				: direct ? _('Anything that matches one of these goes directly. Bigger sets (all Russian sites, a service) are lists, below.')
-				: _('Anything that matches one of these goes through the policy. Bigger sets (all blocked sites, a service) are lists, below.')),
+			// each condition on its own (OR): a device and sites in one policy do not mean "these sites for this device" (UP-08)
+			E('div', { 'class': 'cbi-section-descr' }, block ? _('Each condition works on its own: a checked device or network gets no internet at all, a site or an address is blocked for every device. Bigger sets (advertising, a service) are lists, below.')
+				: direct ? _('Each condition works on its own: all traffic of a checked device or network goes directly, a site or an address goes directly for every device. Bigger sets (all Russian sites, a service) are lists, below.')
+				: _('Each condition works on its own: all traffic of a checked device or network goes through the policy, a site or an address goes through it for every device. Bigger sets (all blocked sites, a service) are lists, below.')),
 			E('div', { 'class': 'cbi-section-node' }, [
 				field(_('Sites'), tagField({ values: pu.arr(p.domain), placeholder: _('add a site, for example example.com'), bad: _('Not a site: %s'),
 					check: function(x) { const d = pu.asciiDomain(x.replace(/^https?:\/\//, '').replace(/\/.*$/, '')); return pu.isDomain(d) ? d : null; },
