@@ -414,6 +414,13 @@ return view.extend({
 		o.datatype = 'range(0,3600)';
 		o.placeholder = '60';
 
+		// fail-closed (UP-01): what the devices get while no rules of Detour are in force
+		s = m.section(form.NamedSection, 'main', 'main', _('If the rules do not load'),
+			_('Detour\'s rules can fail to load: a broken configuration, a fault at boot. Then Detour loads the last working rules; this is about when there are none either.'));
+		o = s.option(form.Flag, 'fail_closed', _('Close the internet of the devices'),
+			_('On: the devices get no internet until the rules load, nothing goes past the VPN. The router itself stays reachable (LuCI, SSH, DHCP, DNS) so that you can fix it; «Directly» policies are closed too. Off: the devices go directly through the provider until the rules load.'));
+		o.default = '0';
+
 		// Router DNS (the DNS page of the design): the mode, the encrypted servers as cards (all asked at once, the first
 		// answer wins; one that does not answer is skipped), the interception of the devices' DNS, and on its own tab
 		// how the servers' own names are found and how long the addresses of policy sites stay

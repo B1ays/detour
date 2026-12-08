@@ -54,6 +54,7 @@ let cap = {};             // exit name -> { mbps, at, src: 'traffic' | 'test' }:
 let tested = {};          // exit name -> when its last automatic speed test ran (balance_test)
 let lists_busy = false, subs_busy = false;
 let apply_errors = [];    // the last apply's errors and warnings (config + nft + setup), shown in LuCI
+let fw_told = null;       // the state of the rules last told (fw.state: closed / open told once, ok after them told)
 let pol_keys = null;      // what put flows under a policy at the last load (dst / device), see load_all
 let dom_keys = null;      // the single domains of each policy at the last load: one taken off has its addresses forgotten
 let pol_ids = null, list_pol = null;   // the enabled policies, the policy of each list at the last load (see load_all)
@@ -601,6 +602,7 @@ function load_all(reason) {
 		const r = fw.start();
 		active ??= {}; pins ??= {};
 		apply_errors = [];
+		fw_told = 'off';
 		ev(reason + ': Detour is switched off, everything goes directly');
 		return r;
 	}
@@ -728,6 +730,15 @@ function load_all(reason) {
 		else if (!fs.access('/dev/net/tun')) push(apply_errors, sprintf('engine %s: no /dev/net/tun (apk add kmod-tun)', e.name));
 	}
 	for (let e in apply_errors) ev('config: ' + e);
+	// no rules of ours in force: the devices are closed (main.fail_closed) or go directly - a message, once
+	const fst = fw.state()?.state;
+	if (fst == 'closed' && fw_told != 'closed')
+		tell('all_down', 'fw', _('Detour\'s rules did not load: the devices have no internet (fail-closed) until the configuration is fixed'));
+	else if (fst == 'open' && fw_told != 'open')
+		tell('all_down', 'fw', _('Detour\'s rules did not load: the devices go to the internet directly, without the VPN'));
+	else if (fst == 'ok' && (fw_told == 'closed' || fw_told == 'open'))
+		tell('all_down', null, _('Detour\'s rules work again'));
+	fw_told = fst;
 	dns_mode = null; dns_key = null; dnsp.fails = 0;
 	ev(sprintf('%s: %d exits, %d policies', reason, length(cfg.exits), length(cfg.policies)));
 	// lists: rebuild the sets for the current policies, download lists that have no data yet
@@ -785,7 +796,7 @@ function status() {
 			shares: (p.balance && bshare['' + p.id] && !opened[p.name]) ? (function() { const o = {}; for (let id, k in bshare['' + p.id]) o[exit_name(int(id))] = int(k * 100 / nft.BUCKETS + 0.5); return o; })() : null });
 	return { version: core.VERSION, uptime: time() - t0, exits: ex, policies: pol, blocked: nft.counter_blocked(), dns: dns_mode ?? cfg.main.dns, dns_plain,
 		dnsproxy: !!core.dnsproxy_bin(), socks: socks.info(cfg),
-		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, events, extip, log: log_state() };
+		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, fw: fw.state(), events, extip, log: log_state() };
 }
 
 function do_pin(pol, ex) {

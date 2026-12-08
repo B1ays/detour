@@ -203,10 +203,16 @@ return baseclass.extend({
 		if ((m = t.match(/^policy (\S+): bad network "(.*)"$/))) return _('policy %s: wrong network name «%s»').format(L(m[1]), m[2]);
 		if ((m = t.match(/^main: fwmark bits (0x[0-9a-f]+) are also used by (pbr|mwan3)/))) return _('the packet mark bits %s are also used by %s - set other bits in Settings → Packet mark bits').format(m[1], m[2]);
 		if ((m = t.match(/^main: bad fw_mask "(.*)"/))) return _('wrong packet mark bits «%s» - the default ones are used').format(m[1]);
-		if (/^router DNS through the tunnel: dnsproxy is not installed/.test(t)) return _('DNS through the tunnel: the dnsproxy package is not installed - if the exits fail, the provider\'s DNS is used unencrypted');
 		if (/^router DNS through the tunnel: dnsproxy is not installed - the names of the VPN servers are not looked up/.test(t)) return _('DNS through the tunnel: the dnsproxy package is not installed, and plain DNS is off - the names of the VPN servers are not looked up');
+		if (/^router DNS through the tunnel: dnsproxy is not installed/.test(t)) return _('DNS through the tunnel: the dnsproxy package is not installed - if the exits fail, the provider\'s DNS is used unencrypted');
 		if (/^encrypted router DNS: dnsproxy is not installed - no name is looked up/.test(t)) return _('encrypted DNS: the dnsproxy package is not installed, and plain DNS is off - the router looks up no names');
 		if (/^encrypted router DNS: dnsproxy is not installed/.test(t)) return _('encrypted DNS: the dnsproxy package is not installed - the provider\'s DNS is used unencrypted');
+		// the rules not in force (fw.uc settle)
+		if (t == 'fail-closed: the devices have no internet until the rules load') return _('protection against faults: the devices have no internet until Detour\'s rules load');
+		if ((m = t.match(/^fail-closed did not load: (.*)$/))) return _('protection against faults did not load either: %s').format(m[1]);
+		if ((m = t.match(/^the configuration does not load: (.*)$/))) return _('the configuration does not load: %s').format(m[1]);
+		if (t == 'the last working rules are loaded instead - fix the configuration') return _('the last working rules are loaded instead - fix the configuration');
+		if ((m = t.match(/^the last working rules did not load either: (.*)$/))) return _('the last working rules did not load either: %s').format(m[1]);
 		return t;
 	}
 });

@@ -303,6 +303,18 @@ return view.extend({
 			items.push(E('div', { 'class': 'alert-message warning' }, _('Two-factor login') + ': ' + _('password-only login over /ubus is open')));
 		if (st.auth && st.auth.ssh_lan_password_only && !st.auth.root_keys)
 			items.push(E('div', { 'class': 'alert-message warning' }, _('SSH') + ': ' + _('no SSH key for root: SSH from outside is impossible until you add one (System → Administration → SSH-Keys)')));
+		// what is in force when the rules did not load (fw.state): closed by fail-closed, open, the saved or the previous rules
+		const fws = st.fw && st.fw.state;
+		if (fws == 'closed')
+			items.push(E('div', { 'class': 'alert-message danger' }, [ E('strong', {}, _('The devices have no internet.')), ' ',
+				_('Detour\'s rules did not load, and the protection against faults closed the way out (Settings → If the rules do not load). The router itself is reachable: fix the configuration (the errors are below) or switch Detour off.') ]));
+		else if (fws == 'open')
+			items.push(E('div', { 'class': 'alert-message danger' }, [ E('strong', {}, _('Detour\'s rules are not in force.')), ' ',
+				_('The devices go to the internet directly, without the VPN. With the protection against faults on (Settings → If the rules do not load) they would have no internet instead.') ]));
+		else if (fws == 'fallback')
+			items.push(E('div', { 'class': 'alert-message warning' }, _('The last working rules are in force: the configuration did not load. Fix it (the errors are below).')));
+		else if (fws == 'kept')
+			items.push(E('div', { 'class': 'alert-message warning' }, _('The previous rules are in force: the new configuration was refused (the errors are below).')));
 		const labels = this.labels();
 		(st.errors || []).forEach(function(e) {
 			items.push(E('div', { 'class': 'alert-message warning' }, _('Configuration') + ': ' + msg.configError(e, labels)));
