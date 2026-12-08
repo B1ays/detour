@@ -24,6 +24,7 @@ import { run, shq, log, RUN, clean_label } from 'detour.core';
 import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 import * as autorules from 'detour.autorules';
+import * as tt from 'detour.tt';
 
 const SDIR = RUN + '/subs';
 const XRAY_SKIP = [ 'freedom', 'blackhole', 'dns', 'loopback' ];   // Xray outbounds that are no server
@@ -459,8 +460,39 @@ export function select(name, off, manual, rules) {
 	return r;
 };
 
+// A TrustTunnel server with a subscription address of its own (tt.uc): its parameters from there. The engine's file
+// is rewritten only when something changed (the client restarts then). -> { name, changed } | { name, error }
+export function tt_status_file(eng) { return sprintf('%s/tt-%s.status', SDIR, eng); };
+export function tt_update(eng) {
+	const c = cursor();
+	const e = c.get_all('detour', eng ?? '');
+	if (e?.['.type'] != 'engine' || e.type != 'trusttunnel') return { error: 'no TrustTunnel engine ' + (eng ?? '') };
+	let o = null;
+	try { o = json(fs.readfile(e.outbound ?? '') ?? 'null'); } catch (x) { }
+	if (!o?.subscription_url) return { name: eng, error: 'no subscription address' };
+	// the request takes the way the client's own connections take: the exit it is chained through, the device set
+	let bind = e.bind;
+	if (e.via) { const x = c.get_all('detour', e.via); if (x?.['.type'] == 'exit') bind = x.device ?? x.iface ?? e.via; }
+	fs.mkdir(RUN); fs.mkdir(SDIR);
+	const r = tt.sub_fetch(o, SDIR, bind);
+	const sf = tt_status_file(eng);
+	fs.writefile(sf, sprintf('%J\n', { ts: time(), ok: !r.error, error: r.error, changed: r.changed ?? false }));
+	if (r.error) { log(sprintf('TrustTunnel %s: %s', eng, r.error)); return { name: eng, error: r.error }; }
+	if (r.changed) {
+		const f = e.outbound;
+		fs.writefile(f + '.tmp', ''); fs.chmod(f + '.tmp', 0600);
+		fs.writefile(f + '.tmp', sprintf('%.J\n', r.outbound));
+		fs.rename(f + '.tmp', f);
+		log(sprintf('TrustTunnel %s: the server\'s parameters updated from its subscription', eng));
+		run('/etc/init.d/detour reload');
+	}
+	return { name: eng, changed: r.changed };
+};
+
 export function update(name) {
 	if (!match(name ?? '', /^[a-z][a-z0-9_]*$/)) return { error: 'no subscription ' + (name ?? '') };
+	// a TrustTunnel engine (its own subscription address): its parameters now
+	if (cursor().get('detour', name, 'type') == 'trusttunnel' && cursor().get('detour', name) == 'engine') return tt_update(name);
 	const l = lock(name);
 	if (!l) return { error: 'this subscription is being updated right now' };
 	let r;
@@ -469,9 +501,20 @@ export function update(name) {
 	return r;
 };
 
-// cron, hourly: the subscriptions whose interval (option interval, hours, default 24) has passed
+// cron, hourly: the subscriptions whose interval (option interval, hours, default 24) has passed; TrustTunnel servers
+// with a subscription of their own once a day
 export function update_due() {
 	const out = [];
+	cursor().foreach('detour', 'engine', function(e) {
+		if (e.type != 'trusttunnel' || e.enabled == '0') return;
+		let o = null, st = null;
+		try { o = json(fs.readfile(e.outbound ?? '') ?? 'null'); } catch (x) { }
+		if (!o?.subscription_url) return;
+		try { st = json(fs.readfile(tt_status_file(e['.name'])) ?? 'null'); } catch (x) { }
+		// a day after a good update, an hour after a failed one
+		if (st?.ts && time() - st.ts < (st.ok ? 24 * 3600 : 3600) - 300) return;
+		push(out, tt_update(e['.name']));
+	});
 	cursor().foreach('detour', 'subscription', function(s) {
 		if (s.enabled == '0') return;
 		let st = null;

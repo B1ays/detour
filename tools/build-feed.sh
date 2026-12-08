@@ -35,8 +35,11 @@ for d in "$REPO"/packages/*/; do
 	while IFS='=' read -r k v; do
 		case "$k" in name|version|description|license|depends|arch|prepare) eval "$k=\$v";; esac
 	done < "$d/control"
-	cp -a "$d" "$W/$name"
-	P="$W/$name"
+	# arch= may list several: one package for each (a release binary of one CPU family, several OpenWrt targets)
+	archs=$arch
+	for arch in $archs; do
+	cp -a "$d" "$W/$name.$arch"
+	P="$W/$name.$arch"
 	mkdir -p "$P/root"
 	[ -z "$prepare" ] || sh "$REPO/$prepare" "$P/root" "$version" "$arch"
 	find "$P/root" -type d -exec chmod 755 {} +
@@ -62,8 +65,13 @@ for d in "$REPO"/packages/*/; do
 	for s in post-install post-upgrade pre-deinstall post-deinstall pre-install pre-upgrade; do
 		[ -f "$P/scripts/$s" ] && set -- "$@" -s "$s:$P/scripts/$s"
 	done
-	"$APK" mkpkg "$@" -F "$P/root" -o "$OUT/$name-$version.apk"
-	echo "built $name-$version.apk"
+	# apk fetches <name>-<version>.apk: the first arch goes into the feed, the others beside it in <arch>/ (for an
+	# install by hand, apk add --allow-untrusted)
+	o=$OUT
+	[ "${archs%% *}" = "$arch" ] || { o=$OUT/$arch; mkdir -p "$o"; }
+	"$APK" mkpkg "$@" -F "$P/root" -o "$o/$name-$version.apk"
+	echo "built $name-$version.apk ($arch)"
+	done
 done
 "$APK" mkndx --allow-untrusted --sign-key "$KEY" -o "$OUT/packages.adb" "$OUT"/*.apk
 cp "${KEY%.key}.pem" "$OUT/"

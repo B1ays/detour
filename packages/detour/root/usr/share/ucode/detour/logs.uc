@@ -61,8 +61,8 @@ export function archive() {
 		put('config/' + c + '.txt', cmd('uci export ' + c));
 	// what the engines were given (the rendered configs, not the outbound files)
 	for (let e in engines.list()) {
-		const f = sprintf('%s/engines/%s.json', core.RUN, e.name);
-		if (fs.access(f)) put('config/engine-' + e.name + '.json', core.redact(fs.readfile(f)));
+		const f = engines.conf_file(e.name, e.type);
+		if (fs.access(f)) put('config/engine-' + replace(f, /^.*\//, ''), core.redact(fs.readfile(f)));
 	}
 	if (fs.access(core.RUN + '/ruleset.nft')) put('config/ruleset-applied.nft', fs.readfile(core.RUN + '/ruleset.nft'));
 

@@ -17,7 +17,7 @@ const callList = rpc.declare({ object: 'detour', method: 'pkg_list' });
 const callJob = rpc.declare({ object: 'detour', method: 'pkg_job' });
 const callRun = rpc.declare({ object: 'detour', method: 'pkg_run', params: [ 'action', 'packages' ] });
 
-const TITLES = { detour: 'Detour', singbox: 'sing-box', xray: 'Xray', awg: 'AmneziaWG', dnsproxy: 'dnsproxy',
+const TITLES = { detour: 'Detour', singbox: 'sing-box', xray: 'Xray', trusttunnel: 'TrustTunnel', awg: 'AmneziaWG', dnsproxy: 'dnsproxy',
 	zlib: 'ucode-mod-zlib', qrencode: 'qrencode', tcpdump: 'tcpdump', nlbwmon: 'nlbwmon' };
 
 let cached = null;    // the last pkg_list answer of this page
@@ -64,6 +64,7 @@ return baseclass.extend({
 			detour: _('Detour itself and its web interface'),
 			singbox: _('Proxy exits: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC; provider subscriptions'),
 			xray: _('Xray exits: XHTTP, Xray configs, VLESS encryption, Amnezia vpn:// keys of Xray'),
+			trusttunnel: _('TrustTunnel exits (tt:// links, AdGuard\'s protocol over HTTP/2 and HTTP/3)'),
 			awg: _('AmneziaWG exits and the masking of WARP (a kernel module and its tools)'),
 			dnsproxy: _('Encrypted DNS of the router (DoH, DoT, DoQ)'),
 			zlib: _('Amnezia vpn:// keys (they are compressed)'),

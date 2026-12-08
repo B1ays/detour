@@ -89,7 +89,7 @@ export const UNREACH_METRIC = 4278198272;
 // share links, UUIDs, Telegram bot tokens, base64 keys, long tokens in URLs. Exit ids and addresses stay.
 const SECRET_NAMES = 'private_key|preshared_key|pre_shared_key|public_key|privateKey|publicKey|password|passwd|psk|' +
 	'token|tg_token|tg_chat|ntfy_topic|ntfy_token|secret|key_root|uuid|shortId|short_id|pbk|sid|spx|spiderX|mldsa65Verify|reserved|auth|' +
-	'auth_str|obfs_password|license|client_id|access_token|refresh_token|id_token|encryption|seed|pass';
+	'auth_str|obfs_password|license|client_id|access_token|refresh_token|id_token|encryption|seed|pass|auth_key|subscription_url';
 // "name": "v" / name=v / name='v' (uci show) / option name 'v' (uci export). A quoted value is hidden whole, up
 // to its closing quote (a password with spaces); an unquoted one up to a space, a comma or a brace
 const RE_NAMED_DQ = regexp('(' + SECRET_NAMES + ')("?[ \t]*[:=][ \t]*")(([^"\\\\\n]|\\\\.)*)"', 'g');   // POSIX: no (?:)
@@ -100,7 +100,7 @@ export function redact(s) {
 	s = '' + s;
 	s = replace(s, /(vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|wireguard|awg|socks5?|https?\+?[a-z]*)(:\/\/)([^@ \t\n'"]+)@/g,
 		(m, p, sep, cred) => p + sep + '***@');
-	s = replace(s, /(vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|wireguard|awg):\/\/[^ \t\n'"]+/g, (m, p) => p + '://***');
+	s = replace(s, /(vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|wireguard|awg|tt):\/\/[^ \t\n'"]+/g, (m, p) => p + '://***');
 	s = replace(s, RE_NAMED_DQ, (m, k, sep, v) => k + sep + '***"');
 	s = replace(s, RE_NAMED_SQ, (m, k, sep, v) => k + sep + "***'");
 	s = replace(s, RE_NAMED, (m, k, sep, v) => k + sep + '***');

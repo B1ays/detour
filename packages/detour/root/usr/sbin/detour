@@ -10,6 +10,7 @@ import * as dns from 'detour.dns';
 import * as net from 'detour.net';
 import * as engines from 'detour.engines';
 import * as links from 'detour.links';
+import * as tt from 'detour.tt';
 import * as warp from 'detour.warp';
 import * as warppick from 'detour.warppick';
 import * as subs from 'detour.subs';
@@ -114,8 +115,9 @@ case 'dns-upstreams': {
 	exit(0);
 }
 case 'link': {
-	// detour link '<share link>' [outbound file]: print (or write, mode 600) a sing-box outbound
-	const r = links.parse(ARGV[1]);
+	// detour link '<share link>' [outbound file]: print (or write, mode 600) a sing-box outbound (a tt:// link: the
+	// TrustTunnel server, tt.uc)
+	const r = match(ARGV[1] ?? '', /^tt:\/\//) ? tt.parse_link(ARGV[1]) : links.parse(ARGV[1]);
 	if (r.error) { warn('detour: ' + r.error + '\n'); exit(1); }
 	const text = sprintf('%.J\n', r.outbound);
 	if (ARGV[2]) { fs.writefile(ARGV[2], text); fs.chmod(ARGV[2], 0600); }
@@ -142,6 +144,7 @@ case 'warp-register': {
 case 'sub-update': {
 	// detour sub-update [name]
 	// --due (hourly cron): only those whose own interval has passed
+	// a TrustTunnel engine (its own subscription address): its parameters now
 	const r = (ARGV[1] == '--due') ? subs.update_due() : ARGV[1] ? subs.update(ARGV[1]) : subs.update_all();
 	printf('%.J\n', r);
 	exit((type(r) == 'object' && r.error) ? 1 : 0);

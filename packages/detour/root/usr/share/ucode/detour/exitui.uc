@@ -10,6 +10,7 @@ import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 import * as wgconf from 'detour.wgconf';
 import * as autorules from 'detour.autorules';
+import * as tt from 'detour.tt';
 
 const UP = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2',
 	hysteria: 'Hysteria', tuic: 'TUIC', wireguard: 'WireGuard', anytls: 'AnyTLS', shadowtls: 'ShadowTLS',
@@ -20,6 +21,7 @@ const NET = { tcp: 'TCP', raw: 'TCP', ws: 'WebSocket', grpc: 'gRPC', http: 'HTTP
 // "VLESS · Reality · TCP · Vision" from a sing-box or an Xray outbound
 export function summary(o) {
 	if (type(o) != 'object') return '';
+	if (o.type == 'trusttunnel') return tt.summary(o) + (o.anti_dpi ? ' · anti-DPI' : '');
 	const p = [];
 	if (o.protocol) {   // Xray
 		const ss = o.streamSettings ?? {};
@@ -46,6 +48,10 @@ export function summary(o) {
 };
 
 function server_of(o) {
+	if (o?.type == 'trusttunnel') {
+		const a = tt.first_address(o);
+		return { server: o.hostname ?? a[0], port: a[1] };
+	}
 	if (o?.protocol) {
 		const v = o.settings?.vnext?.[0] ?? o.settings?.servers?.[0] ?? o.settings;   // flat: Hysteria
 		return { server: v?.address, port: v?.port };
@@ -91,7 +97,7 @@ export function info() {
 		if (eng) {
 			const e = c.get_all('detour', eng);
 			x.engine = eng;
-			x.kind = e.type == 'xray' ? 'xray' : 'singbox';
+			x.kind = (e.type == 'xray' || e.type == 'trusttunnel') ? e.type : 'singbox';
 			x.via = e.via ?? null;
 			x.engine_enabled = e.enabled != '0';
 			const outs = outbounds_of(e.outbound);
@@ -121,6 +127,7 @@ export function info() {
 			}
 			else if (length(outs)) {
 				x.proto = summary(outs[0]);
+				if (outs[0].type == 'trusttunnel') x.tt_subscription = !!outs[0].subscription_url;
 				const sv = server_of(outs[0]);
 				x.server = sv.server; x.port = sv.port;
 				x.chain = links.chain_hosts(outs[0]);   // reached through these servers, the entry point last
@@ -345,8 +352,16 @@ export function outbound_set(name, text) {
 	let o;
 	try { o = json(text); } catch (e) { return { error: 'not valid JSON' }; }
 	if (type(o) != 'object') return { error: 'the configuration must be one JSON object' };
-	const xray = c.get('detour', eng, 'type') == 'xray';
-	if (xray ? !o.protocol : !o.type) return { error: xray ? 'an Xray outbound needs "protocol"' : 'a sing-box outbound needs "type"' };
+	const et = c.get('detour', eng, 'type');
+	const xray = et == 'xray';
+	if (et == 'trusttunnel') {
+		const n = tt.normalize(o);
+		if (n.error) return n;
+		const why = tt.missing(n.outbound);
+		if (why) return { error: why };
+		o = n.outbound;
+	}
+	else if (xray ? !o.protocol : !o.type) return { error: xray ? 'an Xray outbound needs "protocol"' : 'a sing-box outbound needs "type"' };
 	const f = c.get('detour', eng, 'outbound') ?? sprintf('%s/engines/%s.json', PERSIST, name);
 	fs.writefile(f + '.tmp', ''); fs.chmod(f + '.tmp', 0600);
 	fs.writefile(f + '.tmp', sprintf('%.J\n', o));
@@ -363,6 +378,20 @@ export function set_link(name, link) {
 	const c = cursor();
 	const eng = engine_of(c, name);
 	if (!eng || sub_of(c, name)) return { error: 'only a proxy exit (not a subscription) can take a link' };
+	// a TrustTunnel link: the exit moves to its client
+	if (match(trim(link ?? ''), /^tt:\/\//)) {
+		const t = tt.parse_link(link);
+		if (t.error) return t;
+		const bad = engines.test('trusttunnel', t.outbound);
+		if (bad) return { error: bad };
+		const f = engines.write_outbound(name, t.outbound);
+		c.set('detour', eng, 'type', 'trusttunnel');
+		c.set('detour', eng, 'outbound', f);
+		c.commit('detour');
+		run('/etc/init.d/detour reload');
+		log(sprintf('exit %s: server replaced from a link (trusttunnel)', name));
+		return { name, proto: summary(t.outbound), server: server_of(t.outbound).server, engine: 'trusttunnel' };
+	}
 	const r = links.parse(link ?? '');
 	if (r.error) return r;
 	const cur = c.get('detour', eng, 'type') ?? 'singbox';
@@ -403,7 +432,8 @@ export function export_exit(name) {
 		// a chained server: no link can say it - its outbounds, each dialing through the next (an Xray config, or
 		// sing-box outbounds with "detour")
 		const chained = type(o._chain) == 'array' && length(o._chain);
-		out.link = (o.protocol || chained) ? null : links.to_link(o, label);
+		out.link = (o.type == 'trusttunnel') ? tt.to_link({ ...o, name: o.name ?? label })
+			: (o.protocol || chained) ? null : links.to_link(o, label);
 		out.text = out.link ?? sprintf('%.J\n', chained ? (o.protocol ? { outbounds: links.chain_expand(o, 'proxy', 'hop') } : links.chain_expand(o, 'proxy', 'hop')) : o);
 		out.filename = safe + (out.link ? '.txt' : '.json');
 	}

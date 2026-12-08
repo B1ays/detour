@@ -32,6 +32,10 @@ function errText(e) {
 	if ((m = e.match(/^(.+) is already used, skipped$/))) return _('the name %s is already used, skipped').format(m[1]);
 	if ((m = e.match(/^(.+): (sing-box|xray-core) is not installed$/))) return _('%s: the %s package is not installed').format(m[1], m[2]);
 	if ((m = e.match(/^(sing-box|xray-core) is not installed$/))) return _('the %s package is not installed').format(m[1]);
+	if ((m = e.match(/^(.+): trusttunnel-client is not installed$/))) return _('%s: the %s package is not installed').format(m[1], 'trusttunnel-client');
+	if (e == 'trusttunnel-client is not installed') return _('the %s package is not installed').format('trusttunnel-client');
+	if (e == 'tt://: not a TrustTunnel link' || e == 'tt://: the link is damaged') return _('the TrustTunnel link could not be read');
+	if ((m = e.match(/^(tt:\/\/: |TrustTunnel: )no (.+)$/))) return _('the TrustTunnel server has no %s').format(m[2]);
 	if ((m = e.match(/^(Xray|sing-box) refused the configuration: (.*)$/))) return _('%s refused the configuration: %s').format(m[1], m[2]);
 	if (e == 'sing-box has no XHTTP transport') return _('XHTTP runs only on Xray, and Xray cannot take this server');
 	if (e == 'sing-box has no VLESS encryption') return _('VLESS encryption runs only on Xray, and Xray cannot take this server');
@@ -58,6 +62,7 @@ function offers(texts) {
 	const t = texts.filter(function(x) { return x; }).join('\n'), out = [];
 	if (/sing-box is not installed/.test(t)) out.push(pkg.offer('singbox', _('Proxy exits run on sing-box.')));
 	if (/xray-core is not installed/.test(t)) out.push(pkg.offer('xray', _('This exit runs only on Xray.')));
+	if (/trusttunnel-client is not installed/.test(t)) out.push(pkg.offer('trusttunnel', _('TrustTunnel exits run on its own client.')));
 	if (/ucode-mod-zlib package is needed/.test(t)) out.push(pkg.offer('zlib', _('Amnezia vpn:// keys need ucode-mod-zlib.')));
 	return out;
 }
@@ -97,9 +102,9 @@ return baseclass.extend({
 	renderAdd: function(onSub, onDone) {
 		const self = this;
 		const text = E('textarea', { 'class': 'cbi-input-textarea detour-code', 'rows': 5, 'spellcheck': 'false',
-			'placeholder': 'https://… (' + _('subscription address') + ')\nvless://… ss://… trojan://… hysteria2://… tuic://… wireguard://… vpn://…\n[Interface] …\n{ "outbounds": … }\nproxies: …' });
+			'placeholder': 'https://… (' + _('subscription address') + ')\nvless://… ss://… trojan://… hysteria2://… tuic://… wireguard://… vpn://… tt://…\n[Interface] …\n{ "outbounds": … }\nproxies: …' });
 		let fileName = '';
-		const file = E('input', { 'type': 'file', 'accept': '.conf,.json,.yaml,.yml,.txt,text/*', 'style': 'display:none', 'change': function() {
+		const file = E('input', { 'type': 'file', 'accept': '.conf,.json,.yaml,.yml,.toml,.txt,text/*', 'style': 'display:none', 'change': function() {
 			const f = file.files[0];
 			if (!f) return;
 			if (f.size > 256 * 1024) { box.replaceChildren(E('div', { 'class': 'alert-message warning' }, _('The file is too big for a config (over 256 KB).'))); return; }
@@ -147,7 +152,7 @@ return baseclass.extend({
 		} }, _('Add'));
 
 		return card(_('Add an exit or a subscription'),
-			_('Paste a subscription address from your VPN provider (https://…) - all of its servers become one exit. Or one server: a link (vless, vmess, trojan, ss, hysteria2, tuic, wireguard), an Amnezia vpn:// key, a WireGuard / AmneziaWG config, a sing-box or Xray JSON or a Clash YAML - or choose such a file. Before anything is added you see what it is. Proxies run on sing-box or Xray: where both can, you choose; XHTTP only on Xray, HTTP/2 and TUIC only on sing-box, Hysteria2 on both (on Xray only with the certificate checked). WireGuard and AmneziaWG run on the router itself.'), [
+			_('Paste a subscription address from your VPN provider (https://…) - all of its servers become one exit. Or one server: a link (vless, vmess, trojan, ss, hysteria2, tuic, wireguard, TrustTunnel tt://), an Amnezia vpn:// key, a WireGuard / AmneziaWG config, a TrustTunnel .toml, a sing-box or Xray JSON or a Clash YAML - or choose such a file. Before anything is added you see what it is. Proxies run on sing-box or Xray: where both can, you choose; XHTTP only on Xray, HTTP/2 and TUIC only on sing-box, Hysteria2 on both (on Xray only with the certificate checked). WireGuard and AmneziaWG run on the router itself, TrustTunnel on its own client.'), [
 			row(_('Address, link, key or config'), E('div', {}, [ text, E('div', { 'class': 'detour-actions detour-field-actions' }, [ bFile, file ]) ])),
 			actions([ bImport ]), box
 		]);
@@ -165,7 +170,7 @@ return baseclass.extend({
 
 	// "Import": what the exit is, its names, its engine and its way to the server; added only when agreed
 	confirmExit: function(textValue, idx, c, have, hint, done) {
-		const KIND = { 'wg': 'WireGuard', 'awg': 'AmneziaWG', 'singbox': 'sing-box', 'xray': 'Xray' };
+		const KIND = { 'wg': 'WireGuard', 'awg': 'AmneziaWG', 'singbox': 'sing-box', 'xray': 'Xray', 'trusttunnel': _('TrustTunnel client') };
 		const tunnel = c.kind == 'wg' || c.kind == 'awg';
 		const label = E('input', { 'class': 'cbi-input-text', 'value': c.label || '', 'placeholder': c.server });
 		const name = E('input', { 'class': 'cbi-input-text', 'value': this.freeName(c, hint), 'maxlength': 11 });
@@ -202,7 +207,7 @@ return baseclass.extend({
 			info(_('Server'), c.server + ':' + c.port),
 			(c.chain || []).length ? info(_('Through'), c.chain.slice().reverse().join(' → ')) : '',
 			eng ? '' : info(_('Runs on'), tunnel ? _('the router itself (%s)').format(KIND[c.kind]) : KIND[c.kind]),
-			missing ? offers([ c.kind == 'xray' ? 'xray-core is not installed' : 'sing-box is not installed' ])[0] : '',
+			missing ? offers([ c.kind == 'xray' ? 'xray-core is not installed' : c.kind == 'trusttunnel' ? 'trusttunnel-client is not installed' : 'sing-box is not installed' ])[0] : '',
 			row(_('Name'), label, _('How the exit is shown everywhere.')),
 			row(_('Internal name'), name, _('Latin letters, digits and _, up to 11; used in the configuration.')),
 			eng ? row(_('Engine'), eng, _('Both engines can run this server.')) : '',

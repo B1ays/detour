@@ -7,12 +7,13 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { run, PERSIST, clean_label } from 'detour.core';
+import { run, PERSIST, RUN, clean_label } from 'detour.core';
 import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 import * as wgconf from 'detour.wgconf';
 import { summary } from 'detour.exitui';
 import { ensure_zone } from 'detour.warp';
+import * as tt from 'detour.tt';
 
 const PROXY_TYPES = [ 'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'hysteria', 'tuic', 'anytls', 'shadowtls', 'socks', 'http' ];
 const XRAY_PROTOS = [ 'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http', 'hysteria' ];
@@ -313,6 +314,12 @@ function from_text0(text) {
 		const r = wgconf.from_conf(text, 'the config');
 		return r.error ? r : { list: [ { wg: r } ] };
 	}
+	// a TrustTunnel server as TOML: what "trusttunnel_endpoint ... -f toml" prints, or a client's config
+	if (match(text, /(^|\n)[ \t]*(\[endpoint\]|hostname[ \t]*=)/)) {
+		const r = tt.from_toml(text);
+		if (r?.error) return r;
+		if (r) return { list: [ { tt: r.outbound, label: r.remark } ] };
+	}
 	const c0 = substr(text, 0, 1);
 	if (c0 == '{' || c0 == '[') {
 		let j;
@@ -342,6 +349,10 @@ function from_text0(text) {
 			const r = wgconf.from_link(line);
 			push(l, r.error ? { error: r.error } : { wg: r, label: r.remark });
 		}
+		else if (match(line, /^tt:\/\//)) {
+			const r = tt.parse_link(line);
+			push(l, r.error ? { error: r.error } : { tt: r.outbound, label: r.remark });
+		}
 		else if (match(line, /^vpn:\/\//)) {
 			const r = amnezia(line);
 			if (r.error) push(l, { error: r.error }); else for (let x in r.list) push(l, x);
@@ -363,8 +374,7 @@ function from_text(text) {
 
 // --- which engine runs a proxy ----------------------------------------------------------------------------------
 
-const ENGINE_BIN = { singbox: '/usr/bin/sing-box', xray: '/usr/bin/xray' };
-function installed(et) { return !!fs.access(ENGINE_BIN[et]); }
+function installed(et) { return !!fs.access(engines.bin_of(et)); }
 
 // a proxy in both forms where it has them, the engines that can run it (its own format first: a link or a
 // sing-box / Clash config -> sing-box, an Xray config or an Amnezia key -> Xray), and why the others cannot
@@ -389,6 +399,13 @@ function describe(x) {
 	if (x.error) return { error: x.error };
 	if (x.wg) return { kind: x.wg.kind, label: x.label, proto: x.wg.kind == 'awg' ? 'AmneziaWG · masking' : 'WireGuard',
 		server: x.wg.peer.endpoint_host, port: int(x.wg.peer.endpoint_port), warp: x.wg.warp };
+	if (x.tt) {
+		const a = tt.first_address(x.tt);
+		// a link of the subscription only: the server comes from there when it is added; its host shown till then
+		const sh = match(x.tt.subscription_url ?? '', /^https:\/\/([^\/@]*@)?(\[[^\]]+\]|[^\/:?#]+)(:([0-9]+))?/);
+		return { kind: 'trusttunnel', engines: [ 'trusttunnel' ], label: x.label, proto: tt.summary(x.tt),
+			server: x.tt.hostname ?? a[0] ?? sh?.[2], port: a[1] ?? (sh ? int(sh[4] ?? 443) : null), subscription: !!x.tt.subscription_url };
+	}
 	const o = x.xray ?? x.outbound;
 	const v = o.protocol ? (o.settings?.vnext?.[0] ?? o.settings?.servers?.[0] ?? o.settings) : null;
 	const en = engines_of(x);
@@ -402,7 +419,7 @@ function describe(x) {
 export function candidates(text) {
 	const r = from_text(text);
 	if (r.error) return { error: r.error };
-	return { candidates: map(r.list, describe), installed: { singbox: installed('singbox'), xray: installed('xray') } };
+	return { candidates: map(r.list, describe), installed: { singbox: installed('singbox'), xray: installed('xray'), trusttunnel: installed('trusttunnel') } };
 };
 
 function free_id(c) {
@@ -455,6 +472,20 @@ export function add(text, picks, name, via, label, engs) {
 			if (id == null) { push(notes, n + ': no free exit id (250 exits is the limit)'); continue; }
 			if (via) push(notes, n + ': a WireGuard exit always connects directly');
 			push(out, { name: n, id, kind: x.wg.kind });
+			continue;
+		}
+		if (x.tt) {
+			if (!installed('trusttunnel')) { push(notes, n + ': trusttunnel-client is not installed'); continue; }
+			if (tt.missing(x.tt) && x.tt.subscription_url) {
+				const f = tt.sub_fetch(x.tt, RUN + '/subs', null);
+				if (f.error) { push(notes, n + ': ' + f.error); continue; }
+				x.tt = f.outbound;
+			}
+			const bad = engines.test('trusttunnel', x.tt);
+			if (bad) { push(notes, n + ': ' + bad); continue; }
+			const e = engines.create_exit(n, engines.write_outbound(n, x.tt), via, lab, null, 'trusttunnel');
+			if (e.error) { push(notes, n + ': ' + e.error); continue; }
+			push(out, { name: n, id: e.exit_id, kind: 'trusttunnel' });
 			continue;
 		}
 		const en = engines_of(x);

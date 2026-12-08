@@ -185,7 +185,7 @@ return baseclass.extend({
 		}
 		if (s.choice == 'new') {
 			const text = E('textarea', { 'class': 'cbi-input-textarea detour-code', 'rows': 4, 'spellcheck': 'false', 'id': 'wz-text',
-				'placeholder': 'https://… (' + _('subscription address') + ')\nvless://… ss://… trojan://… hysteria2://… tuic://… wireguard://… vpn://…',
+				'placeholder': 'https://… (' + _('subscription address') + ')\nvless://… ss://… trojan://… hysteria2://… tuic://… wireguard://… vpn://… tt://…',
 				'input': function() { s.text = text.value; if (s.parsed) { s.parsed = null; self.draw(); document.getElementById('wz-text').focus(); } } }, s.text);
 			const file = E('input', { 'type': 'file', 'accept': '.conf,.json,.yaml,.yml,.txt,text/*', 'style': 'display:none', 'change': function() {
 				const f = file.files[0];
@@ -197,7 +197,7 @@ return baseclass.extend({
 			const result = E('div');
 			const bRead = E('button', { 'class': 'btn cbi-button-action', 'click': function() { self.recognize(bRead); } }, _('Recognise'));
 			items.push(E('label', { 'for': 'wz-text', 'class': 'detour-wz-label' }, _('Subscription address, link, key or config')), text,
-				E('div', { 'class': 'cbi-value-description' }, _('https://… - a subscription: all of its servers become one exit. Or one server: a link (vless, vmess, trojan, ss, hysteria2, tuic, wireguard), an Amnezia vpn:// key, a WireGuard / AmneziaWG config, a sing-box or Xray JSON or a Clash YAML.')),
+				E('div', { 'class': 'cbi-value-description' }, _('https://… - a subscription: all of its servers become one exit. Or one server: a link (vless, vmess, trojan, ss, hysteria2, tuic, wireguard, TrustTunnel tt://), an Amnezia vpn:// key, a WireGuard / AmneziaWG config, a TrustTunnel .toml, a sing-box or Xray JSON or a Clash YAML.')),
 				E('div', { 'class': 'detour-actions' }, [ E('button', { 'class': 'btn', 'click': function() { file.click(); } }, _('Choose a file…')), file, bRead ]), result);
 			if (s.parsed) result.appendChild(this.parsedBox());
 		}

@@ -16,6 +16,7 @@ export const COMPONENTS = [
 	{ id: 'detour', pkgs: [ 'detour', 'luci-app-detour' ], core: true },
 	{ id: 'singbox', pkgs: [ 'sing-box' ] },
 	{ id: 'xray', pkgs: [ 'xray-core' ] },
+	{ id: 'trusttunnel', pkgs: [ 'trusttunnel-client' ] },
 	{ id: 'awg', pkgs: [ 'kmod-amneziawg', 'amneziawg-tools' ] },
 	{ id: 'dnsproxy', pkgs: [ 'dnsproxy' ] },
 	{ id: 'zlib', pkgs: [ 'ucode-mod-zlib' ] },
@@ -31,14 +32,17 @@ export function names() {
 	return out;
 };
 
+// the component of an engine type
+function etype_comp(t) { return (t == 'xray' || t == 'trusttunnel') ? t : 'singbox'; }
+
 // what the configuration has that needs a component: [ { kind: exit | dns, name } ] (LuCI words them)
 function used_by(id) {
 	const c = cursor(), out = [];
 	// an engine and the exit on its device; the exit's label is what people know
 	const exit_of = (dev) => { let x = null; c.foreach('detour', 'exit', (e) => { if ((e.device ?? e.iface ?? e['.name']) == dev) x ??= e.label ?? e['.name']; }); return x; };
-	if (id == 'singbox' || id == 'xray')
+	if (id == 'singbox' || id == 'xray' || id == 'trusttunnel')
 		c.foreach('detour', 'engine', (s) => {
-			if (((s.type ?? 'singbox') == 'xray') == (id == 'xray')) push(out, { kind: 'exit', name: exit_of(s.device) ?? s['.name'] });
+			if (etype_comp(s.type) == id) push(out, { kind: 'exit', name: exit_of(s.device) ?? s['.name'] });
 		});
 	if (id == 'awg')
 		c.foreach('network', 'interface', (s) => { if (s.proto == 'amneziawg') push(out, { kind: 'exit', name: exit_of(s['.name']) ?? s['.name'] }); });
@@ -53,7 +57,7 @@ function used_by(id) {
 // c: a cursor with the detour config; protos: the proto of every exit interface (a backup has them apart)
 export function needed(c, protos) {
 	const out = {};
-	c.foreach('detour', 'engine', (s) => { out[(s.type ?? 'singbox') == 'xray' ? 'xray' : 'singbox'] = true; });
+	c.foreach('detour', 'engine', (s) => { out[etype_comp(s.type)] = true; });
 	if (index(protos ?? [], 'amneziawg') >= 0) out.awg = true;
 	const m = c.get('detour', 'main', 'dns');
 	if (m == 'encrypted' || m == 'tunnel') out.dnsproxy = true;

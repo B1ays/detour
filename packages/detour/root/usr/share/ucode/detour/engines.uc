@@ -14,9 +14,14 @@ import { M_UNDERLAY, RUN, PERSIST, run, log, load as core_load, warm_list, write
 import * as links from 'detour.links';
 import * as autorules from 'detour.autorules';
 import { ensure_zone } from 'detour.warp';
+import * as tt from 'detour.tt';
 
 export const DIR = RUN + '/engines';
-const BIN = { singbox: '/usr/bin/sing-box', xray: '/usr/bin/xray' };
+const BIN = { singbox: '/usr/bin/sing-box', xray: '/usr/bin/xray', trusttunnel: tt.BINS[0] };
+// the binary of an engine type: TrustTunnel's client where it is (Detour's package or the vendor's), else where it would be
+export function bin_of(t) { return (t == 'trusttunnel') ? (tt.bin() ?? BIN[t]) : BIN[t]; };
+// the generated config of an engine (the client of TrustTunnel reads TOML)
+export function conf_file(name, t) { return sprintf('%s/%s.%s', DIR, name, t == 'trusttunnel' ? 'toml' : 'json'); };
 
 // the sing-box tun address of an engine (render and devices_up must agree)
 function tun_addr(e) { return sprintf('172.19.%d.1/30', e.idx % 500 % 256); }
@@ -123,7 +128,8 @@ export function list() {
 			via: s.via, via_dev,
 			pick: s.pick,
 			enabled: s.enabled != '0',
-			installed: fs.access(BIN[t]) ? true : false,
+			bind: s.bind,
+			installed: fs.access(bin_of(t)) ? true : false,
 		});
 	});
 	return out;
@@ -186,6 +192,14 @@ export function render(e) {
 	const r = read_outbound(e);
 	if (r.error) return r;
 	if (e.via && !e.via_dev) return { error: 'via: "' + e.via + '" is not an exit' };
+	// TrustTunnel: its own client, one server; its connections leave through the exit it is chained to, or the
+	// device set by hand (option bind), else the default route's device (the client finds it)
+	if (e.type == 'trusttunnel') {
+		if (length(r.all) > 1) return { error: 'a TrustTunnel exit has one server' };
+		const n = tt.normalize(r.o);
+		if (n.error) return n;
+		return tt.render(n.outbound, { device: e.device, bind: e.via_dev ?? e.bind });
+	}
 	// several servers (a subscription): a group picks a working, fast one and keeps checking. One server chosen
 	// in LuCI (option pick = its key): only that one; a key that is gone after an update falls back to the group
 	let all = r.all;
@@ -295,16 +309,22 @@ export function prepare() {
 	for (let x in core_load().exits) if (!x.idle) live[x.device] = true;
 	for (let e in list()) {
 		if (!e.enabled || !live[e.device]) continue;
-		if (!e.installed) { push(errors, sprintf('engine %s: %s is not installed', e.name, BIN[e.type])); continue; }
+		if (!e.installed) { push(errors, sprintf('engine %s: %s is not installed', e.name, bin_of(e.type))); continue; }
 		// both engines make their device through /dev/net/tun: without kmod-tun (xray-core does not pull it in,
 		// sing-box does) the engine starts and the exit never comes up
 		if (!fs.access('/dev/net/tun')) { push(errors, sprintf('engine %s: no /dev/net/tun (apk add kmod-tun)', e.name)); continue; }
 		const r = render(e);
 		if (r.error) { push(errors, sprintf('engine %s: %s', e.name, r.error)); continue; }
-		const f = sprintf('%s/%s.json', DIR, e.name);
-		fs.writefile(f, sprintf('%.J\n', r.config));
-		fs.chmod(f, 0600);
-		push(lines, sprintf('%s\t%s\trun -c %s', e.name, BIN[e.type], f));
+		// the config holds the server's secrets: mode 600 before anything is written into it
+		const f = conf_file(e.name, e.type);
+		fs.unlink(conf_file(e.name, e.type == 'trusttunnel' ? 'json' : 'trusttunnel'));   // the type changed
+		fs.writefile(f, ''); fs.chmod(f, 0600);
+		fs.writefile(f, (type(r.config) == 'string') ? r.config : sprintf('%.J\n', r.config));
+		// TrustTunnel's client logs every reconnection attempt at "info" (several lines a second while its server is
+		// gone): errors only, all of it while Detour's log is verbose
+		const tlv = (cursor().get('detour', 'main', 'log_level') == 'verbose') ? 'info' : 'error';
+		push(lines, (e.type == 'trusttunnel') ? sprintf('%s\t%s\t--loglevel %s --config %s', e.name, bin_of(e.type), tlv, f)
+			: sprintf('%s\t%s\trun -c %s', e.name, BIN[e.type], f));
 	}
 	return { lines, errors };
 };
@@ -312,6 +332,12 @@ export function prepare() {
 // does the engine itself take this outbound? The config an exit would get, checked by the binary
 // ("sing-box check" / "xray run -test"); null when it does, else the engine's first complaint
 export function test(etype, outbound) {
+	// TrustTunnel's client has no check of a config: Detour's own (the form of the server, all of it there)
+	if (etype == 'trusttunnel') {
+		if (!fs.access(bin_of(etype))) return 'trusttunnel-client is not installed';
+		const n = tt.normalize(outbound);
+		return n.error ?? tt.missing(n.outbound);
+	}
 	if (!BIN[etype] || !fs.access(BIN[etype])) return (etype == 'xray' ? 'xray-core' : 'sing-box') + ' is not installed';
 	const r = render({ name: 'test', type: etype, idx: 499, device: 'entest0', given: json(sprintf('%J', outbound)) });
 	if (r.error) return r.error;
@@ -338,6 +364,15 @@ export function devices_up() {
 		if (fl == null) continue;
 		if (e.type == 'xray') {
 			if ((hex(trim(fl)) & 1) == 0) system(sprintf("ip link set '%s' up", e.device));
+			continue;
+		}
+		// TrustTunnel's client sets its own address once (172.16.219.x): flushed by netifd, an address of
+		// Detour's instead - any will do, the probes only need a source
+		if (e.type == 'trusttunnel') {
+			if (!match(run(sprintf("ip -4 -o addr show dev '%s'", e.device)).out, / inet /)) {
+				system(sprintf("ip addr replace '%s' dev '%s'", tun_addr(e), e.device));
+				log(sprintf('engine %s: tun address %s restored on %s', e.name, tun_addr(e), e.device));
+			}
 			continue;
 		}
 		// sing-box sets its tun address once, at start. netifd (proto none) flushes it when the interface

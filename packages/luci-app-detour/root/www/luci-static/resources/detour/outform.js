@@ -34,11 +34,73 @@ function row(title, field, descr) {
 function val(el) { return el.value.trim(); }
 function set(o, k, v) { if (v === '' || v == null) delete o[k]; else o[k] = v; }
 
-return baseclass.extend({
-	supported: function(o) { return o && !o.protocol && TYPES.indexOf(o.type) >= 0; },
+// a TrustTunnel server (tt.uc on the router): its own fields, no TLS / transport of sing-box
+const TT_PROFILES = [ 'chrome', 'chrome_canary', 'safari', 'firefox', 'okhttp', 'openssl', 'boringssl' ];
+function lines(v) { return (Array.isArray(v) ? v : []).join('\n'); }
+function list(el) { return el.value.split(/[\s,]+/).map(function(s) { return s.trim(); }).filter(function(s) { return s; }); }
+function buildTT(o) {
+	const f = {};
+	f.hostname = input(o.hostname, 'vpn.example.org');
+	f.addresses = E('textarea', { 'class': 'cbi-input-textarea', 'rows': 2, 'placeholder': '203.0.113.5:443' }, lines(o.addresses));
+	f.username = input(o.username);
+	f.password = input(o.password);
+	f.proto = select(o.upstream_protocol || 'http2', [ [ 'http2', 'HTTP/2 (TLS, TCP)' ], [ 'http3', 'HTTP/3 (QUIC, UDP)' ] ]);
+	f.sni = input(o.custom_sni, _('the host name'));
+	f.profile = select(o.tls_profile || 'chrome', TT_PROFILES);
+	f.antidpi = check(o.anti_dpi);
+	f.ipv6 = check(o.has_ipv6 !== false);
+	f.insecure = check(o.skip_verification);
+	f.cert = E('textarea', { 'class': 'cbi-input-textarea detour-code', 'rows': 4, 'spellcheck': 'false', 'wrap': 'off',
+		'placeholder': '-----BEGIN CERTIFICATE-----' }, o.certificate || '');
+	f.crand = input(o.client_random, _('hex, as the server says'));
+	f.crkey = input(o.client_random_auth_key, _('hex, as the server says'));
+	f.dns = input((o.dns_upstreams || []).join(', '), _('empty: as the server says'));
+	f.sub = input(o.subscription_url, 'https://…');
+	const rows = [
+		row(_('Host name'), f.hostname, _('The name of the server\'s certificate.')),
+		row(_('Addresses'), f.addresses, _('address:port, one per line. With several, the client connects to the fastest.')),
+		row(_('User name'), f.username), row(_('Password'), f.password),
+		row(_('Protocol'), f.proto, _('HTTP/3 is often faster; where UDP is blocked or slowed, HTTP/2.')),
+		E('details', { 'class': 'detour-details' }, [ E('summary', {}, _('More settings')),
+			row('SNI', f.sni, _('Only when the server gave one: the name shown in the handshake instead of the host name.')),
+			row(_('Browser fingerprint'), f.profile, _('Which browser the handshake imitates.')),
+			row(_('Anti-DPI'), f.antidpi, _('Breaks the handshake into pieces that blocking equipment does not put together. Only when the server is blocked without it.')),
+			row('IPv6', f.ipv6, _('The server carries IPv6.')),
+			row(_('Server certificate'), f.cert, _('For a server with a self-made certificate: what it gave you (PEM). Empty: the usual certificate check.')),
+			row(_('Do not check the certificate'), f.insecure, _('Only for your own server with a self-made certificate.')),
+			row(_('Client random prefix'), f.crand), row(_('Client random key'), f.crkey),
+			row(_('DNS servers in the tunnel'), f.dns, _('For DNS queries sent through the tunnel. The server gives them; empty is fine.')),
+			row(_('Subscription address'), f.sub, _('The server\'s settings are updated from it.')) ])
+	];
+	return {
+		node: E('div', {}, rows),
+		read: function() {
+			const n = JSON.parse(JSON.stringify(o));
+			if (!val(f.hostname)) throw new Error(_('The host name is empty'));
+			const ad = list(f.addresses);
+			if (!ad.length) throw new Error(_('No address'));
+			ad.forEach(function(a) { if (!/^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9._-]+):\d{1,5}$/.test(a)) throw new Error(_('An address is address:port: %s').format(a)); });
+			n.type = 'trusttunnel';
+			n.hostname = val(f.hostname); n.addresses = ad;
+			set(n, 'username', val(f.username)); set(n, 'password', f.password.value);
+			n.upstream_protocol = f.proto.value; n.tls_profile = f.profile.value;
+			set(n, 'custom_sni', val(f.sni));
+			n.anti_dpi = f.antidpi.checked; n.has_ipv6 = f.ipv6.checked; n.skip_verification = f.insecure.checked;
+			set(n, 'certificate', f.cert.value.trim() ? f.cert.value.trim() + '\n' : '');
+			set(n, 'client_random', val(f.crand)); set(n, 'client_random_auth_key', val(f.crkey));
+			n.dns_upstreams = list(f.dns);
+			set(n, 'subscription_url', val(f.sub));
+			return n;
+		}
+	};
+}
 
-	// o: the outbound (sing-box); returns { node, read() }
+return baseclass.extend({
+	supported: function(o) { return o && !o.protocol && (TYPES.indexOf(o.type) >= 0 || o.type == 'trusttunnel'); },
+
+	// o: the outbound (sing-box, or a TrustTunnel server); returns { node, read() }
 	build: function(o) {
+		if (o.type == 'trusttunnel') return buildTT(o);
 		const t = o.type;
 		const tls = o.tls || {}, tr = o.transport || {};
 		const f = {};

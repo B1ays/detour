@@ -127,7 +127,7 @@ function wakeButton(x) {
 
 function kindText(x) {
 	return { 'wireguard': 'WireGuard', 'amneziawg': 'AmneziaWG', 'singbox': _('proxy (sing-box)'), 'xray': _('proxy (Xray)'),
-		'subscription': _('subscription') }[x.kind] || x.kind || '';
+		'subscription': _('subscription'), 'trusttunnel': 'TrustTunnel' }[x.kind] || x.kind || '';
 }
 
 // "VLESS · Reality · TCP · Vision", the masking word translated
@@ -196,8 +196,8 @@ return view.extend({
 		const lines = [];
 		// a tunnel's protocol already names it ("AmneziaWG · masking"); a proxy says which engine runs it
 		const what = x.warp ? [ 'Cloudflare WARP', kindText(x) ]
-			: (x.kind == 'wireguard' || x.kind == 'amneziawg') ? [ protoText(x.proto) || kindText(x) ] : [ kindText(x) ];
-		if (x.proto && x.kind != 'wireguard' && x.kind != 'amneziawg') what.push(protoText(x.proto));
+			: (x.kind == 'wireguard' || x.kind == 'amneziawg' || x.kind == 'trusttunnel') ? [ protoText(x.proto) || kindText(x) ] : [ kindText(x) ];
+		if (x.proto && x.kind != 'wireguard' && x.kind != 'amneziawg' && x.kind != 'trusttunnel') what.push(protoText(x.proto));
 		// a proxy: what runs it as text, then its protocol; a tunnel (and WARP) is all protocol
 		const tunnel = x.warp || x.kind == 'wireguard' || x.kind == 'amneziawg';
 		lines.push(tunnel ? protoTags(null, what) : protoTags(what[0], what.slice(1)));
@@ -367,7 +367,7 @@ return view.extend({
 	editProxy: function(x, by) {
 		const label = this.labelField(x);
 		const via = this.viaSelect(x, x.via || '', by);
-		const link = E('textarea', { 'class': 'cbi-input-textarea', 'rows': 2, 'placeholder': 'vless://… / trojan://… / ss://… / hysteria2://…' });
+		const link = E('textarea', { 'class': 'cbi-input-textarea', 'rows': 2, 'placeholder': 'vless://… / trojan://… / ss://… / hysteria2://… / tt://…' });
 		// JSON as code: indented by 2 spaces, long lines scroll instead of wrapping (the router's %.J indents by tabs: 8
 		// columns each, a nested value ended up at the right edge, wrapped under itself)
 		const cfg = E('textarea', { 'class': 'cbi-input-textarea detour-code detour-json', 'rows': 14, 'spellcheck': 'false', 'wrap': 'off' }, _('Loading…'));
@@ -402,7 +402,7 @@ return view.extend({
 			fieldsBox,
 			row(_('Another server from a link'), link, _('Paste a link to replace the server of this exit. Policies keep using the exit.')),
 			E('details', { 'class': 'detour-details' }, [ E('summary', {}, _('For experts: the configuration as JSON')),
-				row(_('Configuration'), cfg, _('The exit\'s settings as the engine sees them (%s). A wrong value stops the exit. Changed here, it wins over the fields above.').format(x.kind == 'xray' ? 'Xray outbound' : 'sing-box outbound')) ])
+				row(_('Configuration'), cfg, _('The exit\'s settings as the engine sees them (%s). A wrong value stops the exit. Changed here, it wins over the fields above.').format(x.kind == 'xray' ? 'Xray outbound' : x.kind == 'trusttunnel' ? 'TrustTunnel' : 'sing-box outbound')) ])
 		], function(box) {
 			const jobs = [];
 			if (label.value.trim() && label.value.trim() != x.label) uci.set('detour', x.name, 'label', label.value.trim());
