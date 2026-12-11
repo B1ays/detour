@@ -91,6 +91,8 @@ return view.extend({
 		});
 		// the failed ones: every 15 s (the router reads them as often)
 		poll.add(function() {
+			// a tab in the background: nothing asked, nothing drawn
+			if (document.hidden) return Promise.resolve();
 			if (self.tab == 'failed') return (self.ftick++ % 3) ? Promise.resolve() : self.refreshFailed();
 			return self.paused ? Promise.resolve() : self.refresh();
 		}, 5);
@@ -198,65 +200,138 @@ return view.extend({
 		});
 	},
 
-	draw: function() {
+	// one connection: the same row across refreshes (the kernel's 5-tuple)
+	rowKey: function(x) { return [ x.proto, x.src, x.sport, x.dst, x.dport ].join('|'); },
+
+	// the head (device, pause, close all, how many) is made once and changed in place: an open device list is not
+	// closed under the pointer by a refresh
+	drawHead: function() {
 		const self = this, d = this.data || {}, items = d.items || [];
+		if (!this.devSel) {
+			this.devSel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Device'), 'change': function() { self.dev = self.devSel.value; self.shown = STEP; self.refresh(); } });
+			this.pauseBtn = E('button', { 'class': 'btn', 'click': function() { self.paused = !self.paused; self.drawHead(); } });
+			this.closeAllBtn = E('button', { 'class': 'btn cbi-button-negative', 'click': function(ev) {
+				if (confirm(_('Close every connection of %s?').format(self.seen[self.dev] || self.dev))) self.close(ev.target, { src: self.dev });
+			} }, _('Close all of this device'));
+			this.countEl = E('span', { 'class': 'detour-muted' });
+			dom.content(this.head, [ this.devSel, ' ', this.pauseBtn, ' ', this.closeAllBtn, ' ', this.countEl ]);
+		}
 		// the devices seen (this page's filter): the address with its name
 		this.seen = this.seen || {};
 		items.forEach(function(x) { self.seen[x.src] = x.device || self.seen[x.src] || ''; });
-		const sel = E('select', { 'class': 'cbi-input-select', 'aria-label': _('Device'), 'change': function() { self.dev = sel.value; self.shown = STEP; self.refresh(); } },
-			[ E('option', { 'value': '' }, _('All devices')) ].concat(Object.keys(this.seen).sort().map(function(ip) {
+		const ips = Object.keys(this.seen).sort();
+		const sig = this.dev + '\n' + ips.map(function(ip) { return ip + '=' + self.seen[ip]; }).join('\n');
+		// not while the list is open (it has the focus then)
+		if (sig != this.devSig && document.activeElement !== this.devSel) {
+			this.devSig = sig;
+			dom.content(this.devSel, [ E('option', { 'value': '' }, _('All devices')) ].concat(ips.map(function(ip) {
 				return E('option', { 'value': ip, 'selected': ip == self.dev ? '' : null }, self.seen[ip] ? self.seen[ip] + ' (' + ip + ')' : ip);
 			})));
-		const pause = E('button', { 'class': 'btn', 'aria-pressed': this.paused ? 'true' : 'false', 'click': function() { self.paused = !self.paused; self.draw(); } },
-			this.paused ? _('Resume') : _('Pause'));
-		const closeAll = this.dev ? E('button', { 'class': 'btn cbi-button-negative', 'click': function(ev) {
-			if (confirm(_('Close every connection of %s?').format(self.seen[self.dev] || self.dev))) self.close(ev.target, { src: self.dev });
-		} }, _('Close all of this device')) : '';
-		dom.content(this.head, [ sel, ' ', pause, ' ', closeAll,
-			E('span', { 'class': 'detour-muted' }, ' ' + (d.error ? d.error : (d.shown < d.total
+		}
+		this.pauseBtn.textContent = this.paused ? _('Resume') : _('Pause');
+		this.pauseBtn.setAttribute('aria-pressed', this.paused ? 'true' : 'false');
+		this.closeAllBtn.style.display = this.dev ? '' : 'none';
+		this.countEl.textContent = d.error ? d.error : (d.shown < d.total
 			? _('%d of %d connections of the home network: those with the most traffic').format(d.shown || 0, d.total || 0)
-			: N_(d.total || 0, '%d connection of the home network', '%d connections of the home network').format(d.total || 0)))) ]);
+			: N_(d.total || 0, '%d connection of the home network', '%d connections of the home network').format(d.total || 0));
+	},
+
+	draw: function() {
+		const self = this, d = this.data || {}, items = d.items || [];
+		this.drawHead();
 		// where the names come from: the DNS answers the devices get (tcpdump, all the time or while this page is open), else reverse records
 		const nm = d.names || {};
-		const how = nm.available === false ? pkg.offer('tcpdump', _('The names of the sites need tcpdump: without it only the reverse records of the addresses are shown (marked *).'))
-			: E('div', { 'class': 'cbi-value-description' }, nm.mode == 'page'
-				? _('The names are what the devices asked DNS for while this page is open; for connections opened before, the reverse record of the address (marked *) - it names the server, not always the site.')
-				: _('The names are what the devices asked DNS for (the router reads the answers since it started); an address asked past the router\'s DNS (DoH in a browser) has the reverse record of the address (marked *) - it names the server, not always the site.'));
-		if (!items.length) return dom.content(this.body, [ how, E('em', { 'class': 'detour-muted' }, _('No connections.')) ]);
+		const hsig = (nm.available === false) + '/' + nm.mode;
+		if (hsig != this.howSig) {
+			this.howSig = hsig;
+			this.howEl = nm.available === false ? pkg.offer('tcpdump', _('The names of the sites need tcpdump: without it only the reverse records of the addresses are shown (marked *).'))
+				: E('div', { 'class': 'cbi-value-description' }, nm.mode == 'page'
+					? _('The names are what the devices asked DNS for while this page is open; for connections opened before, the reverse record of the address (marked *) - it names the server, not always the site.')
+					: _('The names are what the devices asked DNS for (the router reads the answers since it started); an address asked past the router\'s DNS (DoH in a browser) has the reverse record of the address (marked *) - it names the server, not always the site.'));
+			this.table = null;
+		}
+		if (!items.length) {
+			this.table = null; this.rows = {};
+			return dom.content(this.body, [ this.howEl, E('em', { 'class': 'detour-muted' }, _('No connections.')) ]);
+		}
 		const s = this.sort, key = SORT[s.key];
 		const list = items.slice().sort(function(a, b) {
 			const ka = key(a), kb = key(b);
 			const r = (typeof ka == 'number') ? ka - kb : String(ka).localeCompare(String(kb));
 			return s.desc ? -r : r;
 		});
-		const th = function(k, title) {
-			const on = s.key == k;
-			return E('th', { 'class': 'th', 'aria-sort': on ? (s.desc ? 'descending' : 'ascending') : 'none' },
-				E('button', { 'class': 'detour-sort' + (on ? ' on' : ''), 'click': function() {
-					// numbers (traffic) start with the biggest, words from A
-					self.sort = on ? { key: k, desc: !s.desc } : { key: k, desc: k == 'traffic' };
-					self.draw();
-				} }, [ title, E('span', { 'class': 'detour-sort-arrow', 'aria-hidden': 'true' }, on ? (s.desc ? ' ▾' : ' ▴') : '') ]));
-		};
-		const rows = [ E('tr', { 'class': 'tr table-titles' }, [
-			th('device', _('Device')), th('dst', _('Where to')), th('via', _('Policy and exit')),
-			th('traffic', _('Sent / received')), E('th', { 'class': 'th' }, '') ]) ];
-		list.slice(0, this.shown).forEach(function(x) {
-			const how = x.direct ? _('directly') : x.pol ? (x.exit_label ? _('%s → %s').format(x.policy, x.exit_label) : x.policy) : _('not classified');
-			rows.push(E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td', 'data-title': _('Device') }, [ x.device ? E('div', {}, x.device) : '', E('div', { 'class': 'detour-muted' }, x.src) ]),
-				E('td', { 'class': 'td', 'data-title': _('Where to') }, [
-					x.name ? E('div', x.name_reverse ? { 'class': 'detour-muted', 'title': _('The reverse record of the address: it names the server, not always the site') } : {}, x.name + (x.name_reverse ? ' *' : '')) : '',
-					E('code', {}, x.dst + (x.dport ? ':' + x.dport : '')), ' ', E('span', { 'class': 'detour-muted' }, x.proto.toUpperCase() + (x.state ? ' · ' + x.state : '')) ]),
-				E('td', { 'class': 'td', 'data-title': _('Policy and exit') }, how),
-				E('td', { 'class': 'td', 'data-title': _('Sent / received') }, (x.up || x.down) ? '↑ ' + size(x.up) + '  ↓ ' + size(x.down) : '—'),
-				E('td', { 'class': 'td' }, E('button', { 'class': 'btn', 'title': _('Close this connection'), 'aria-label': _('Close this connection'), 'click': function(ev) {
-					self.close(ev.target, { src: x.src, dst: x.dst, proto: x.proto, sport: x.sport, dport: x.dport });
-				} }, '×'))
-			]));
+		// the table is made once; a refresh changes the rows in place: the same connection keeps its row (only its
+		// traffic, state and way are written again), new ones are made, gone ones removed - not hundreds of rows
+		// thrown away and laid out anew every 5 s
+		if (!this.table) {
+			this.rows = {};
+			this.titles = E('tr', { 'class': 'tr table-titles' });
+			this.table = E('table', { 'class': 'table detour-conns' }, [ this.titles ]);
+			this.moreEl = E('div');
+			dom.content(this.body, [ this.howEl, this.table, this.moreEl ]);
+			this.sortSig = null;
+		}
+		const ssig = s.key + '/' + s.desc;
+		if (ssig != this.sortSig) {
+			this.sortSig = ssig;
+			const th = function(k, title) {
+				const on = s.key == k;
+				return E('th', { 'class': 'th', 'aria-sort': on ? (s.desc ? 'descending' : 'ascending') : 'none' },
+					E('button', { 'class': 'detour-sort' + (on ? ' on' : ''), 'click': function() {
+						// numbers (traffic) start with the biggest, words from A
+						self.sort = on ? { key: k, desc: !s.desc } : { key: k, desc: k == 'traffic' };
+						self.draw();
+					} }, [ title, E('span', { 'class': 'detour-sort-arrow', 'aria-hidden': 'true' }, on ? (s.desc ? ' ▾' : ' ▴') : '') ]));
+			};
+			dom.content(this.titles, [ th('device', _('Device')), th('dst', _('Where to')), th('via', _('Policy and exit')),
+				th('traffic', _('Sent / received')), E('th', { 'class': 'th' }, '') ]);
+		}
+		const want = list.slice(0, this.shown), keep = {};
+		const trs = want.map(function(x) {
+			const k = self.rowKey(x);
+			let r = self.rows[k];
+			if (!r) {
+				r = self.rows[k] = { x: x };
+				r.dev = E('div'); r.name = E('div'); r.meta = E('span', { 'class': 'detour-muted' }); r.via = E('td', { 'class': 'td', 'data-title': _('Policy and exit') });
+				r.traffic = E('td', { 'class': 'td', 'data-title': _('Sent / received') });
+				r.tr = E('tr', { 'class': 'tr' }, [
+					E('td', { 'class': 'td', 'data-title': _('Device') }, [ r.dev, E('div', { 'class': 'detour-muted' }, x.src) ]),
+					E('td', { 'class': 'td', 'data-title': _('Where to') }, [ r.name, E('code', {}, x.dst + (x.dport ? ':' + x.dport : '')), ' ', r.meta ]),
+					r.via, r.traffic,
+					E('td', { 'class': 'td' }, E('button', { 'class': 'btn', 'title': _('Close this connection'), 'aria-label': _('Close this connection'), 'click': function(ev) {
+						const y = r.x;
+						self.close(ev.target, { src: y.src, dst: y.dst, proto: y.proto, sport: y.sport, dport: y.dport });
+					} }, '×')) ]);
+			}
+			r.x = x;
+			keep[k] = true;
+			// only what changed is written (a text node set to the same text still costs a layout)
+			const set = function(el, t) { if (el.textContent !== t) el.textContent = t; };
+			set(r.dev, x.device || '');
+			set(r.name, x.name ? x.name + (x.name_reverse ? ' *' : '') : '');
+			if (r.rev !== !!x.name_reverse) {
+				r.rev = !!x.name_reverse;
+				r.name.className = r.rev ? 'detour-muted' : '';
+				if (r.rev) r.name.title = _('The reverse record of the address: it names the server, not always the site'); else r.name.removeAttribute('title');
+			}
+			set(r.meta, x.proto.toUpperCase() + (x.state ? ' · ' + x.state : ''));
+			set(r.via, x.direct ? _('directly') : x.pol ? (x.exit_label ? _('%s → %s').format(x.policy, x.exit_label) : x.policy) : _('not classified'));
+			set(r.traffic, (x.up || x.down) ? '↑ ' + size(x.up) + '  ↓ ' + size(x.down) : '—');
+			return r.tr;
 		});
-		dom.content(this.body, [ how, E('table', { 'class': 'table detour-conns' }, rows),
-			more(Math.min(this.shown, list.length), list.length, function() { self.shown += STEP; self.draw(); }) ]);
+		Object.keys(this.rows).forEach(function(k) {
+			if (keep[k]) return;
+			const tr = self.rows[k].tr;
+			if (tr.parentNode) tr.parentNode.removeChild(tr);
+			delete self.rows[k];
+		});
+		// the order: rows moved only where it changed
+		let at = this.titles;
+		trs.forEach(function(tr) {
+			if (at.nextSibling !== tr) at.parentNode.insertBefore(tr, at.nextSibling);
+			at = tr;
+		});
+		dom.content(this.moreEl, more(Math.min(this.shown, list.length), list.length, function() { self.shown += STEP; self.draw(); }));
 	},
 
 	handleSave: null, handleSaveApply: null, handleReset: null

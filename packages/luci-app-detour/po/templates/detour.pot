@@ -13,7 +13,7 @@ msgid_plural "%d addresses"
 msgstr[0] ""
 msgstr[1] ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:218
+#: root/www/luci-static/resources/view/detour/connections.js:236
 msgid "%d connection of the home network"
 msgid_plural "%d connections of the home network"
 msgstr[0] ""
@@ -103,7 +103,7 @@ msgid_plural "%d networks"
 msgstr[0] ""
 msgstr[1] ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:217
+#: root/www/luci-static/resources/view/detour/connections.js:235
 msgid "%d of %d connections of the home network: those with the most traffic"
 msgstr ""
 
@@ -165,7 +165,7 @@ msgstr ""
 msgid "%s is in the list twice"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:125
+#: root/www/luci-static/resources/view/detour/connections.js:127
 msgid "%s is in the policy «%s» now."
 msgstr ""
 
@@ -189,7 +189,7 @@ msgstr ""
 msgid "%s refused the configuration: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:160 root/www/luci-static/resources/view/detour/connections.js:245
+#: root/www/luci-static/resources/view/detour/connections.js:162 root/www/luci-static/resources/view/detour/connections.js:318
 msgid "%s → %s"
 msgstr ""
 
@@ -529,7 +529,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:144 root/www/luci-static/resources/view/detour/connections.js:207
+#: root/www/luci-static/resources/view/detour/connections.js:146 root/www/luci-static/resources/view/detour/connections.js:227
 msgid "All devices"
 msgstr ""
 
@@ -989,7 +989,7 @@ msgstr ""
 msgid "Cipher"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:135
+#: root/www/luci-static/resources/view/detour/connections.js:137
 msgid "Clear"
 msgstr ""
 
@@ -1009,15 +1009,15 @@ msgstr ""
 msgid "Close DNS over HTTPS of public servers"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:214
+#: root/www/luci-static/resources/view/detour/connections.js:215
 msgid "Close all of this device"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:213
+#: root/www/luci-static/resources/view/detour/connections.js:214
 msgid "Close every connection of %s?"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:253 root/www/luci-static/resources/view/detour/connections.js:253
+#: root/www/luci-static/resources/view/detour/connections.js:301 root/www/luci-static/resources/view/detour/connections.js:301
 msgid "Close this connection"
 msgstr ""
 
@@ -1097,7 +1097,7 @@ msgstr ""
 msgid "Connection:"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:99 root/usr/share/luci/menu.d/luci-app-detour.json:102
+#: root/www/luci-static/resources/view/detour/connections.js:101 root/usr/share/luci/menu.d/luci-app-detour.json:102
 msgid "Connections"
 msgstr ""
 
@@ -1265,7 +1265,7 @@ msgstr ""
 msgid "Detour's rules did not load, and the protection against faults closed the way out (Settings → If the rules do not load). The router itself is reachable: fix the configuration (the errors are below) or switch Detour off."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:140 root/www/luci-static/resources/view/detour/connections.js:206 root/www/luci-static/resources/view/detour/connections.js:242 root/www/luci-static/resources/view/detour/connections.js:247 root/www/luci-static/resources/view/detour/overview.js:283 root/www/luci-static/resources/view/detour/overview.js:291
+#: root/www/luci-static/resources/view/detour/connections.js:142 root/www/luci-static/resources/view/detour/connections.js:211 root/www/luci-static/resources/view/detour/connections.js:286 root/www/luci-static/resources/view/detour/connections.js:298 root/www/luci-static/resources/view/detour/overview.js:283 root/www/luci-static/resources/view/detour/overview.js:291
 msgid "Device"
 msgstr ""
 
@@ -1277,7 +1277,7 @@ msgstr ""
 msgid "Device name"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/ads.js:223 root/www/luci-static/resources/view/detour/connections.js:157 root/www/luci-static/resources/view/detour/connections.js:178 root/www/luci-static/resources/view/detour/devices.js:273 root/www/luci-static/resources/view/detour/policy.js:374 root/usr/share/luci/menu.d/luci-app-detour.json:89
+#: root/www/luci-static/resources/view/detour/ads.js:223 root/www/luci-static/resources/view/detour/connections.js:159 root/www/luci-static/resources/view/detour/connections.js:180 root/www/luci-static/resources/view/detour/devices.js:273 root/www/luci-static/resources/view/detour/policy.js:374 root/usr/share/luci/menu.d/luci-app-detour.json:89
 msgid "Devices"
 msgstr ""
 
@@ -1553,7 +1553,7 @@ msgstr ""
 msgid "Finding out why…"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:151
+#: root/www/luci-static/resources/view/detour/connections.js:153
 msgid "Finding the failed connections needs conntrack."
 msgstr ""
 
@@ -1677,7 +1677,7 @@ msgstr ""
 msgid "Host name"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:156 root/www/luci-static/resources/view/detour/connections.js:176
+#: root/www/luci-static/resources/view/detour/connections.js:158 root/www/luci-static/resources/view/detour/connections.js:178
 msgid "How it went"
 msgstr ""
 
@@ -1849,7 +1849,7 @@ msgstr ""
 msgid "Internal name: used in the configuration and the log"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:170
+#: root/www/luci-static/resources/view/detour/connections.js:172
 msgid "Into the policy"
 msgstr ""
 
@@ -1967,7 +1967,7 @@ msgstr[1] ""
 msgid "Last successful automatic check: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:157 root/www/luci-static/resources/view/detour/connections.js:179
+#: root/www/luci-static/resources/view/detour/connections.js:159 root/www/luci-static/resources/view/detour/connections.js:181
 msgid "Last time"
 msgstr ""
 
@@ -2055,7 +2055,7 @@ msgstr ""
 msgid "Little space is left: %s. Installing or updating a component may fail, and a full flash can stop the router from saving its settings. Remove what is not used, or move the overlay to a USB drive (extroot)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:153 root/www/luci-static/resources/view/detour/exits.js:370 root/www/luci-static/resources/view/detour/exits.js:448 root/www/luci-static/resources/view/detour/exits.js:450 root/www/luci-static/resources/view/detour/overview.js:359 root/www/luci-static/resources/detour/listsui.js:243 root/www/luci-static/resources/detour/probeui.js:77 root/www/luci-static/resources/detour/warpui.js:92
+#: root/www/luci-static/resources/view/detour/connections.js:155 root/www/luci-static/resources/view/detour/exits.js:370 root/www/luci-static/resources/view/detour/exits.js:448 root/www/luci-static/resources/view/detour/exits.js:450 root/www/luci-static/resources/view/detour/overview.js:359 root/www/luci-static/resources/detour/listsui.js:243 root/www/luci-static/resources/detour/probeui.js:77 root/www/luci-static/resources/detour/warpui.js:92
 msgid "Loading…"
 msgstr ""
 
@@ -2275,7 +2275,7 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:182
+#: root/www/luci-static/resources/view/detour/connections.js:184
 msgid "No VPN policy yet: create one on the Routing page to put sites into it."
 msgstr ""
 
@@ -2283,7 +2283,7 @@ msgstr ""
 msgid "No address"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:196 root/www/luci-static/resources/view/detour/exits.js:115 root/www/luci-static/resources/view/detour/exits.js:216 root/www/luci-static/resources/view/detour/exits.js:231 root/www/luci-static/resources/view/detour/exits.js:336 root/www/luci-static/resources/view/detour/exits.js:360 root/www/luci-static/resources/view/detour/exits.js:374 root/www/luci-static/resources/view/detour/exits.js:413 root/www/luci-static/resources/view/detour/exits.js:455 root/www/luci-static/resources/view/detour/exits.js:494 root/www/luci-static/resources/view/detour/exits.js:595 root/www/luci-static/resources/view/detour/exits.js:658 root/www/luci-static/resources/view/detour/exits.js:669 root/www/luci-static/resources/view/detour/exits.js:806 root/www/luci-static/resources/view/detour/exits.js:904 root/www/luci-static/resources/view/detour/exits.js:935 root/www/luci-static/resources/view/detour/exits.js:981 root/www/luci-static/resources/view/detour/settings.js:335 root/www/luci-static/resources/view/detour/settings.js:345 root/www/luci-static/resources/view/detour/settings.js:362 root/www/luci-static/resources/detour/addexit.js:74 root/www/luci-static/resources/detour/addexit.js:197 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:88 root/www/luci-static/resources/detour/sitecheckui.js:132 root/www/luci-static/resources/detour/sitecheckui.js:149 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:106 root/www/luci-static/resources/detour/warpui.js:112 root/www/luci-static/resources/detour/warpui.js:247 root/www/luci-static/resources/detour/wizard.js:219 root/www/luci-static/resources/detour/wizard.js:351 root/www/luci-static/resources/detour/wizard.js:362
+#: root/www/luci-static/resources/view/detour/connections.js:198 root/www/luci-static/resources/view/detour/exits.js:115 root/www/luci-static/resources/view/detour/exits.js:216 root/www/luci-static/resources/view/detour/exits.js:231 root/www/luci-static/resources/view/detour/exits.js:336 root/www/luci-static/resources/view/detour/exits.js:360 root/www/luci-static/resources/view/detour/exits.js:374 root/www/luci-static/resources/view/detour/exits.js:413 root/www/luci-static/resources/view/detour/exits.js:455 root/www/luci-static/resources/view/detour/exits.js:494 root/www/luci-static/resources/view/detour/exits.js:595 root/www/luci-static/resources/view/detour/exits.js:658 root/www/luci-static/resources/view/detour/exits.js:669 root/www/luci-static/resources/view/detour/exits.js:806 root/www/luci-static/resources/view/detour/exits.js:904 root/www/luci-static/resources/view/detour/exits.js:935 root/www/luci-static/resources/view/detour/exits.js:981 root/www/luci-static/resources/view/detour/settings.js:335 root/www/luci-static/resources/view/detour/settings.js:345 root/www/luci-static/resources/view/detour/settings.js:362 root/www/luci-static/resources/detour/addexit.js:74 root/www/luci-static/resources/detour/addexit.js:197 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:88 root/www/luci-static/resources/detour/sitecheckui.js:132 root/www/luci-static/resources/detour/sitecheckui.js:149 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:106 root/www/luci-static/resources/detour/warpui.js:112 root/www/luci-static/resources/detour/warpui.js:247 root/www/luci-static/resources/detour/wizard.js:219 root/www/luci-static/resources/detour/wizard.js:351 root/www/luci-static/resources/detour/wizard.js:362
 msgid "No answer from the router"
 msgstr ""
 
@@ -2299,7 +2299,7 @@ msgstr ""
 msgid "No checks yet"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:225
+#: root/www/luci-static/resources/view/detour/connections.js:255
 msgid "No connections."
 msgstr ""
 
@@ -2335,11 +2335,11 @@ msgstr ""
 msgid "No exits yet."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:153
+#: root/www/luci-static/resources/view/detour/connections.js:155
 msgid "No failed connections of this device."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:153
+#: root/www/luci-static/resources/view/detour/connections.js:155
 msgid "No failed connections."
 msgstr ""
 
@@ -2583,7 +2583,7 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:152
+#: root/www/luci-static/resources/view/detour/connections.js:154
 msgid "Off in the settings (conn_failed)."
 msgstr ""
 
@@ -2763,7 +2763,7 @@ msgstr ""
 msgid "Path"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:211
+#: root/www/luci-static/resources/view/detour/connections.js:231
 msgid "Pause"
 msgstr ""
 
@@ -2851,11 +2851,11 @@ msgstr ""
 msgid "Policy %s: the exit is chosen automatically again"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:242 root/www/luci-static/resources/view/detour/connections.js:251
+#: root/www/luci-static/resources/view/detour/connections.js:286 root/www/luci-static/resources/view/detour/connections.js:295
 msgid "Policy and exit"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:167
+#: root/www/luci-static/resources/view/detour/connections.js:169
 msgid "Policy for %s"
 msgstr ""
 
@@ -3101,7 +3101,7 @@ msgstr ""
 msgid "Restoring the settings"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:211
+#: root/www/luci-static/resources/view/detour/connections.js:231
 msgid "Resume"
 msgstr ""
 
@@ -3245,7 +3245,7 @@ msgstr ""
 msgid "Sent"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:243 root/www/luci-static/resources/view/detour/connections.js:252
+#: root/www/luci-static/resources/view/detour/connections.js:287 root/www/luci-static/resources/view/detour/connections.js:296
 msgid "Sent / received"
 msgstr ""
 
@@ -3341,7 +3341,7 @@ msgstr ""
 msgid "Shown once the settings are applied."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:156 root/www/luci-static/resources/view/detour/connections.js:173 root/www/luci-static/resources/view/detour/devices.js:172 root/www/luci-static/resources/view/detour/devices.js:185
+#: root/www/luci-static/resources/view/detour/connections.js:158 root/www/luci-static/resources/view/detour/connections.js:175 root/www/luci-static/resources/view/detour/devices.js:172 root/www/luci-static/resources/view/detour/devices.js:185
 msgid "Site"
 msgstr ""
 
@@ -3357,7 +3357,7 @@ msgstr ""
 msgid "Sites added to a policy: their addresses are known at once, open direct connections to them were reset"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:149
+#: root/www/luci-static/resources/view/detour/connections.js:151
 msgid "Sites whose connections did not work. No answer: the server never answered (its address is blocked, or it is down). Cut off: the server took the connection but sent nothing back to the request - typical of blocking by the site's name (DPI). The connections that worked are counted too: a site that fails now and then is not blocked. A site that does not open directly can be put into a policy here."
 msgstr ""
 
@@ -3565,7 +3565,7 @@ msgstr ""
 msgid "The address %s is added to the chosen rule."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:169
+#: root/www/luci-static/resources/view/detour/connections.js:171
 msgid "The address goes through the policy"
 msgstr ""
 
@@ -3809,15 +3809,15 @@ msgstr ""
 msgid "The name of the server's certificate."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:224
+#: root/www/luci-static/resources/view/detour/connections.js:250
 msgid "The names are what the devices asked DNS for (the router reads the answers since it started); an address asked past the router's DNS (DoH in a browser) has the reverse record of the address (marked *) - it names the server, not always the site."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:223
+#: root/www/luci-static/resources/view/detour/connections.js:249
 msgid "The names are what the devices asked DNS for while this page is open; for connections opened before, the reverse record of the address (marked *) - it names the server, not always the site."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:221
+#: root/www/luci-static/resources/view/detour/connections.js:247
 msgid "The names of the sites need tcpdump: without it only the reverse records of the addresses are shown (marked *)."
 msgstr ""
 
@@ -3885,7 +3885,7 @@ msgstr ""
 msgid "The provider's DNS, as without Detour. The provider sees the queries, the names of the VPN servers too, and may answer blocked sites falsely - then they do not open through VPN either."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:174 root/www/luci-static/resources/view/detour/connections.js:249
+#: root/www/luci-static/resources/view/detour/connections.js:176 root/www/luci-static/resources/view/detour/connections.js:315
 msgid "The reverse record of the address: it names the server, not always the site"
 msgstr ""
 
@@ -3977,11 +3977,11 @@ msgstr ""
 msgid "The server has not answered the handshake for %d min: it is unreachable (down, or blocked by the provider), or the keys are wrong."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:162
+#: root/www/luci-static/resources/view/detour/connections.js:164
 msgid "The server never answered the connection: its address is blocked, or the server is down"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:163
+#: root/www/luci-static/resources/view/detour/connections.js:165
 msgid "The server took the connection but sent nothing back to the request: typical of blocking by the site's name (DPI)"
 msgstr ""
 
@@ -4021,7 +4021,7 @@ msgstr ""
 msgid "The site %s (with its subdomains) is added to the chosen rule."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:169
+#: root/www/luci-static/resources/view/detour/connections.js:171
 msgid "The site and its subdomains go through the policy"
 msgstr ""
 
@@ -4539,7 +4539,7 @@ msgstr ""
 msgid "What goes through VPN"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:156 root/www/luci-static/resources/view/detour/connections.js:177
+#: root/www/luci-static/resources/view/detour/connections.js:158 root/www/luci-static/resources/view/detour/connections.js:179
 msgid "What happened"
 msgstr ""
 
@@ -4575,7 +4575,7 @@ msgstr ""
 msgid "What runs the servers. sing-box by default; Xray also runs XHTTP and servers sing-box cannot connect to. Servers the engine cannot run are skipped."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:100
+#: root/www/luci-static/resources/view/detour/connections.js:102
 msgid "What the devices of the home network have open right now: where to, through which policy and exit, and how much went each way. A closed connection is opened anew by the device, by the rules as they are now - useful after changing a policy."
 msgstr ""
 
@@ -4635,7 +4635,7 @@ msgstr ""
 msgid "Where the router and the devices of the network learn the addresses of sites, and what is done with DNS queries that go past the router."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:242 root/www/luci-static/resources/view/detour/connections.js:248
+#: root/www/luci-static/resources/view/detour/connections.js:286 root/www/luci-static/resources/view/detour/connections.js:299
 msgid "Where to"
 msgstr ""
 
@@ -5027,7 +5027,7 @@ msgstr ""
 msgid "cut after the handshake"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:163
+#: root/www/luci-static/resources/view/detour/connections.js:165
 msgid "cut off ×%d"
 msgstr ""
 
@@ -5063,7 +5063,7 @@ msgstr ""
 msgid "did not download · the previous one works"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:160 root/www/luci-static/resources/view/detour/connections.js:245 root/www/luci-static/resources/view/detour/devices.js:82 root/www/luci-static/resources/view/detour/devices.js:161 root/www/luci-static/resources/view/detour/exits.js:433 root/www/luci-static/resources/detour/addexit.js:177
+#: root/www/luci-static/resources/view/detour/connections.js:162 root/www/luci-static/resources/view/detour/connections.js:318 root/www/luci-static/resources/view/detour/devices.js:82 root/www/luci-static/resources/view/detour/devices.js:161 root/www/luci-static/resources/view/detour/exits.js:433 root/www/luci-static/resources/detour/addexit.js:177
 msgid "directly"
 msgstr ""
 
@@ -5391,7 +5391,7 @@ msgstr ""
 msgid "no answer (timed out)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:162
+#: root/www/luci-static/resources/view/detour/connections.js:164
 msgid "no answer ×%d"
 msgstr ""
 
@@ -5455,7 +5455,7 @@ msgstr ""
 msgid "not applied yet"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:245
+#: root/www/luci-static/resources/view/detour/connections.js:318
 msgid "not classified"
 msgstr ""
 
@@ -5719,7 +5719,7 @@ msgstr ""
 msgid "share %d%%"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:148
+#: root/www/luci-static/resources/view/detour/connections.js:150
 msgid "since %s"
 msgstr ""
 
@@ -6141,7 +6141,7 @@ msgstr ""
 msgid "without points %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:164
+#: root/www/luci-static/resources/view/detour/connections.js:166
 msgid "worked: %d"
 msgstr ""
 
