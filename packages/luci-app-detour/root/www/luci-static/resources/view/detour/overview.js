@@ -363,7 +363,7 @@ return view.extend({
 			if (self.exitsCard) self.exitsCard.style.display = m == 'stats' ? '' : 'none';
 			if (m == 'speed') self.drawRates(); else if (m == 'stats') self.stats.draw(); else if (probeBox) probeBox.redraw();
 		};
-		[ [ 'speed', _('Speed') ], [ 'stats', _('Statistics') ], [ 'probes', _('Exits') ] ].forEach(function(x) {
+		[ [ 'speed', _('Speed') ], [ 'stats', _('Traffic') ], [ 'probes', _('Exits') ] ].forEach(function(x) {
 			modes.appendChild(E('button', { 'class': 'btn' + (x[0] == 'speed' ? ' cbi-button-action detour-on' : ''), 'aria-pressed': String(x[0] == 'speed'), 'data-mode': x[0], 'click': function() { show(x[0]); } }, x[1]));
 		});
 		this.exitsTraffic = E('div', {}, E('em', {}, _('Loading…')));
