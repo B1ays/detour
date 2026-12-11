@@ -7,6 +7,7 @@
 'require detour.msg as msg';
 'require detour.policyutil as pu';
 'require detour.listsui as lists';
+'require detour.sortable as sortable';
 
 // One policy on its own page (admin/services/detour/policies/<name>, the menu's "policies/*" node - it stands
 // before "policies" in the menu JSON: the dispatcher copies a node's action from every entry of the same path,
@@ -183,7 +184,8 @@ return view.extend({
 					: s.healthy ? { t: s.ms ? _('works · %d ms').format(s.ms) : _('works'), c: 'ok' }
 					: s.checking ? { t: _('checking…'), c: '' }
 					: { t: s.last_ok ? _('not answering since %s').format(new Date(s.last_ok * 1000).toLocaleTimeString()) : _('not answering'), c: 'bad' };
-				return E('div', { 'class': 'detour-exit-row' + (pinned ? ' pinned' : '') }, [
+				return E('div', { 'class': 'detour-exit-row' + (pinned ? ' pinned' : ''), 'data-sort-key': n }, [
+					sortable.handle(pu.exitLabel(n)),
 					E('span', { 'class': 'detour-muted' }, String(i + 1)),
 					E('div', { 'class': 'detour-exit-main' }, [
 						E('div', {}, [ E('strong', {}, pu.exitLabel(n)),
@@ -199,8 +201,6 @@ return view.extend({
 							[ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ].map(function(k) { return E('option', { 'value': String(k), 'selected': (w[n] || 1) == k ? '' : null }, '×' + k); })) ]),
 					E('button', { 'class': 'btn', 'aria-pressed': pinned ? 'true' : 'false', 'click': function(ev) { ev.preventDefault(); self.pinWant = pinned ? '' : n; self.changed(); draw(); } },
 						pinned ? _('Unpin') : _('Pin')),
-					E('button', { 'class': 'btn', 'aria-label': _('Higher: %s').format(pu.exitLabel(n)), 'disabled': i == 0 ? '' : null, 'click': function(ev) {
-						ev.preventDefault(); const l = cur.slice(); l[i] = l[i - 1]; l[i - 1] = n; set(l); } }, '↑'),
 					E('button', { 'class': 'btn', 'aria-label': _('Remove the exit %s').format(pu.exitLabel(n)), 'click': function(ev) {
 						ev.preventDefault(); set(cur.filter(function(x) { return x != n; })); } }, '×') ]);
 			});
@@ -209,6 +209,16 @@ return view.extend({
 				[ E('option', { 'value': '' }, free.length ? _('— add an exit —') : _('— no more exits —')) ].concat(free.map(function(n) { return E('option', { 'value': n }, pu.exitLabel(n)); })));
 			box.replaceChildren.apply(box, (rows.length ? rows : [ note(_('No exit: the traffic of this policy is blocked.'), 'warning') ]).concat([ sel ]));
 		};
+		// an exit dragged by its ☰ (↑ / ↓ on it with the keyboard): the order of the policy's exits
+		sortable.attach(box, function(n, other, after) {
+			const l = pu.arr(uci.get('detour', name, 'exit')).filter(function(x) { return x != n; });
+			const j = l.indexOf(other);
+			if (j < 0) return;
+			l.splice(after ? j + 1 : j, 0, n);
+			uci.set('detour', name, 'exit', l);
+			self.changed();
+			draw();
+		});
 		draw();
 		return box;
 	},

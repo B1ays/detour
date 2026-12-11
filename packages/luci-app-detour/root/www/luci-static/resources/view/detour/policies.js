@@ -8,6 +8,7 @@
 'require detour.policyutil as pu';
 'require detour.listsui as lists';
 'require detour.sitecheckui as sitecheck';
+'require detour.sortable as sortable';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -18,8 +19,8 @@ const E = function(tag, attr, data) {
 
 // The policies in the order they are checked, each a link to its own page (policy.js): its state (a dot), type,
 // what it holds and what it is doing now (the exit in use, no exit working, a list that did not update). The
-// order changes with the arrows (a narrow screen: in the «Change the order» mode) and is applied with the page's
-// buttons. Below the last one, what no policy takes: directly through the provider. A new policy: one button, its
+// order changes by dragging a card by its ☰ (detour/sortable.js; ↑ / ↓ on it with the keyboard) or with the arrows
+// beside it, and is applied with the page's buttons. Below the last one, what no policy takes: directly through the provider. A new policy: one button, its
 // type chosen in the dialog; it opens on its own page. Lists whose policy is gone are shown here to be moved.
 
 const callStatus = rpc.declare({ object: 'detour', method: 'status' });
@@ -122,24 +123,12 @@ return view.extend({
 			E('span', { 'class': 'detour-pcard-go', 'aria-hidden': 'true' }, '›') ]);
 		// the order: changed here only, the router gets it with «Apply»
 		const order = E('div', { 'class': 'detour-order' }, [
-			E('button', { 'class': 'btn', 'title': _('Checked earlier'), 'aria-label': _('Higher: %s').format(p.label || name), 'disabled': idx == 0 ? '' : null, 'click': function() {
+			E('button', { 'class': 'btn detour-arrow', 'title': _('Checked earlier'), 'aria-label': _('Higher: %s').format(p.label || name), 'disabled': idx == 0 ? '' : null, 'click': function() {
 				self.move(name, all[idx - 1]['.name'], false); } }, '↑'),
-			E('button', { 'class': 'btn', 'title': _('Checked later'), 'aria-label': _('Lower: %s').format(p.label || name), 'disabled': idx == all.length - 1 ? '' : null, 'click': function() {
+			sortable.handle(p.label || name),
+			E('button', { 'class': 'btn detour-arrow', 'title': _('Checked later'), 'aria-label': _('Lower: %s').format(p.label || name), 'disabled': idx == all.length - 1 ? '' : null, 'click': function() {
 				self.move(name, all[idx + 1]['.name'], true); } }, '↓') ]);
-		return E('div', { 'class': 'detour-pcard' + (live && live.tone ? ' ' + live.tone : '') }, [ order, link ]);
-	},
-
-	// the «Change the order» mode of a narrow screen: names with big arrows, nothing to open by mistake
-	reorderRow: function(p, idx, all) {
-		const self = this, name = p['.name'], on = p.enabled != '0';
-		return E('div', { 'class': 'detour-rrow' }, [
-			E('span', { 'class': 'detour-muted detour-rrow-pos' }, String(idx + 1)),
-			E('span', { 'class': 'detour-dot ' + (on ? 'on' : 'off'), 'role': 'img', 'aria-label': on ? _('on') : _('switched off') }),
-			E('span', { 'class': 'detour-rrow-name' }, p.label || name),
-			E('button', { 'class': 'btn detour-big', 'aria-label': _('Higher: %s').format(p.label || name), 'disabled': idx == 0 ? '' : null, 'click': function() {
-				self.move(name, all[idx - 1]['.name'], false); } }, '↑'),
-			E('button', { 'class': 'btn detour-big', 'aria-label': _('Lower: %s').format(p.label || name), 'disabled': idx == all.length - 1 ? '' : null, 'click': function() {
-				self.move(name, all[idx + 1]['.name'], true); } }, '↓') ]);
+		return E('div', { 'class': 'detour-pcard' + (live && live.tone ? ' ' + live.tone : ''), 'data-sort-key': name }, [ order, link ]);
 	},
 
 	// what no policy takes: always last, not a policy
@@ -174,11 +163,8 @@ return view.extend({
 		const self = this;
 		const all = uci.sections('detour', 'policy').filter(function(p) { return !msg.isAds(p); });   // ads: its own page
 		this.count.textContent = _('Policies · %d').format(all.length);
-		this.reorderBtn.textContent = this.reorder ? _('Done') : _('↑↓ Change the order');
-		this.reorderBtn.classList.toggle('cbi-button-positive', !!this.reorder);
-		this.root.classList.toggle('detour-reordering', !!this.reorder);
 		this.cards.replaceChildren(E('div', { 'class': 'detour-cards' }, (all.length ? all.map(function(p, i) {
-			return self.reorder ? self.reorderRow(p, i, all) : self.card(p, i, all);
+			return self.card(p, i, all);
 		}) : [ E('div', { 'class': 'detour-result' }, E('em', {}, _('No policies yet: everything goes directly.'))) ]).concat([ this.restRow() ])));
 		this.pendingBar.hidden = !this.pending;
 		this.pendingBar.firstChild.textContent = this.order() != this.origOrder ? _('The order of the policies has changed. It takes effect after «Apply».') : _('Changes not saved');
@@ -202,11 +188,12 @@ return view.extend({
 		const self = this;
 		const st = data.status || {};
 		this.st = st; this.listSt = lists.states(st); this.mem = st.lists_memory || null;
-		this.pending = false; this.otherChanges = false; this.reorder = false; this.origOrder = this.order();
+		this.pending = false; this.otherChanges = false; this.origOrder = this.order();
 		this.cards = E('div');
+		// dragged by its ☰: the same as the arrows - staged in UCI, applied with the page's buttons
+		sortable.attach(this.cards, function(n, other, after) { self.move(n, other, after); });
 		this.orphans = E('div');
 		this.count = E('h3');
-		this.reorderBtn = E('button', { 'class': 'btn', 'click': function() { self.reorder = !self.reorder; self.renderCards(); } });
 		// the page's own buttons below (Reset / Save / Apply, as on the other pages) take the new order
 		this.pendingBar = E('div', { 'class': 'alert-message warning', 'hidden': '' }, E('p', {}));
 		// leaving the page with an order not applied: the browser asks
@@ -219,7 +206,7 @@ return view.extend({
 			this.mem ? E('div', { 'class': 'cbi-section detour-mem-section' }, [ E('h3', {}, _('Memory for lists')), lists.memory(this.mem) ]) : '',
 			this.pendingBar,
 			E('div', { 'class': 'cbi-section' }, [
-				E('div', { 'class': 'detour-list-head' }, [ this.count, this.reorderBtn ]),
+				E('div', { 'class': 'detour-list-head' }, [ this.count ]),
 				E('div', { 'class': 'cbi-section-node detour-node' }, this.cards)
 			]),
 			this.orphans,

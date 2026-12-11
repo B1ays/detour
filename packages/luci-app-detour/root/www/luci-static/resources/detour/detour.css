@@ -680,6 +680,8 @@ textarea.detour-code.detour-json {
 .detour-pcard.rest { border-style: dashed; }
 .detour-pcard:not(.rest):hover { border-color: currentColor; }
 .detour-order { display: flex; flex-direction: column; gap: .35rem; align-items: center; min-width: 1.75rem; position: relative; z-index: 1; }
+/* an arrow with nowhere to go (the first policy's ↑, the last one's ↓): its place kept, the button not shown */
+.detour-pcard .detour-order .btn.detour-arrow[disabled] { visibility: hidden; }
 .detour-pcard .detour-order .btn {
 	box-sizing: border-box;
 	width: 1.75rem !important;
@@ -720,18 +722,26 @@ textarea.detour-code.detour-json {
 .detour-live.warn { color: var(--dt-warn); }
 .detour-live.bad { color: var(--dt-bad); }
 .detour-live.warn::before, .detour-live.bad::before { content: "⚠ "; }
-/* the «Change the order» mode: big arrows, nothing to open by mistake */
-.detour-rrow {
-	display: flex;
-	align-items: center;
-	gap: .6rem;
-	padding: .4rem .5rem .4rem .75rem;
-	border: 1px solid var(--dt-line);
-	border-radius: 8px;
+/* dragging to reorder (detour/sortable.js): the ☰ handle, the item dragged, a line where it goes */
+.btn.detour-drag { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.detour-sortable .dragging { opacity: .45; }
+.detour-sortable .dragging .detour-drag { cursor: grabbing; }
+.detour-sortable [data-sort-key] { position: relative; }
+.detour-sortable [data-sort-key].drag-over-above::before,
+.detour-sortable [data-sort-key].drag-over-below::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--primary-color-high, #1e88e5);
+	pointer-events: none;
+	z-index: 2;
 }
-.detour-rrow-pos { min-width: 1.2em; text-align: right; }
-.detour-rrow-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.btn.detour-big { min-width: 2.75rem; min-height: 2.75rem; font-size: 1.1rem; padding: 0; }
+.detour-sortable [data-sort-key].drag-over-above::before { top: calc(-.2rem - 2px); }
+.detour-sortable [data-sort-key].drag-over-below::after { bottom: calc(-.2rem - 2px); }
+.detour-exit-row .btn.detour-drag { padding: 0 .5rem; }
 
 /* a new policy: its type as three cards */
 .detour-kinds { border: 0; margin: 0 0 .75rem; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
@@ -878,8 +888,8 @@ textarea.detour-code.detour-json {
    the footer shows only with something to save */
 @media (max-width: 700px) {
 	.detour-list-head > .btn { display: inline-flex; align-items: center; min-height: 2.75rem; }
-	.detour-pcard { grid-template-columns: minmax(0, 1fr); }
-	.detour-pcard > .detour-order { display: none; }
+	.detour-pcard .detour-order .detour-arrow { display: none; }
+	.detour-pcard .detour-order .btn.detour-drag { width: 2.75rem !important; height: 2.75rem !important; font-size: 1.1rem; }
 	.detour-pcard-name { display: none; }
 	.detour-backbar {
 		display: flex;
