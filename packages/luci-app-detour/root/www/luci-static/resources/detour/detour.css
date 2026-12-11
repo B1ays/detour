@@ -546,8 +546,8 @@ textarea.detour-code.detour-json {
 .detour-info-row { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0 0 .4rem; }
 .detour-info-row > .detour-muted { min-width: 8rem; }
 
-/* a page in parts (Settings): the heading of a part, above its cards - bigger than a card's title, outside the cards */
-.cbi-map > h3.detour-group {
+/* a page in parts (Settings): the heading of a part, above its tiles - bigger than a card's title, outside the cards */
+.cbi-map > h3.detour-group, .detour-screen > h3.detour-group {
 	font-size: 1.5rem;
 	font-weight: 600;
 	margin: 2rem 0 .75rem;
@@ -555,15 +555,61 @@ textarea.detour-code.detour-json {
 	border: 0;
 	background: none;
 }
-.cbi-map > h3.detour-group.first {
+.cbi-map > h3.detour-group.first, .detour-screen > h3.detour-group.first {
 	margin-top: .75rem;
 }
 /* a theme without a frame around a card (Bootstrap): a light one, so the cards under a heading read as cards */
-.cbi-map.detour-framed > .cbi-section {
+.cbi-map.detour-framed > .cbi-section, .cbi-map.detour-framed > .detour-screen > .cbi-section {
 	border: 1px solid rgba(128, 128, 128, .3);
 	border-radius: 6px;
 	padding: .5rem 1rem .75rem;
 	margin-bottom: 1rem;
+}
+
+/* Settings as screens (settings.js nav): the tiles of the first screen open the screen of a part */
+.detour-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+	gap: .75rem;
+	margin-bottom: .5rem;
+}
+.detour-nav-home { margin-bottom: 1.25rem; }
+.detour-tile {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: .3rem;
+	padding: .85rem 2.25rem .85rem 1rem;
+	border: 1px solid rgba(128, 128, 128, .3);
+	border-radius: 6px;
+	color: inherit;
+	text-decoration: none;
+	transition: border-color .15s, background-color .15s;
+}
+.detour-tile::after {
+	content: '›';
+	position: absolute;
+	right: 1rem;
+	top: 50%;
+	transform: translateY(-50%);
+	font-size: 1.5rem;
+	opacity: .45;
+}
+.detour-tile:hover, .detour-tile:focus-visible {
+	border-color: var(--primary-color-high, #1e88e5);
+	background-color: rgba(128, 128, 128, .06);
+	text-decoration: none;
+	color: inherit;
+}
+.detour-tile-title { font-weight: 600; font-size: 1.05rem; }
+.detour-tile-sum { font-size: .85rem; line-height: 1.4; opacity: .7; }
+.detour-tile-state { font-size: .85rem; color: var(--primary-color-high, #1e88e5); }
+.detour-tile-bad { border-color: #d9534f; }
+.detour-tile-bad .detour-tile-title::after { content: ' ⚠'; color: #d9534f; }
+.detour-nav-back {
+	display: inline-block;
+	margin: .25rem 0 1rem;
+	font-size: .95rem;
 }
 
 /* ---- Policies and a policy's page ---- */

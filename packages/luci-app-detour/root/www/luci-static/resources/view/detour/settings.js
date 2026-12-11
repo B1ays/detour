@@ -378,15 +378,58 @@ return view.extend({
 		return E('div', {}, [ sel, state, E('div', { 'style': 'margin-top:.5em' }, [ bGet, ' ', bRep ]), box ]);
 	},
 
-	// the page in parts: a heading, then its cards. A heading goes before the card holding the given field; the
-	// cards stay where the theme puts them (a card inside another loses its frame in some themes). A theme that
-	// draws no frame around a card (Bootstrap) gets a light one here, so the cards of a part read as cards.
-	groups: function(node, parts) {
-		parts.forEach(function(p, i) {
-			const f = node.querySelector('[data-field="' + p[0] + '"]');
-			const card = f && f.closest('.cbi-section');
-			if (card) card.parentNode.insertBefore(E('h3', { 'class': 'detour-group' + (i ? '' : ' first') }, p[1]), card);
+	// the page as screens: the first one has a tile per part; a tile opens its screen - the cards of that part, under
+	// "All settings" and the part's heading. The screen is in the address (#routing): the browser's Back returns, a
+	// link opens it. All the cards stay in the one form: Save & Apply takes the changes of every screen; a screen with
+	// a field that does not pass its check has its tile marked. screens: [ { id, title, sum, fields | cards, state() } ].
+	// A theme that draws no frame around a card (Bootstrap) gets a light one here.
+	nav: function(node, screens_in) {
+		const cardOf = function(f) { const el = node.querySelector('[data-field="' + f + '"]'); return el && el.closest('.cbi-section'); };
+		const home = E('div', { 'class': 'detour-tiles detour-nav-home' });
+		const back = E('a', { 'class': 'detour-nav-back', 'href': '#' }, '← ' + _('All settings'));
+		const screens = {};
+		screens_in.forEach(function(it) {
+			const cards = (it.fields || []).map(cardOf).concat(it.after || []).filter(Boolean);
+			if (!cards.length) return;
+			const box = E('div', { 'class': 'detour-screen' }, [ E('h3', { 'class': 'detour-group first' }, it.title) ]);
+			cards[0].parentNode.insertBefore(box, cards[0]);
+			cards.forEach(function(c) { box.appendChild(c); });
+			const state = E('div', { 'class': 'detour-tile-state' });
+			const tile = E('a', { 'class': 'detour-tile', 'href': '#' + it.id }, [
+				E('div', { 'class': 'detour-tile-title' }, it.title),
+				E('div', { 'class': 'detour-tile-sum' }, it.sum || ''), state ]);
+			screens[it.id] = { box: box, tile: tile, state: state, get: it.state };
+			home.appendChild(tile);
 		});
+		const first = node.querySelector('.detour-screen');
+		node.insertBefore(home, first);
+		node.insertBefore(back, first);
+		let cur = undefined;
+		const show = function() {
+			const id = screens[location.hash.slice(1)] ? location.hash.slice(1) : null;
+			if (id === cur) return;
+			cur = id;
+			home.style.display = id ? 'none' : '';
+			back.style.display = id ? '' : 'none';
+			Object.keys(screens).forEach(function(k) {
+				const sc = screens[k];
+				sc.box.style.display = (k == id) ? '' : 'none';
+				const v = sc.get ? sc.get() : '';
+				sc.state.textContent = v || '';
+				sc.state.style.display = v ? '' : 'none';
+			});
+			window.scrollTo(0, 0);
+		};
+		window.addEventListener('hashchange', show);
+		show();
+		// a field that does not pass its check: its screen's tile says so (Save & Apply refuses until it is fixed)
+		const bad = function() {
+			Object.keys(screens).forEach(function(k) {
+				screens[k].tile.classList.toggle('detour-tile-bad', !!screens[k].box.querySelector('.cbi-input-invalid, .cbi-value-error'));
+			});
+		};
+		new MutationObserver(bad).observe(node, { subtree: true, attributes: true, attributeFilter: [ 'class' ] });
+		bad();
 		// the theme's styles are there only once the page is in the document
 		const frame = function() {
 			if (!node.isConnected) return window.setTimeout(frame, 50);
@@ -415,6 +458,9 @@ return view.extend({
 		o.datatype = 'range(2,600)';
 		o.placeholder = '30';
 
+		// when a policy leaves an exit that fails and comes back to one above it
+		s = m.section(form.NamedSection, 'main', 'main', _('Switching between exits'),
+			_('When a policy moves to its next exit and when it returns to the one above.'));
 		o = s.option(form.Value, 'fails', _('Failed checks before switching'),
 			_('How many checks in a row must fail before a policy moves to its next exit. 2 with checks every 2 s: about 4-6 s.'));
 		o.datatype = 'range(1,10)';
@@ -430,7 +476,7 @@ return view.extend({
 		s = m.section(form.NamedSection, 'main', 'main', _('Speed test'),
 			_('The speed of an exit is measured like a speed test site does: several downloads of a big file at once, for some seconds. The file comes from a big hosting company: pick one near the servers of your exits.'));
 		o = s.option(form.ListValue, 'speed_source', _('Test file from'));
-		SPEED_SOURCES.forEach(function(x) { o.value(x[0], x[1] + ' (' + x[2] + ')'); });
+		SPEED_SOURCES.forEach(function(x) { o.value(x[0], x[1]); });
 		o.value('custom', _('My own address'));
 		o.default = 'cloudflare';
 		// older settings: an address without a source is one's own
@@ -438,7 +484,8 @@ return view.extend({
 			const v = uci.get('detour', sid, 'speed_source');
 			return v || (uci.get('detour', sid, 'speed_url') ? 'custom' : 'cloudflare');
 		};
-		o.description = _('Through a VPN exit the companies abroad usually answer; directly from Russia often only Cloudflare and Selectel. A company with several points takes the first that answers.');
+		o.description = _('Through a VPN exit the companies abroad usually answer; directly from Russia often only Cloudflare and Selectel. A company with several points takes the first that answers.') + ' ' +
+			SPEED_SOURCES.map(function(x) { return x[1] + ' — ' + x[2].replace(/; /g, ', '); }).join('. ') + '.';
 
 		o = s.option(form.Value, 'speed_url', _('Address of the file'),
 			_('A big file (100 MB and more) over HTTP or HTTPS, given by a server that lets it be downloaded in parts. Plain HTTP measures more exactly: the router\'s own encryption takes the processor the exit needs.'));
@@ -460,21 +507,32 @@ return view.extend({
 		o.datatype = 'range(5,30)';
 		o.placeholder = '10';
 
-		// fail-closed (UP-01): what the devices get while no rules of Detour are in force
-		s = m.section(form.NamedSection, 'main', 'main', _('If the rules do not load'),
-			_('Detour\'s rules can fail to load: a broken configuration, a fault at boot. Then Detour loads the last working rules; this is about when there are none either.'));
-		o = s.option(form.Flag, 'fail_closed', _('Close the internet of the devices'),
+		// Detour's firewall rules: what the devices get while none are in force (fail-closed, UP-01), and the packet mark
+		// bits they take next to other programs
+		s = m.section(form.NamedSection, 'main', 'main', _('Detour rules'));
+		o = s.option(form.Flag, 'fail_closed', _('If the rules do not load, close the internet of the devices'),
+			_('Detour\'s rules can fail to load: a broken configuration, a fault at boot. Then Detour loads the last working rules; this is about when there are none either.') + ' ' +
 			_('On: the devices get no internet until the rules load, nothing goes past the VPN. The router itself stays reachable (LuCI, SSH, DHCP, DNS) so that you can fix it; «Directly» policies are closed too. Off: the devices go directly through the provider until the rules load.'));
 		o.default = '0';
+
+		// the two fwmark bytes (policy, exit): only when another program uses the same bits (pbr, mwan3)
+		o = s.option(form.Value, 'fw_mask', _('Packet mark bits'),
+			_('Change only when another program uses the same bits: pbr (0x00ff0000) or mwan3 (0x3f00) - a message on the Overview says so. For example 0x0ffff000.'));
+		o.placeholder = '0x00ffff00';
+		o.optional = true;
+		o.validate = function(section_id, v) {
+			if (!v) return true;
+			const n = /^(0x)?[0-9a-fA-F]{1,8}$/.test(v) ? parseInt(v.replace(/^0x/i, ''), 16) : -1;
+			for (let sh = 0; sh <= 12; sh++) if (n === 0xffff * Math.pow(2, sh)) return true;
+			return _('0xffff shifted by whole bits: 0x0000ffff ... 0x0ffff000');
+		};
 
 		// Router DNS (the DNS page of the design): the mode, the encrypted servers as cards (all asked at once, the first
 		// answer wins; one that does not answer is skipped), the interception of the devices' DNS, and on its own tab
 		// how the servers' own names are found and how long the addresses of policy sites stay
 		s = m.section(form.NamedSection, 'main', 'main', _('Router DNS'),
 			_('Where the router and the devices of the network learn the addresses of sites, and what is done with DNS queries that go past the router.'));
-		s.tab('dns', _('General'));
-		s.tab('dnsadv', _('Advanced'));
-		o = s.taboption('dns', form.ListValue, 'dns', _('Mode'),
+		o = s.option(form.ListValue, 'dns', _('Mode'),
 			_('Not managed: the provider\'s DNS, as without Detour. Through the tunnel: the router\'s queries go through the exits of a policy; the encrypted servers below are the reserve while all of its exits are down. Encrypted: the router always asks the encrypted servers below, directly.'));
 		o.widget = 'radio';
 		o.orientation = 'horizontal';
@@ -486,28 +544,28 @@ return view.extend({
 		o.default = 'off';
 		o.validate = function(section_id, v) { return (v != 'encrypted' || hasProxy) ? true : _('Encrypted DNS needs the dnsproxy package'); };
 		if (!hasProxy) {
-			o = s.taboption('dns', form.DummyValue, '_dnsproxy', ' ');
+			o = s.option(form.DummyValue, '_dnsproxy', ' ');
 			o.renderWidget = function() { return pkg.offer('dnsproxy', _('Encrypted DNS needs dnsproxy.')); };
 		}
 
-		o = s.taboption('dns', form.ListValue, 'dns_policy', _('Policy'), _('The router\'s queries go through its exits.'));
+		o = s.option(form.ListValue, 'dns_policy', _('Policy'), _('The router\'s queries go through its exits.'));
 		uci.sections('detour', 'policy').forEach(function(p) { if (p.action != 'block' && p.action != 'direct') o.value(p['.name'], p.label || p['.name']); });
 		o.depends('dns', 'tunnel');
 		o.retain = true;   // kept while another mode is chosen: back to the tunnel, it is still there
 
-		o = s.taboption('dns', form.DynamicList, 'dns_server', _('Servers in the tunnel'), _('Plain DNS inside the tunnel: the tunnel itself encrypts it.'));
+		o = s.option(form.DynamicList, 'dns_server', _('Servers in the tunnel'), _('Plain DNS inside the tunnel: the tunnel itself encrypts it.'));
 		o.datatype = 'ip4addr';
 		o.placeholder = '1.1.1.1';
 		o.depends('dns', 'tunnel');
 		o.retain = true;
 
-		o = s.taboption('dns', DnsServers, '_dns_upstream', _('Encrypted servers'));
+		o = s.option(DnsServers, '_dns_upstream', _('Encrypted servers'));
 		o.provs = (data.dnsprov || {}).providers || [];
 		o.retain = true;
 		o.depends('dns', 'tunnel');
 		o.depends('dns', 'encrypted');
 
-		o = s.taboption('dns', form.ListValue, 'force_dns', _('Interception of the devices\' DNS'),
+		o = s.option(form.ListValue, 'force_dns', _('Interception of the devices\' DNS'),
 			_('The router answers the DNS queries devices send to other servers (port 53) and closes DNS-over-TLS and DNS-over-QUIC (port 853): otherwise the site policies do not see them. Queries to a DNS server of the home network itself (Pi-hole, AdGuard Home) are left as they are. Auto: on while a policy has sites or domain lists.'));
 		o.widget = 'radio';
 		o.orientation = 'horizontal';
@@ -518,11 +576,11 @@ return view.extend({
 		o.write = function(section_id, v) { if (v == 'auto') uci.unset('detour', section_id, 'force_dns'); else uci.set('detour', section_id, 'force_dns', v); };
 		o.remove = function(section_id) { uci.unset('detour', section_id, 'force_dns'); };
 
-		o = s.taboption('dns', form.Flag, 'doh_block', _('Close DNS over HTTPS of public servers'),
+		o = s.option(form.Flag, 'doh_block', _('Close DNS over HTTPS of public servers'),
 			_('Browsers and apps with «secure DNS» ask Cloudflare, Google, Quad9, AdGuard and other public servers over HTTPS, past the router - the site policies do not see those queries. Closed: their names do not resolve and their addresses refuse HTTPS, so the browser asks the router (Firefox switches its DNS over HTTPS off by itself). Only the servers\' own addresses are closed, no sites - but https://1.1.1.1 and the like stop opening for the whole network, and a device in a strict «secure DNS» mode is left without DNS.'));
 		o.default = '0';
 
-		o = s.taboption('dnsadv', form.ListValue, 'dns_plain_fallback', _('If no encrypted server answers'),
+		o = s.option(form.ListValue, 'dns_plain_fallback', _('If no encrypted server answers'),
 			_('Checked every 30 s. The provider\'s DNS keeps the internet working, but the provider sees the queries and may answer blocked sites falsely; without DNS the router and the devices open nothing until a server answers.'));
 		o.widget = 'radio';
 		o.value('1', _('Ask the provider\'s DNS meanwhile'));
@@ -532,12 +590,12 @@ return view.extend({
 		o.depends('dns', 'encrypted');
 		o.retain = true;
 
-		o = s.taboption('dnsadv', form.DynamicList, 'dns_ifs', _('Intercept DNS on these interfaces too'),
+		o = s.option(form.DynamicList, 'dns_ifs', _('Intercept DNS on these interfaces too'),
 			_('A VPN of the router whose clients should use the router\'s DNS: tailscale0, zt* (* at the end: every name that starts so). Only DNS - their traffic does not go by the policies.'));
 		o.placeholder = 'tailscale0';
 		o.validate = function(section_id, v) { return (!v || /^[A-Za-z0-9_.-]{1,14}\*?$/.test(v) && v.length <= 15) ? true : _('An interface name, * only at the end'); };
 
-		o = s.taboption('dnsadv', form.ListValue, '_dns_boot', _('How the encrypted servers themselves are found'),
+		o = s.option(form.ListValue, '_dns_boot', _('How the encrypted servers themselves are found'),
 			_('Plain DNS, once a start: only to find the addresses of the encrypted servers.'));
 		o.widget = 'radio';
 		o.value('own', _('Through the plain servers of each provider'));
@@ -545,12 +603,12 @@ return view.extend({
 		o.cfgvalue = function(section_id) { return L.toArray(uci.get('detour', section_id, 'dns_bootstrap')).length ? 'list' : 'own'; };
 		o.write = function(section_id, v) { if (v == 'own') uci.unset('detour', section_id, 'dns_bootstrap'); };
 		o.remove = function() {};
-		o = s.taboption('dnsadv', form.DynamicList, 'dns_bootstrap', ' ');
+		o = s.option(form.DynamicList, 'dns_bootstrap', ' ');
 		o.placeholder = '9.9.9.9:53';
 		o.validate = function(section_id, v) { return (!v || /^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/.test(v)) ? true : _('An IPv4 address, with :port or without'); };
 		o.depends('_dns_boot', 'list');
 
-		o = s.taboption('dnsadv', form.ListValue, 'dom_timeout', _('Keep the addresses of policy sites'),
+		o = s.option(form.ListValue, 'dom_timeout', _('Keep the addresses of policy sites'),
 			_('An address the router learned from a DNS answer for a site of a policy goes through its exits this long after the last answer.'));
 		[ [ '30m', _('30 minutes') ], [ '1h', _('1 hour') ], [ '6h', _('6 hours') ], [ '1d', _('1 day') ] ].forEach(function(x) { o.value(x[0], x[1]); });
 		const dt = uci.get('detour', 'main', 'dom_timeout');
@@ -596,20 +654,6 @@ return view.extend({
 			return E('div', {}, sk.addrs.map(function(a) { return E('div', {}, E('code', {}, 'socks5://' + a + ':' + sk.port)); }));
 		};
 		s.children.forEach(function(c) { c.retain = true; });
-
-		s = m.section(form.NamedSection, 'main', 'main', _('Compatibility with other programs'));
-		// the two fwmark bytes (policy, exit): only when another program uses the same bits (pbr, mwan3)
-		o = s.option(form.Value, 'fw_mask', _('Packet mark bits'),
-			_('Change only when another program uses the same bits: pbr (0x00ff0000) or mwan3 (0x3f00) - a message on the Overview says so. For example 0x0ffff000.'));
-		o.placeholder = '0x00ffff00';
-		o.optional = true;
-		o.validate = function(section_id, v) {
-			if (!v) return true;
-			const n = /^(0x)?[0-9a-fA-F]{1,8}$/.test(v) ? parseInt(v.replace(/^0x/i, ''), 16) : -1;
-			for (let sh = 0; sh <= 12; sh++) if (n === 0xffff * Math.pow(2, sh)) return true;
-			return _('0xffff shifted by whole bits: 0x0000ffff ... 0x0ffff000');
-		};
-
 
 		if (!uci.get('detour', 'notify')) uci.add('detour', 'notify', 'notify');
 		// three cards over the one UCI section: what is said and when, then each channel on its own card (shown only
@@ -711,8 +755,9 @@ return view.extend({
 		return m.render().then(function(node) {
 			node.insertBefore(E('link', { 'rel': 'stylesheet', 'href': L.resource('detour/detour.css') + '?v=' + encodeURIComponent(L.env.resource_version || '') }), node.firstChild);
 			// the backup last: saving and restoring work at once with their own buttons, not with the page's Apply
-			node.appendChild(backupui.renderSave());
-			node.appendChild(backupui.renderRestore());
+			const bSave = backupui.renderSave(), bRestore = backupui.renderRestore();
+			node.appendChild(bSave);
+			node.appendChild(bRestore);
 			// the card of a channel goes away whole while notifications are off (LuCI hides only its rows, the title
 			// and the description would stay): it follows the row of the channel's switch
 			const flags = [ 'telegram', 'ntfy' ].map(function(o) { return node.querySelector('[data-field="cbid.detour.notify.' + o + '"]'); }).filter(Boolean);
@@ -721,10 +766,23 @@ return view.extend({
 			};
 			new MutationObserver(cardsUpd).observe(node, { subtree: true, attributes: true, attributeFilter: [ 'class' ] });
 			cardsUpd();
-			self.groups(node, [
-				[ 'cbid.detour.main.probe_period', _('Routing') ],
-				[ 'cbid.detour.notify.enabled', _('Notifications') ],
-				[ 'cbid.detour.main._log', _('Maintenance') ]
+			self.nav(node, [
+				{ id: 'routing', title: _('Routing'),
+					fields: [ 'cbid.detour.main.probe_period', 'cbid.detour.main.fails', 'cbid.detour.main.speed_source', 'cbid.detour.main.fail_closed' ],
+					sum: _('Exit checks, switching between exits, speed test, Detour rules') },
+				{ id: 'dns', title: _('DNS'), fields: [ 'cbid.detour.main.dns' ],
+					sum: _('The servers of the router and the devices, interception of their DNS'),
+					state: function() { return ({ tunnel: _('Through the tunnel'), encrypted: _('Encrypted') })[uci.get('detour', 'main', 'dns')] || _('Not managed'); } },
+				{ id: 'socks', title: _('SOCKS5 proxy'), fields: [ 'cbid.detour.socks.enabled' ],
+					sum: _('A proxy for apps in the home network, through a policy'),
+					state: function() { return (uci.get('detour', 'socks', 'enabled') || '0') == '1' ? _('Enabled') : _('Disabled'); } },
+				{ id: 'notify', title: _('Notifications'),
+					fields: [ 'cbid.detour.notify.enabled', 'cbid.detour.notify.telegram', 'cbid.detour.notify.ntfy' ],
+					sum: _('What to tell about, Telegram and ntfy'),
+					state: function() { return (uci.get('detour', 'notify', 'enabled') || '0') == '1' ? _('Enabled') : _('Disabled'); } },
+				{ id: 'maint', title: _('Maintenance'),
+					fields: [ 'cbid.detour.main._log' ], after: [ bSave, bRestore ],
+					sum: _('Detour logs, traffic statistics, backup of the settings') }
 			]);
 			return node;
 		});
