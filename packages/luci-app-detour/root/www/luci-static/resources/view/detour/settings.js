@@ -8,6 +8,7 @@
 'require fs';
 'require detour.pkg as pkg';
 'require detour.backupui as backupui';
+'require detour.apply as dapply';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -786,5 +787,10 @@ return view.extend({
 			]);
 			return node;
 		});
+	},
+
+	// Save & Apply: Detour's changes alone at once, without LuCI's wait (detour/apply.js)
+	handleSaveApply: function(ev, mode) {
+		return this.handleSave(ev).then(function() { return dapply.apply(mode == '0'); });
 	}
 });

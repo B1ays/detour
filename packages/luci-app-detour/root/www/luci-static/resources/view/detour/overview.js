@@ -11,6 +11,7 @@
 'require detour.trafficui as trafficui';
 'require detour.wizard as wizard';
 'require detour.probeui as probeui';
+'require detour.apply as dapply';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -97,7 +98,7 @@ return view.extend({
 				if (!confirm(t)) { box.checked = true; return; }
 			}
 			uci.set('detour', 'main', 'enabled', box.checked ? '1' : '0');
-			return uci.save().then(function() { return ui.changes.apply(); });
+			return uci.save().then(function() { return dapply.apply(); });
 		});
 		return E('div', { 'class': 'detour-vpn-switch' }, [
 			E('label', { 'class': 'detour-switch' }, [ box, E('span', { 'class': 'detour-switch-slider' }), E('strong', {}, on ? _('VPN is on') : _('VPN is off')) ]),

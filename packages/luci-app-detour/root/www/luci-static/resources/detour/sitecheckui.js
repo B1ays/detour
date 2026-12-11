@@ -4,6 +4,7 @@
 'require ui';
 'require uci';
 'require detour.msg as msg';
+'require detour.apply as dapply';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -20,7 +21,7 @@ const callCheck = rpc.declare({ object: 'detour', method: 'site_check', params: 
 
 function busy(btn, on) { btn.disabled = on; btn.classList.toggle('spinning', on); }
 function note(text, cls) { return E('div', { 'class': 'alert-message ' + (cls || 'notice') }, text); }
-function applyUci() { return uci.save().then(function() { return ui.changes.apply(); }); }
+function applyUci() { return uci.save().then(function() { return dapply.apply(); }); }
 function arr(v) { return Array.isArray(v) ? v : (v ? String(v).split(/\s+/) : []); }
 function row(title, field, descr) {
 	return E('div', { 'class': 'cbi-value' }, [

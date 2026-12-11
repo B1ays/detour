@@ -9,6 +9,7 @@
 'require detour.msg as msg';
 'require detour.pkg as pkg';
 'require detour.trafficui as trafficui';
+'require detour.apply as dapply';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -31,7 +32,7 @@ const WATCH_S = 120;
 function css() { return E('link', { 'rel': 'stylesheet', 'href': L.resource('detour/detour.css') + '?v=' + encodeURIComponent(L.env.resource_version || '') }); }
 function arr(v) { return Array.isArray(v) ? v : (v ? String(v).split(/\s+/) : []); }
 function size(b) { return '%1024.2mB'.format(b || 0); }
-function applyUci() { return uci.save().then(function() { return ui.changes.apply(); }); }
+function applyUci() { return uci.save().then(function() { return dapply.apply(); }); }
 function lcl(v) { return arr(v).map(function(x) { return x.toLowerCase(); }); }
 function plab(n) { return uci.get('detour', n, 'label') || n; }
 function pols() { return uci.sections('detour', 'policy').filter(function(p) { return msg.policyKind(p) == 'vpn'; }); }

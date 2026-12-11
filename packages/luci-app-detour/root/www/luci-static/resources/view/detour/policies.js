@@ -9,6 +9,7 @@
 'require detour.listsui as lists';
 'require detour.sitecheckui as sitecheck';
 'require detour.sortable as sortable';
+'require detour.apply as dapply';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -227,7 +228,7 @@ return view.extend({
 		return uci.save().then(function() { if (ui.changes && ui.changes.init) ui.changes.init(); });
 	},
 	handleSaveApply: function(ev, mode) {
-		return this.handleSave(ev).then(function() { return ui.changes.apply(mode == '0'); });
+		return this.handleSave(ev).then(function() { return dapply.apply(mode == '0'); });
 	},
 	handleReset: function() {
 		const self = this;

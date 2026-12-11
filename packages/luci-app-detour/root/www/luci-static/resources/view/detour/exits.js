@@ -10,6 +10,7 @@
 'require detour.addexit as addexit';
 'require detour.warpui as warpui';
 'require poll';
+'require detour.apply as dapply';
 
 // Text from the router (names of exits and servers come from subscriptions and links) never becomes HTML:
 // LuCI's E() puts a string child in with innerHTML, here it always goes in as a text node.
@@ -163,7 +164,7 @@ function modal(title, body, onSave, saveText) {
 }
 
 // staged UCI changes are applied the standard LuCI way (with its rollback on lost access)
-function applyUci() { return uci.save().then(function() { return ui.changes.apply(); }); }
+function applyUci() { return uci.save().then(function() { return dapply.apply(); }); }
 
 return view.extend({
 	load: function() {

@@ -7,6 +7,7 @@
 'require detour.msg as msg';
 'require detour.policyutil as pu';
 'require detour.data as pdata';
+'require detour.apply as dapply';
 
 // "Ads": ad blocking for every device of the home network. A "Block" policy of its own (option ads '1', hidden on the
 // other pages) whose lists are ad block lists: lists-update merges them into one dnsmasq file (address=/x/ - "no such
@@ -147,7 +148,7 @@ return view.extend({
 				addList(n, 'ads_' + c.id, c.url, c.name, '24');
 			}
 			else uci.set('detour', p['.name'], 'enabled', box.checked ? '1' : '0');
-			return uci.save().then(function() { return ui.changes.apply(); });
+			return uci.save().then(function() { return dapply.apply(); });
 		});
 		const per = (st.mem && st.mem.per && st.mem.per.block) || 100;
 		let status, cls = 'detour-muted';
@@ -424,7 +425,7 @@ return view.extend({
 					return uci.load('detour').then(function() { self.dirty = false; self.drawAll(); });
 				} }, _('Reset')),
 				E('button', { 'class': 'btn cbi-button-positive', 'disabled': (this.dirty && !m.over) ? null : '', 'click': function() {
-					return uci.save().then(function() { return ui.changes.apply(); });
+					return uci.save().then(function() { return dapply.apply(); });
 				} }, _('Save and apply'))
 			]) ]);
 	},

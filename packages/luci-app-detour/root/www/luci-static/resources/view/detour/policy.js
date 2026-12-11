@@ -8,6 +8,7 @@
 'require detour.policyutil as pu';
 'require detour.listsui as lists';
 'require detour.sortable as sortable';
+'require detour.apply as dapply';
 
 // One policy on its own page (admin/services/detour/policies/<name>, the menu's "policies/*" node - it stands
 // before "policies" in the menu JSON: the dispatcher copies a node's action from every entry of the same path,
@@ -134,7 +135,7 @@ return view.extend({
 					// applied at once, and the page that comes back after the apply is the list
 					self.dirty = false;
 					history.replaceState(null, '', L.url(LIST_URL));
-					return uci.save().then(function() { return ui.changes.apply(); });
+					return uci.save().then(function() { return dapply.apply(); });
 				} }, _('Remove')) ]) ]);
 	},
 
@@ -467,7 +468,7 @@ return view.extend({
 	},
 	handleSaveApply: function(ev, mode) {
 		const self = this;
-		if (this.missing) return ui.changes.apply(mode == '0');
+		if (this.missing) return dapply.apply(mode == '0');
 		const name = this.p['.name'];
 		return this.handleSave(ev).then(function() {
 			if (self.pinWant == self.pinWas) return;
@@ -476,7 +477,7 @@ return view.extend({
 				if (r && r.error) ui.addNotification(null, E('p', _('The exit was not chosen: %s').format(r.error)), 'warning');
 				else self.pinWas = self.pinWant;
 			}).catch(function(e) { ui.addNotification(null, E('p', _('The exit was not chosen: %s').format(e.message || e)), 'warning'); });
-		}).then(function() { self.dirty = false; return ui.changes.apply(mode == '0'); });
+		}).then(function() { self.dirty = false; return dapply.apply(mode == '0'); });
 	},
 	handleReset: function() {
 		if (this.missing) return Promise.resolve();
