@@ -285,7 +285,17 @@ return view.extend({
 			E('th', { 'class': 'th' }, _('Last good probe')),
 			E('th', { 'class': 'th' }, _('Blocked leaks'))
 		]) ];
-		(st.exits || []).forEach(function(x) {
+		// the active first: those a policy's traffic goes through now, then the others started, then those no policy
+		// uses, the switched off last; within each, the order of the configuration (a stable sort)
+		const now = {};
+		(st.policies || []).forEach(function(p) {
+			if (!p.enabled || p.block) return;
+			(p.spread && p.spread.length ? p.spread : [ p.active ]).forEach(function(n) { if (n) now[n] = true; });
+		});
+		const rank = function(x) { return !x.enabled ? 3 : x.idle ? 2 : now[x.name] ? 0 : 1; };
+		const list = (st.exits || []).map(function(x, i) { return [ rank(x), i, x ]; })
+			.sort(function(a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function(r) { return r[2]; });
+		list.forEach(function(x) {
 			rows.push(E('tr', { 'class': 'tr' }, [
 				td(_('Exit'), self.lab(x.name)),
 				td(_('Device'), x.colo ? [ x.device, ' ', E('small', { 'title': _('Cloudflare point the WARP tunnel lands on') }, '(' + x.colo + ')') ] : x.device),
