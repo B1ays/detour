@@ -34,6 +34,7 @@ import * as dnsnames from 'detour.dnsnames';
 import * as adstats from 'detour.adstats';
 import * as failed from 'detour.failed';
 import * as syscheck from 'detour.syscheck';
+import * as diag from 'detour.diag';
 
 const t0 = time();
 let cfg, active, pins;
@@ -614,6 +615,9 @@ function load_all(reason) {
 		if (!length(filter(cfg.policies, (x) => x.name == p))) delete pins[p];
 	const res = fw.apply(cfg, active ? fw.active_map(cfg) : null);
 	active = fw.active_map(cfg);
+	// WireGuard / AmneziaWG exits that reach their server through another exit: the mark on the tunnel
+	try { for (let n in net.kernel_via(cfg)) ev(sprintf('exit %s: its tunnel connects %s', n, cfg.by_name[n]?.via ? 'through ' + cfg.by_name[n].via : 'directly')); }
+	catch (x) { core.log('kernel via: ' + x); }
 	// the rules were rendered with every policy on an exit: one that went directly is opened again by evaluate();
 	// its direct flows would stay direct (pinned by podirect), so they are dropped
 	for (let n, id in opened) net.flush_conntrack_policy(id, 0);
@@ -952,6 +956,88 @@ function exit_check(req) {
 	});
 }
 
+// "Try" one of diag's actions from LuCI (exit_try): applied with the CLI, then the exit is checked through its device
+// every few seconds for up to TRY_S (an engine restarts, a WireGuard handshake needs a moment); kept when an answer
+// came, else put back as it was. The way back waits on flash (TRY_F) until then: a try the daemon did not finish
+// (restarted, the router rebooted) is undone when it starts. LuCI asks exit_try_state for the outcome.
+const TRY_S = 45, TRY_F = core.PERSIST + '/try.json';
+let try_state = {}, try_running = null;
+function try_cli(argv, done) {
+	const out = core.RUN + '/try.out';
+	uloop.process('/bin/sh', [ '-c', '/usr/sbin/detour ' + join(' ', map(argv, (a) => core.shq(a))) + ' > ' + out + ' 2>&1' ], {}, function(code) {
+		let r = null;
+		try { r = json(fs.readfile(out) ?? 'null'); } catch (e) { }
+		fs.unlink(out);
+		done(code, r);
+	});
+}
+function try_undo_at_start() {
+	let t = null;
+	try { t = json(fs.readfile(TRY_F) ?? 'null'); } catch (e) { }
+	if (type(t?.undo) != 'array') return;
+	ev(sprintf('exit %s: a try was not finished, put back', t.name));
+	try_cli(t.undo, function() { fs.unlink(TRY_F); load_all('try undone'); evaluate(); });
+}
+function exit_try(req) {
+	const name = req.args.name ?? '', act = req.args.action ?? '', to = req.args.to ?? '';
+	const e = cfg.by_name[name];
+	if (!e) return { error: 'no exit ' + name };
+	if (try_running || job_busy) return { error: 'another action is running, try again in a moment' };
+	const x = filter(exitui.info(), (i) => i.name == name)[0];
+	const was_via = exitui.via_of(cursor(), name);
+	let fwd, back;
+	if (act == 'via') {
+		if (!cfg.by_name[to] || to == name) return { error: 'no exit ' + to };
+		fwd = [ 'exit-set-via', name, to ]; back = [ 'exit-set-via', name, was_via ?? '-' ];
+	}
+	else if (act == 'direct') {
+		if (!was_via) return { error: 'it connects directly already' };
+		fwd = [ 'exit-set-via', name, '-' ]; back = [ 'exit-set-via', name, was_via ];
+	}
+	else if (act == 'fragment') {
+		if (!x?.engine) return { error: 'only an exit on an engine can fragment its hello' };
+		fwd = [ 'exit-set-fragment', name, 'on' ]; back = [ 'exit-set-fragment', name, x.fragment ? 'on' : 'off' ];
+	}
+	else return { error: 'unknown action ' + act };
+	try_running = name;
+	try_state[name] = { state: 'running', action: act, to: to || null, started: time() };
+	core.write_json(TRY_F, { name, undo: back, t: time() });
+	ev(sprintf('exit %s: trying %s%s', name, act, length(to) ? ' ' + to : ''));
+	const finish = (st) => { try_state[name] = { ...try_state[name], ...st, ended: time() }; try_running = null; };
+	try_cli(fwd, function(code, r) {
+		if (code != 0) { fs.unlink(TRY_F); finish({ state: 'error', error: r?.error ?? 'exit code ' + code }); return; }
+		load_all('try'); evaluate();
+		const t0 = time();
+		const f = sprintf('%s/try-%s', core.RUN, name);
+		let check;
+		check = function() {
+			const ex = cfg.by_name[name];
+			const cmd = sprintf("curl -s -m 8 --interface %s -o /dev/null -w '%%{http_code} %%{time_total}' https://1.1.1.1/cdn-cgi/trace > %s 2>/dev/null",
+				core.shq(ex?.device ?? e.device), f);
+			uloop.process('/bin/sh', [ '-c', cmd ], {}, function() {
+				const w = split(trim(fs.readfile(f) ?? ''), ' ');
+				fs.unlink(f);
+				if (w[0] == '200') {
+					fs.unlink(TRY_F);
+					const ms = int((w[1] ?? 0) * 1000);
+					if (ex?.enabled && !ex?.idle) probe_result(ex, true, ms);
+					ev(sprintf('exit %s: %s works, kept', name, act));
+					return finish({ state: 'kept', ms });
+				}
+				if (time() - t0 < TRY_S) return uloop.timer(3000, check);
+				try_cli(back, function() {
+					fs.unlink(TRY_F);
+					load_all('try put back'); evaluate();
+					ev(sprintf('exit %s: %s did not help, put back', name, act));
+					finish({ state: 'reverted' });
+				});
+			});
+		};
+		uloop.timer(2000, check);
+	});
+	return { ok: true, state: 'running' };
+}
+
 // An exit no policy uses (core.mark_idle) has no engine running. "Start for a check" in LuCI: its engine runs for
 // WAKE_S seconds (core.WARM), checked and measured like any exit, then stops again (warm_expire, on the tick). The
 // init script starts what engines.prepare says - the daemon's own instance stays as it is.
@@ -1216,53 +1302,150 @@ function wg_handshake(dev, kind) {
 // (time_appconnect > 0) - fine for TLS / Reality servers, while a plain-TCP server (Shadowsocks) stays unknown.
 // So another exit for the comparison is a kernel tunnel when there is one. UDP servers (WireGuard, Hysteria,
 // TUIC) give no such answer at all.
+// the packets each exit's kill-switch dropped so far: { <exit name>: n }
+function ks_counts() {
+	const ids = map(cfg.exits, (e) => e.id);
+	if (!length(ids)) return {};
+	const p = fs.popen(sprintf("for i in %s; do echo \"$i $(nft list chain inet detour ks$i 2>/dev/null | grep -oE 'packets [0-9]+' | head -n1 | cut -d' ' -f2)\"; done", join(' ', ids)));
+	const by = {}, out = {};
+	for (let e in cfg.exits) by['' + e.id] = e.name;
+	for (let l in split(p?.read('all') ?? '', '\n')) {
+		const m = match(l, /^([0-9]+) ([0-9]+)$/);
+		if (m && by[m[1]]) out[by[m[1]]] = int(m[2]);
+	}
+	p?.close();
+	return out;
+}
+// the enabled policy that has this IPv4 address among its own addresses or the addresses of its domains
+function policy_of_addr(a) {
+	if (!match(a ?? '', /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/)) return null;
+	for (let p in cfg.policies) {
+		if (!p.enabled || p.direct) continue;
+		for (let s in [ 'dst4', 'dom4' ])
+			if (system(sprintf("nft get element inet detour %s_p%d '{ %s }' >/dev/null 2>&1", s, p.id, a)) == 0) return p;
+	}
+	return null;
+}
+
 function diag_exit(name, cb) {
 	const info = exitui.info();
 	const x = filter(info, (i) => i.name == name)[0];
 	// not started (no policy uses it; the 10 minutes of "start for a check" are over): nothing ran to fail
-	if (cfg.by_name[name]?.idle) return cb({ verdict: 'idle', server: x?.server, port: x?.port });
-	if (!x?.server || !x?.port) return cb({ verdict: 'unknown' });
-	// a kernel tunnel says whether the server answers its handshake: stale (or none) - the server is unreachable
-	// or the keys are wrong; fresh - the tunnel is up and what goes through it does not get anywhere
-	if (index([ 'wireguard', 'amneziawg' ], x.kind) >= 0 && cfg.by_name[name]) {
-		const hs = wg_handshake(cfg.by_name[name].device, x.kind);
-		if (hs) return cb({ verdict: hs.age != null && hs.age < HS_FRESH ? 'hs_fresh' : 'hs_stale', handshake: hs.age, server: x.server, port: x.port });
-	}
-	if (index([ 'wireguard', 'amneziawg' ], x.kind) >= 0 || match(x.proto ?? '', /^(Hysteria|TUIC|WireGuard)/))
-		return cb({ verdict: 'udp', server: x.server, port: x.port });
-	// a proxy exit without its device: the engine did not start - nothing about the server can be told from here
+	if (cfg.by_name[name]?.idle) return cb({ verdict: 'idle', server: x?.server, port: x?.port, actions: [] });
+	if (!x?.server || !x?.port) return cb({ verdict: 'unknown', actions: [] });
 	const me = cfg.by_name[name];
-	if (x.engine && me && !fs.access('/sys/class/net/' + me.device))
-		return cb({ verdict: fs.access('/dev/net/tun') ? 'nodev' : 'notun', server: x.server, port: x.port, engine: true });
+	const kernel = index([ 'wireguard', 'amneziawg' ], x.kind) >= 0;
+	const via = x.via ? cfg.by_name[x.via] : null;
 	const proxy = {};
 	for (let i in info) proxy[i.name] = !!i.engine;
-	const via = x.via ? cfg.by_name[x.via] : null;
-	const first = via ? via.device : wan_dev();
-	// another working exit: not this one, not the one it rides, not one that rides this one; a kernel tunnel first
-	let other = null;
+	// the working exits it could connect through: not this one, not the one it rides, not one that rides it
+	const cands = [];
+	const uc = cursor();
 	for (let e in cfg.exits) {
 		if (e.name == name || e.name == x.via || !healthy(e)) continue;
-		if (cursor().get('detour', e.name + '_eng', 'via') == name) continue;
-		if (!other || (proxy[other.name] && !proxy[e.name])) other = e;
+		const ride = exitui.via_of(uc, e.name);
+		if (ride == name) continue;
+		push(cands, { e, chained: !!ride });
 	}
+	// the one to compare with (does the server answer elsewhere): a kernel tunnel first (see above)
+	let other = null;
+	for (let k in cands) if (!other || (proxy[other.name] && !proxy[k.e.name])) other = k.e;
+	// the choice LuCI offers, at most 3: those the server's handshake (or TCP) was seen going through first, then those
+	// that could not be tested; one that rides another exit after one that does not (a longer chain), then by time -
+	// the handshake through it, or its last probe. One the test failed through is not offered.
+	const rank = (res) => {
+		const l = map(cands, (k) => ({ name: k.e.name, label: k.e.label ?? k.e.name, chained: k.chained,
+			checked: res?.[k.e.name]?.ok === true, ms: res?.[k.e.name]?.ms ?? health[k.e.name]?.ms ?? null,
+			failed: res?.[k.e.name]?.ok === false }));
+		const key = (v) => (v.checked ? 0 : 2) + (v.chained ? 1 : 0);
+		return slice(sort(filter(l, (v) => !v.failed), (a, b) => (key(a) - key(b)) || ((a.ms ?? 99999) - (b.ms ?? 99999))), 0, 3);
+	};
+	const base = { server: x.server, port: x.port, via: x.via, via_label: x.via_label, other: other?.name, other_label: other?.label,
+		engine: !!x.engine, fragment: !!x.fragment };
+	const done = (c, extra, res) => {
+		const v = rank(res);
+		const r = diag.classify({ ...c, vias: map(v, (i) => i.name) });
+		cb({ ...base, ...(extra ?? {}), vias: map(v, (i) => ({ name: i.name, label: i.label, ms: i.ms, checked: i.checked, chained: i.chained })),
+			verdict: r.verdict, actions: r.actions });
+	};
+	const ctx = { via: x.via, via_ok: via ? healthy(via) : true, other: other?.name, can_fragment: !!x.engine && !!x.tls_sni, fragment: !!x.fragment };
+	// a kernel tunnel says whether the server answers its handshake: stale (or none) - the server is unreachable
+	// or the keys are wrong; fresh - the tunnel is up and what goes through it does not get anywhere
+	if (kernel) {
+		const hs = me ? wg_handshake(me.device, x.kind) : null;
+		return done({ ...ctx, kind: 'wg', hs: hs ?? { age: null }, hs_fresh: HS_FRESH }, { handshake: hs?.age });
+	}
+	if (x.udp || match(x.proto ?? '', /^(Hysteria|TUIC|WireGuard)/)) return done({ ...ctx, kind: 'udp' });
+	// a proxy exit without its device: the engine did not start - nothing about the server can be told from here
+	if (x.engine && me && !fs.access('/sys/class/net/' + me.device))
+		return cb({ ...base, verdict: fs.access('/dev/net/tun') ? 'nodev' : 'notun', actions: [] });
+	// TrustTunnel's client binds its connections to a device set by hand (option bind), else the default route's
+	const tt_bind = x.kind == 'trusttunnel' ? cursor().get('detour', x.engine, 'bind') : null;
+	const first = via ? via.device : (tt_bind ?? wan_dev());
 	const host = index(x.server, ':') >= 0 ? '[' + x.server + ']' : x.server;
-	// both checks at once, at most 5 s: the "exit down" message waits for this answer
+	// TLS hellos directly, with its own name and with another (DPI by the name, or TLS cut whatever the name): only
+	// when it dials its server itself, directly - a chain's entry is another server
+	const sni = (!via && !length(x.chain ?? []) && x.tls_sni && !match(x.tls_sni, /^[0-9.]+$|:/)) ? x.tls_sni : null;
+	// all at once, at most 5 s: the "exit down" message waits for this answer
 	const f = sprintf('%s/diag-%s', core.RUN, name);
-	const t = (dev, bin, tls, out) => sprintf("( %s -s -k -o /dev/null --connect-timeout 4 -m 5 --interface %s -w '%s' %s 2>/dev/null; echo \" $?\" ) > %s",
-		bin ?? 'curl', core.shq(dev), tls ? '%{time_appconnect}' : '%{time_connect}', core.shq(sprintf('%s://%s:%d/', tls ? 'https' : 'http', host, x.port)), out);
-	uloop.process('/bin/sh', [ '-c', t(first, via ? null : direct_curl(), via && proxy[via.name], f + '.a') + ' & ' +
-		(other ? t(other.device, null, proxy[other.name], f + '.b') + ' & ' : '') + 'wait' ], {}, function() {
-		const lines = [ trim(fs.readfile(f + '.a') ?? ''), trim(fs.readfile(f + '.b') ?? '') ];
-		fs.unlink(f + '.a'); fs.unlink(f + '.b');
-		const up = (l) => { const m = match(l ?? '', /^([0-9.]+) ([0-9]+)$/); return m ? { ok: +m[1] > 0, code: int(m[2]) } : { ok: false, code: -1 }; };
-		const a = up(lines[0]), b = other ? up(lines[1]) : null;
-		let verdict;
-		if (a.code == 6) verdict = 'dns';
-		else if (a.ok) verdict = 'reachable';
-		else if (b?.ok) verdict = 'blocked';
-		else verdict = b ? 'down' : 'silent';
-		cb({ verdict, server: x.server, port: x.port, via: x.via, other: other?.name, other_label: other?.label,
-			engine: !!x.engine });
+	const line = (out) => sprintf(" 2>%s.e; echo \" $? $(head -c 200 %s.e 2>/dev/null | tr '\\n' ' ')\" ) > %s", out, out, out);
+	const t = (dev, bin, tls, out) => sprintf("( %s -sS -k -o /dev/null --connect-timeout 4 -m 5 --interface %s -w '%%{time_connect} %s' %s",
+		bin ?? 'curl', core.shq(dev), tls ? '%{time_appconnect}' : '0', core.shq(sprintf('%s://%s:%d/', tls ? 'https' : 'http', host, x.port))) + line(out);
+	const h = (name_, out, dev) => sprintf("( %s -sS -k -o /dev/null --connect-timeout 4 -m 5 --interface %s --connect-to %s -w '%%{time_connect} %%{time_appconnect}' %s",
+		dev ? 'curl' : direct_curl(), core.shq(dev ?? wan_dev()), core.shq(sprintf('%s:%d:%s:%d', name_, x.port, host, x.port)), core.shq(sprintf('https://%s:%d/', name_, x.port))) + line(out);
+	// through each exit it could connect through: the TLS handshake with the name it uses (any exit tells that), or a
+	// TCP connection through a kernel tunnel (a proxy exit's tun takes any connection itself: not a test). A chain's
+	// first server is another one: not tested.
+	const csni = !length(x.chain ?? []) ? x.tls_sni : null;
+	const ctest = [], jobs_c = [];
+	for (let i, k in slice(cands, 0, 6)) {
+		const out = sprintf('%s.c%d', f, i);
+		if (length(x.chain ?? [])) continue;
+		if (csni && !match(csni, /^[0-9.]+$|:/)) push(jobs_c, h(csni, out, k.e.device));
+		else if (csni) push(jobs_c, t(k.e.device, null, true, out));
+		else if (!proxy[k.e.name]) push(jobs_c, t(k.e.device, null, false, out));
+		else continue;
+		push(ctest, { name: k.e.name, out: 'c' + i, tls: !!csni });
+	}
+	const jobs = [ t(first, via ? null : direct_curl(), via && proxy[via.name], f + '.a') ];
+	if (other) push(jobs, t(other.device, null, proxy[other.name], f + '.b'));
+	if (via) push(jobs, t(wan_dev(), direct_curl(), false, f + '.w'));
+	if (sni) { push(jobs, h(sni, f + '.r')); push(jobs, h('www.example.com', f + '.n')); }
+	push(jobs, ...jobs_c);
+	// TrustTunnel's client has no socket mark: its connections to the server are the router's own (user root), bound
+	// to the WAN or the exit it rides - the policies and the kill-switches see them. Tested as the client makes them;
+	// the kill-switches' counters tell whose dropped them.
+	const own_dev = x.kind == 'trusttunnel' ? (via?.device ?? tt_bind ?? wan_dev()) : null;
+	if (own_dev) push(jobs, t(own_dev, 'curl', false, f + '.k'));
+	const ks0 = own_dev ? ks_counts() : null;
+	const extra_ks = {};
+	uloop.process('/bin/sh', [ '-c', join(' & ', jobs) + ' & wait' ], {}, function() {
+		const rd = (k) => { const v = trim(fs.readfile(f + '.' + k) ?? ''); fs.unlink(f + '.' + k); fs.unlink(f + '.' + k + '.e'); return v; };
+		const L = { a: rd('a'), b: rd('b'), w: rd('w'), r: rd('r'), n: rd('n'), k: rd('k') };
+		const own = own_dev ? diag.probe_parse(L.k, false) : null;
+		let ks = null;
+		if (own?.kind == 'notcp') {
+			const ks1 = ks_counts();
+			let best = 0;
+			for (let n, v in ks1) if (v - (ks0[n] ?? 0) > best) { best = v - (ks0[n] ?? 0); ks = n; }
+			// the server's address as the client dials it (a name: the address Detour resolved into its config)
+			let addr = match(x.server, /^[0-9.]+$/) ? x.server : null;
+			if (!addr) { const m = match(fs.readfile(engines.conf_file(x.engine, 'trusttunnel')) ?? '', /addresses = \["([0-9.]+):/); addr = m?.[1]; }
+			const p = policy_of_addr(addr);
+			if (p) extra_ks.policy = p.label ?? p.name;
+			if (ks) { extra_ks.ks_exit = ks; extra_ks.ks_label = cfg.by_name[ks]?.label ?? ks; }
+		}
+		const res = {};
+		for (let c in ctest) {
+			const p = diag.probe_parse(rd(c.out), c.tls);
+			res[c.name] = { ok: c.tls ? (p.kind == 'tls' || p.kind == 'alert') : diag.answered(p, false), ms: p.ms };
+		}
+		const dtls = !!(via && proxy[via.name]), otls = !!(other && proxy[other.name]);
+		done({ ...ctx, kind: 'tcp',
+			direct: diag.probe_parse(L.a, dtls), direct_tls: dtls,
+			other_p: other ? diag.probe_parse(L.b, otls) : null, other_tls: otls,
+			wan: via ? diag.probe_parse(L.w, false) : null,
+			real: sni ? diag.probe_parse(L.r, true) : null, neutral: sni ? diag.probe_parse(L.n, true) : null, own }, extra_ks, res);
 	});
 }
 
@@ -1374,7 +1557,27 @@ function verdict_text(v) {
 		hs_fresh: _('the tunnel is up (fresh handshake), but nothing gets through it: the server does not let the traffic out, or it is filtered'),
 		nodev: _('the engine did not start: its tunnel device is missing'),
 		notun: _('the engine cannot make its tunnel: the kernel module kmod-tun is missing'),
+		sni: _("the provider cuts the connection by the server's name in the TLS hello (with another name it goes through)"),
+		tls_blocked: _('the server answers, but the provider cuts every TLS connection to it'),
+		tls_ok: _('the server completes the TLS handshake: wrong keys or settings, or the provider cuts the connection after the handshake'),
+		via_down: _('the exit it connects through does not work'),
+		ks_drop: _("Detour itself drops the engine's connections to its server: the server's address is in a policy that sends it to another exit, and that exit's kill-switch drops it"),
+		udp: _('the server works over UDP: the router cannot tell from here whether the provider blocks it'),
 	}[v];
+}
+
+// what can be done about it (diag.classify's actions), said in the message: done from LuCI, Exits → Check
+function action_text(d) {
+	const out = [], vias = [];
+	const lbl = {};
+	for (let v in d?.vias ?? []) lbl[v.name] = v.label;
+	for (let a in d?.actions ?? []) {
+		if (a.id == 'fragment') push(out, _('turn on TLS fragmentation'));
+		else if (a.id == 'via') push(vias, watch.q(lbl[a.to] ?? a.to));
+		else if (a.id == 'direct') push(out, _('connect it directly'));
+	}
+	if (length(vias)) push(out, sprintf(_('connect it through %s'), join(', ', vias)));
+	return length(out) ? sprintf(_('What may help: %s (Exits → Check).'), join('; ', out)) : null;
 }
 
 // exits that stopped answering and stayed so for main.alert_hold seconds: now it is worth a message
@@ -1392,8 +1595,8 @@ function alerts() {
 		diag_exit(e.name, function(d) {
 			h.diag = false;
 			if (!h.down_at || h.told) return;   // it came back meanwhile
-			const why = verdict_text(d.verdict);
-			h.told = tell('exit_down', 'exit_down:' + e.name, sprintf(_('Exit %s stopped answering'), watch.q(e.label ?? e.name)) + (why ? ': ' + why : ''));
+			const why = verdict_text(d.verdict), act = action_text(d);
+			h.told = tell('exit_down', 'exit_down:' + e.name, sprintf(_('Exit %s stopped answering'), watch.q(e.label ?? e.name)) + (why ? ': ' + why : '') + (act ? '. ' + act : ''));
 		});
 	}
 }
@@ -1621,6 +1824,9 @@ function warp_check() {
 		let args = null;
 		if (warp_queue[e.name]) { args = warp_queue[e.name]; delete warp_queue[e.name]; }
 		else {
+			// one that reaches Cloudflare through another exit (via) is not judged by the provider's path: the scanner and
+			// the masking checks go directly, so no move / masking change on its own (LuCI's "scan now" still runs)
+			if (e.via) continue;
 			// '0' = off; the first check waits 2 min after start (exits come up, a move at boot would cut the tunnel)
 			const every = int(c.get('detour', e.name, 'warp_check') ?? c.get('detour', 'main', 'warp_check') ?? 900);
 			if (every <= 0 || time() - t0 < 120) continue;
@@ -1899,6 +2105,9 @@ conn.publish('detour', logged({
 	sub_update:      { call: (req) => cli_job(req, [ 'sub-update', ...(length(req.args.name ?? '') ? [ req.args.name ] : []) ]), args: { name: '', ...S } },
 	exits_info:      { call: () => exits_info(), args: { ...S } },
 	exit_check:      { call: (req) => exit_check(req), args: { name: '', ...S } },
+	exit_try:        { call: (req) => exit_try(req), args: { name: '', action: '', to: '', ...S } },
+	exit_try_state:  { call: (req) => (try_state[req.args.name ?? ''] ?? { state: 'none' }), args: { name: '', ...S } },
+	exit_set_fragment: { call: (req) => cli_job(req, [ 'exit-set-fragment', req.args.name, req.args.on ? 'on' : 'off' ], true), args: { name: '', on: false, ...S } },
 	exit_wake:       { call: (req) => exit_wake(req), args: { name: '', ...S } },
 	sub_state:       { call: (req) => sub_state(req), args: { name: '', ...S } },
 	sub_check:       { call: (req) => sub_check(req), args: { name: '', index: 0, ...S } },
@@ -2096,11 +2305,14 @@ iptick = uloop.timer(20000, function() {
 // traffic by device and exit (traffic.uc): every 5 min, the first step soon after start takes the starting point
 let ttick;
 ttick = uloop.timer(15000, function() {
-	try { traffic.tick(cfg, (n) => cursor().get('detour', n + '_eng', 'via')); } catch (x) { core.log('traffic: ' + x); }
+	try { traffic.tick(cfg, (n) => exitui.via_of(cursor(), n)); } catch (x) { core.log('traffic: ' + x); }
 	try { adstats.tick(); } catch (x) { core.log('ad stats: ' + x); }
 	if (time() - hist_saved >= 3600) hist_save(true);   // the probes' hours (the week and the month) to flash
 	ttick.set(1000 * (int(cursor().get('detour', 'main', 'traffic_period') ?? 300) || 300));   // the lab tests use a short one
 });
+
+// a try of a diag action the daemon did not finish (exit_try): put back once the rules are up
+uloop.timer(5000, function() { try { try_undo_at_start(); } catch (x) { core.log('try undo: ' + x); } });
 
 uloop.run();
 // SIGTERM (stop, reboot, upgrade) ends the loop: today's traffic so far goes to flash

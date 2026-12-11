@@ -163,7 +163,8 @@ mk() { printf 'vless://11111111-2222-3333-4444-555555555555@%s:443?security=tls&
 mk 1.1.1.1 tok; mk 192.0.2.1 tdown; mk 1.0.0.1 tblk
 sleep 3
 v() { ubus -t 30 call detour exit_diag "{\"name\":\"$1\"}" | jsonfilter -e '@.verdict'; }
-[ "$(v tok)" = reachable ] && ok "server answers, the protocol fails: 'reachable'" || bad "tok: $(v tok)"
+# 1.1.1.1 completes the TLS handshake with the name (curl -k): the keys or settings, not the provider
+V=$(v tok); [ "$V" = tls_ok ] || [ "$V" = reachable ] && ok "server answers, the protocol fails: '$V'" || bad "tok: $V"
 [ "$(v tdown)" = down ] && ok "nothing answers anywhere: 'down'" || bad "tdown: $(v tdown)"
 # the provider "blocks" 1.0.0.1: only the direct check (user dtnotify) is dropped, a check through another exit passes
 nft -f - <<N
@@ -179,7 +180,8 @@ nft delete table inet t25
 echo "== connect through another exit, no circles"
 R=$(detour exit-set-via tblk sbx); [ "$(uci -q get detour.tblk_eng.via)" = sbx ] && ok "tblk now connects through sbx" || bad "set via: $R"
 R=$(detour exit-set-via tadd tblk); R2=$(detour exit-set-via tblk tadd); echo "$R2" | grep -q circle && ok "a circle is refused" || bad "circle: $R2"
-R=$(detour exit-set-via twg sbx); echo "$R" | grep -q 'WireGuard' && ok "a WireGuard exit cannot ride another" || bad "wg via: $R"
+R=$(detour exit-set-via twg sbx); [ "$(uci -q get detour.twg.via)" = sbx ] && ok "a WireGuard exit rides another (its own section)" || bad "wg via: $R"
+detour exit-set-via twg - >/dev/null; [ -z "$(uci -q get detour.twg.via)" ] && ok "WireGuard back to direct" || bad "wg unset via"
 R=$(detour exit-set-via tblk -); [ -z "$(uci -q get detour.tblk_eng.via)" ] && ok "back to direct" || bad "unset via: $R"
 
 cleanup

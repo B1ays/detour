@@ -59,6 +59,28 @@ function server_of(o) {
 	return { server: o?.server, port: o?.server_port };
 }
 
+// a server over UDP (QUIC and the like): no TCP connection to test it by
+export function is_udp(o) {
+	if (type(o) != 'object') return false;
+	if (o.type == 'trusttunnel') return o.upstream_protocol == 'http3';
+	if (o.protocol) return o.protocol == 'hysteria' || index([ 'kcp', 'quic' ], o.streamSettings?.network ?? 'tcp') >= 0;
+	return index([ 'hysteria2', 'hysteria', 'tuic', 'wireguard' ], o.type) >= 0 || o.transport?.type == 'quic';
+};
+
+// the TLS hello of a server dialed directly: { sni } (Reality too: its borrowed name), null without TLS
+export function tls_of(o) {
+	if (type(o) != 'object') return null;
+	if (o.type == 'trusttunnel') return (o.upstream_protocol == 'http3') ? null : { sni: o.custom_sni || o.hostname || server_of(o).server };
+	if (o.protocol) {
+		const ss = o.streamSettings ?? {};
+		if (ss.security != 'tls' && ss.security != 'reality') return null;
+		if (index([ 'kcp', 'quic' ], ss.network ?? 'tcp') >= 0 || o.protocol == 'hysteria') return null;
+		return { sni: ss.tlsSettings?.serverName ?? ss.realitySettings?.serverName ?? server_of(o).server };
+	}
+	if (!o.tls?.enabled || is_udp(o)) return null;
+	return { sni: o.tls.server_name ?? o.server };
+};
+
 function read_json(f) {
 	try { return json(fs.readfile(f) ?? 'null'); } catch (e) { return null; }
 }
@@ -100,6 +122,7 @@ export function info() {
 			x.kind = (e.type == 'xray' || e.type == 'trusttunnel') ? e.type : 'singbox';
 			x.via = e.via ?? null;
 			x.engine_enabled = e.enabled != '0';
+			x.fragment = e.fragment == '1';
 			const outs = outbounds_of(e.outbound);
 			const sub = sub_of(c, n);
 			if (sub) {
@@ -127,6 +150,9 @@ export function info() {
 			}
 			else if (length(outs)) {
 				x.proto = summary(outs[0]);
+				const t = tls_of(outs[0]);
+				if (t) x.tls_sni = t.sni;   // diag: the name the provider sees in the hello
+				x.udp = is_udp(outs[0]);
 				if (outs[0].type == 'trusttunnel') x.tt_subscription = !!outs[0].subscription_url;
 				const sv = server_of(outs[0]);
 				x.server = sv.server; x.port = sv.port;
@@ -141,6 +167,8 @@ export function info() {
 			const masked = nproto == 'amneziawg' && (int(c.get('network', iface, 'awg_jc') ?? 0) > 0 || c.get('network', iface, 'awg_i1') || c.get('network', iface, 'awg_header_protection_key'));
 			x.proto = (nproto == 'amneziawg' ? 'AmneziaWG' : 'WireGuard') + (masked ? ' · ' + 'masking' : '');
 			x.mtu = c.get('network', iface, 'mtu');
+			x.udp = true;
+			x.via = s.via ?? null;   // its packets go through that exit (net.kernel_via)
 		}
 		else x.kind = nproto ?? 'other';
 		if (x.via) x.via_label = c.get('detour', x.via, 'label') ?? x.via;
@@ -161,6 +189,7 @@ export function remove(name) {
 		const x = replace(s['.name'], /_eng$/, '');
 		push(used_by, c.get('detour', x, 'label') ?? x);
 	});
+	c.foreach('detour', 'exit', function(s) { if (s.via == name) push(used_by, s.label ?? s['.name']); });
 	if (length(used_by)) return { error: 'other exits connect through it: ' + join(', ', used_by) };
 	if (c.get('detour', name, 'warp') == '1' && fs.access(sprintf('%s/warp/%s.json', PERSIST, name))) {
 		const r = run('/usr/sbin/detour warp-unregister ' + name);
@@ -457,23 +486,48 @@ export function export_exit(name) {
 };
 
 // a proxy exit dials its server through another exit (the provider blocks the server's address), or directly again
+// the exit an exit's connections to its server go through: its engine's "via", a WireGuard / AmneziaWG one's own
+export function via_of(c, name) {
+	const e = engine_of(c, name);
+	return e ? c.get('detour', e, 'via') : c.get('detour', name, 'via');
+};
+
+// a proxy exit's engine dials through another exit (bind to its device); a WireGuard / AmneziaWG exit's packets
+// take that exit's table (net.kernel_via: its mark on the tunnel)
 export function set_via(name, via) {
 	const c = cursor();
+	if (c.get('detour', name) != 'exit') return { error: 'no exit ' + name };
 	const eng = engine_of(c, name);
-	if (!eng) return { error: 'only a proxy exit can connect through another exit (a WireGuard one always goes directly)' };
+	const p = c.get('network', c.get('detour', name, 'iface') ?? name, 'proto');
+	const kernel = !eng && (p == 'wireguard' || p == 'amneziawg');
+	if (!eng && !kernel) return { error: 'this exit cannot connect through another one' };
 	if (via) {
 		if (via == name || c.get('detour', via) != 'exit') return { error: 'via: "' + via + '" is not another exit' };
 		// no circle: the chosen exit must not ride this one, directly or further down
 		for (let v = via, n = 0; v && n < 10; n++) {
-			const ve = engine_of(c, v);
-			v = ve ? c.get('detour', ve, 'via') : null;
+			v = via_of(c, v);
 			if (v == name) return { error: 'a circle: "' + via + '" already connects through this exit' };
 		}
-		c.set('detour', eng, 'via', via);
+		c.set('detour', eng ?? name, 'via', via);
 	}
-	else c.delete('detour', eng, 'via');
+	else c.delete('detour', eng ?? name, 'via');
 	c.commit('detour');
 	run('/etc/init.d/detour reload');
 	log(sprintf('exit %s: connects %s', name, via ? 'through ' + via : 'directly'));
 	return { name, via };
+};
+
+// TLS fragmentation of an exit's hello (engines.with_fragment; TrustTunnel: its anti-DPI): for a provider whose DPI
+// cuts the connection by the server's name
+export function set_fragment(name, on) {
+	const c = cursor();
+	if (c.get('detour', name) != 'exit') return { error: 'no exit ' + name };
+	const eng = engine_of(c, name);
+	if (!eng) return { error: 'only an exit on an engine (sing-box, Xray, TrustTunnel) can fragment its hello' };
+	if (on) c.set('detour', eng, 'fragment', '1');
+	else c.delete('detour', eng, 'fragment');
+	c.commit('detour');
+	run('/etc/init.d/detour reload');
+	log(sprintf('exit %s: TLS fragmentation %s', name, on ? 'on' : 'off'));
+	return { name, fragment: !!on };
 };

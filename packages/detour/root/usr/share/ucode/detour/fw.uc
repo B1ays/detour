@@ -210,6 +210,7 @@ export function apply(cfg, active) {
 	const doh = cfg.main.doh_block ? dns.doh_list() : null;
 	const text = nft.render(cfg, active, { skip_uid: uids, stale: nft.stale(cfg), doh });
 	const r = nft.apply(text);
+	if (r.code == 0) nft.tt_sync();   // the TrustTunnel servers (set ttsrv4): the set is kept with its elements
 	const errors = [ ...cfg.errors ];
 	let how = 'kept';
 	if (r.code != 0) {

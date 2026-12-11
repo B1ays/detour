@@ -23,7 +23,7 @@ function pol_chained(p) { return p.enabled && !p.direct; }
 
 // names of sets/chains/maps this config needs
 function wanted(cfg) {
-	const sets = { lan_ifs: 1, bypass4: 1, bypass6: 1, exit_devs: 1, doh4: 1, doh6: 1 };
+	const sets = { lan_ifs: 1, bypass4: 1, bypass6: 1, exit_devs: 1, doh4: 1, doh6: 1, ttsrv4: 1 };
 	const chains = { classify: 1, prerouting: 1, output: 1, killswitch: 1, v6block: 1, dnsredir: 1, dotblock: 1, blockrej: 1, podirect: 1, ctflags: 1, ctflags_out: 1 };
 	for (let p in cfg.policies) {
 		for (let k in [ 'dev', 'dst4', 'dst6', 'dom4', 'dom6', 'src4', 'src6', 'ifs' ]) sets[sprintf('%s_p%d', k, p.id)] = 1;
@@ -80,6 +80,7 @@ export function render(cfg, active, opts) {
 	add('\tset exit_devs { type ifname; }');
 	add('\tset doh4 { type ipv4_addr; }');
 	add('\tset doh6 { type ipv6_addr; }');
+	add('\tset ttsrv4 { type ipv4_addr . inet_service; }');
 	add(sprintf('\tset bypass4 { type ipv4_addr; flags interval; elements = { %s }; }', join(', ', PRIVATE4)));
 	add(sprintf('\tset bypass6 { type ipv6_addr; flags interval; elements = { %s }; }', join(', ', PRIVATE6)));
 	for (let p in cfg.policies) {
@@ -278,6 +279,10 @@ export function render(cfg, active, opts) {
 			add(sprintf('add rule %s output meta skuid %d return comment "socks: through %s"', T, su, cfg.socks.policy));
 		}
 	}
+	// TrustTunnel clients (no socket mark of their own): their connections to their servers go the way the client
+	// bound them (the WAN, or the exit it rides), never by the policies - a server address that is also in a policy
+	// went into that policy's exit and its kill-switch dropped it (the client bound to the WAN). ttsrv4: tt_sync()
+	add(sprintf('add rule %s output meta skuid 0 ip daddr . th dport @ttsrv4 ct mark set ct mark & %s | %s return comment "TrustTunnel clients to their servers"', T, keep, hex(K.direct)));
 	// sockets bound to an exit device (health probes, notifications via a tunnel) already chose their path
 	add(sprintf('add rule %s output oifname @exit_devs return comment "bound to an exit device"', T));
 	add(sprintf('add rule %s output meta mark & %s != 0 return', T, hex(K.both)));
@@ -481,4 +486,26 @@ export function save_dom(cfg, file) {
 export function restore_dom(file) {
 	if (!fs.access(file)) return { code: 0, out: 'nothing saved' };
 	return run('nft -f ' + file);
+};
+
+// The servers of the TrustTunnel exits, from their rendered client configs (engines.uc: names already resolved):
+// "a.b.c.d . port" for set ttsrv4. IPv6 servers need nothing: the router's own IPv6 is not classified.
+export function tt_servers() {
+	const out = {};
+	for (let f in fs.glob(RUN + '/engines/*.toml') ?? []) {
+		const t = fs.readfile(f) ?? '';
+		const m = match(t, /(^|\n)addresses = \[([^\]\n]*)\]/);
+		if (!m) continue;
+		for (let a in match(m[2], /"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+"/g) ?? []) {
+			const x = match(a[0], /"([0-9.]+):([0-9]+)"/);
+			if (x) out[x[1] + ' . ' + x[2]] = 1;
+		}
+	}
+	return sort(keys(out));
+};
+// put set ttsrv4 in line with the configs (after the engines' configs are written; no table yet - nothing to do)
+export function tt_sync() {
+	const l = tt_servers();
+	return run(sprintf("nft -f - <<'EOF' >/dev/null 2>&1\nflush set inet detour ttsrv4\n%sEOF\n",
+		length(l) ? 'add element inet detour ttsrv4 { ' + join(', ', l) + ' }\n' : '')).code == 0;
 };

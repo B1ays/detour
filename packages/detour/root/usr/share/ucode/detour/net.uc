@@ -5,7 +5,8 @@
 'use strict';
 
 import * as fs from 'fs';
-import { run, shq, marks, pol_mark, exit_mark, RULE_PRIO_BASE, UNREACH_METRIC } from 'detour.core';
+import { cursor } from 'uci';
+import { run, shq, marks, pol_mark, exit_mark, RULE_PRIO_BASE, UNREACH_METRIC, M_UNDERLAY } from 'detour.core';
 
 const RT = '/etc/iproute2/rt_tables';
 const PREFIX = 'detour_';
@@ -385,4 +386,31 @@ export function probe_cmd(ex, timeout) {
 	if (match(t, /^https?:\/\//))
 		return [ '/bin/sh', '-c', sprintf('curl -sf -o /dev/null -m %d --interface %s %s >/dev/null 2>&1', timeout ?? 8, shq(ex.device), shq(t)) ];
 	return [ '/bin/sh', '-c', sprintf('ping -q -c 1 -W 2 -I %s %s >/dev/null 2>&1', shq(ex.device), shq(t)) ];
+};
+
+// WireGuard / AmneziaWG exits whose server is reached through another exit (detour.<exit>.via): the tunnel's own
+// packets carry that exit's mark next to the underlay bit, so its "ip rule" takes them into its table (and the
+// kill-switch lets them out of its device only); without via the underlay bit alone - the provider's line. Set on
+// the running device (no bounce of the tunnel) and kept in network UCI for the next start; a mark layout change
+// (main.fw_mask) or a WARP exit rewritten by its pool is put right at the next load. -> names changed
+export function kernel_via(cfg) {
+	const c = cursor(), out = [];
+	let dirty = false;
+	for (let e in cfg.exits) {
+		const proto = c.get('network', e.iface, 'proto');
+		if (proto != 'wireguard' && proto != 'amneziawg') continue;
+		const v = e.via ? cfg.by_name[e.via] : null;
+		const want = M_UNDERLAY | (v ? exit_mark(v.id) : 0);
+		const tool = (proto == 'amneziawg') ? 'awg' : 'wg';
+		const cur = trim(run(sprintf('%s show %s fwmark 2>/dev/null', tool, shq(e.device))).out);
+		const now = match(cur, /^0x[0-9a-f]+$/) ? int(substr(cur, 2), 16) : (cur == 'off' ? 0 : null);
+		if (now != null && now != want) {
+			run(sprintf('%s set %s fwmark 0x%x', tool, shq(e.device), want));
+			push(out, e.name);
+		}
+		const u = c.get('network', e.iface, 'fwmark');
+		if (!u || int(replace(u, /^0x/, ''), 16) != want) { c.set('network', e.iface, 'fwmark', sprintf('0x%x', want)); dirty = true; }
+	}
+	if (dirty) c.commit('network');
+	return out;
 };

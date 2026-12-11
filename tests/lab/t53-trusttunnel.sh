@@ -60,6 +60,20 @@ grep -q 'GOMEMLIMIT' /proc/$p/environ 2>/dev/null && bad "Go limits on a C++ cli
 waitfor true "st healthy" 40 && ok "ttx healthy" || bad "ttx not healthy ($(st up) $(st fails))"
 
 echo "== traffic of policy px through TrustTunnel (its server is in px too)"
+nft list set inet detour ttsrv4 | grep -q '10.199.11.2 . 443' && ok "its server past the policies (set ttsrv4)" || bad "ttsrv4: $(nft list set inet detour ttsrv4 | grep elements)"
+# the client's own connections dropped on the router (on a router: the server's address in a policy of another exit,
+# its kill-switch drops them; here the lab's private addresses never go by the policies - a drop of the router's own
+# packets to the server stands in for it): the diagnosis says Detour drops them, not the provider
+nft -f - <<'N'
+table inet t53ks {
+	chain post { type filter hook postrouting priority 0; meta skuid 0 ip daddr 10.199.11.2 tcp dport 443 drop; }
+}
+N
+D=$(ubus -t 30 call detour exit_diag '{"name":"ttx"}')
+[ "$(echo "$D" | jsonfilter -e '@.verdict')" = ks_drop ] && ok "diag: ks_drop (the router drops the client's own connections)" || bad "diag with a local drop: $(echo "$D" | jsonfilter -e '@.verdict')"
+nft delete table inet t53ks
+D=$(ubus -t 30 call detour exit_diag '{"name":"ttx"}')
+[ "$(echo "$D" | jsonfilter -e '@.verdict')" != ks_drop ] && ok "without it: not ks_drop ($(echo "$D" | jsonfilter -e '@.verdict'))" || bad "still ks_drop"
 waitfor ttx act 20 || true
 conntrack -D -d 1.0.0.1 >/dev/null 2>&1
 e0=$(epkts); r=$(probe); e1=$(epkts)

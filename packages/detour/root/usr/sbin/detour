@@ -293,6 +293,12 @@ case 'exit-set-via': {
 	const r = exitui.set_via(ARGV[1], (ARGV[2] && ARGV[2] != '-') ? ARGV[2] : null);
 	printf('%.J\n', r); exit(r.error ? 1 : 0);
 }
+case 'exit-set-fragment': {
+	// detour exit-set-fragment <exit> on|off: TLS fragmentation of the hello (DPI that cuts by the server's name)
+	if (ARGV[2] != 'on' && ARGV[2] != 'off') { warn('usage: detour exit-set-fragment <exit> on|off\n'); exit(1); }
+	const r = exitui.set_fragment(ARGV[1], ARGV[2] == 'on');
+	printf('%.J\n', r); exit(r.error ? 1 : 0);
+}
 case 'exit-export': {
 	// detour exit-export <exit>: a share link or a .conf (with its keys), and a QR code (qrencode)
 	const r = exitui.export_exit(ARGV[1]);

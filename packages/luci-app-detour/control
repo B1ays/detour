@@ -1,5 +1,5 @@
 name=luci-app-detour
-version=0.6.6-r15
+version=0.6.6-r18
 description=LuCI interface for Detour
 license=MIT
 depends=detour luci-base luci-proto-wireguard

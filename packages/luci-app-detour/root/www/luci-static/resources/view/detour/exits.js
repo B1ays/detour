@@ -38,6 +38,9 @@ const callSpeed = rpc.declare({ object: 'detour', method: 'exit_speed', params: 
 const callSubSpeed = rpc.declare({ object: 'detour', method: 'sub_speed', params: [ 'name', 'index' ] });
 const callDiag = rpc.declare({ object: 'detour', method: 'exit_diag', params: [ 'name' ] });
 const callSetVia = rpc.declare({ object: 'detour', method: 'exit_set_via', params: [ 'name', 'via' ] });
+const callSetFragment = rpc.declare({ object: 'detour', method: 'exit_set_fragment', params: [ 'name', 'on' ] });
+const callTry = rpc.declare({ object: 'detour', method: 'exit_try', params: [ 'name', 'action', 'to' ] });
+const callTryState = rpc.declare({ object: 'detour', method: 'exit_try_state', params: [ 'name' ] });
 const callReload = rpc.declare({ object: 'detour', method: 'reload' });
 const callWake = rpc.declare({ object: 'detour', method: 'exit_wake', params: [ 'name' ] });
 const callSubServers = rpc.declare({ object: 'detour', method: 'sub_servers', params: [ 'name' ] });
@@ -205,6 +208,14 @@ return view.extend({
 		// a chained server: reached through these (the entry point last - the one the provider of the router sees)
 		if ((x.chain || []).length) lines.push(E('div', {}, _('Through: %s').format(x.chain.slice().reverse().join(' → '))));
 		if (x.via) lines.push(E('div', {}, _('Connects to its server through «%s»: if that exit stops, this one stops too.').format(x.via_label || x.via)));
+		if (x.fragment) lines.push(E('div', {}, [ _('TLS fragmentation: on (the hello to its server goes in pieces, past DPI that looks for the name).'), ' ',
+			E('a', { 'href': '#', 'click': function(ev) {
+				ev.preventDefault();
+				return callSetFragment(x.name, false).then(function(r) {
+					if (!r || r.error) ui.addNotification(null, E('p', (r && r.error) || _('No answer from the router')), 'danger');
+					else location.reload();
+				});
+			} }, _('Turn off')) ]));
 		if (x.warp) lines.push(warpui.summary(x));
 		if (x.last_ok && !x.idle) lines.push(E('div', { 'class': 'detour-muted' }, _('Last successful automatic check: %s').format(fmtTime(x.last_ok))));
 		const il = idleLine(x);
@@ -262,11 +273,14 @@ return view.extend({
 		});
 	},
 
-	// what diag_exit found, in words; for a blocked address of a proxy exit - connect it through the exit that works
+	// what diag_exit found, in words, and what can be tried about it (diag.uc actions): each is applied and checked
+	// by the router, kept when the exit then answers, else put back as it was (exit_try)
 	diagNote: function(x, d) {
 		if (!d) return '';
+		const self = this;
+		const other = d.other_label || d.other;
 		const V = {
-			blocked: _('The server\'s address seems blocked by the provider: directly it is silent, through «%s» it answers.').format(d.other_label || d.other),
+			blocked: _('The server\'s address seems blocked by the provider: directly it is silent, through «%s» it answers.').format(other),
 			down: _('The server answers neither directly nor through another exit: it is down, or blocked everywhere.'),
 			silent: _('The server does not answer. There is no other working exit to tell whether the provider blocks it.'),
 			reachable: _('The server answers: the connection itself fails - wrong keys or settings, or the provider filters this protocol.'),
@@ -277,18 +291,77 @@ return view.extend({
 			udp: _('The server works over UDP: the router cannot tell from here whether the provider blocks it.'),
 			hs_stale: d.handshake != null ? _('The server has not answered the handshake for %d min: it is unreachable (down, or blocked by the provider), or the keys are wrong.').format(Math.max(1, Math.round(d.handshake / 60)))
 				: _('The server has never answered the handshake: it is unreachable (down, or blocked by the provider), or the keys are wrong.'),
-			hs_fresh: _('The tunnel is up (the handshake is fresh), but nothing gets through it: the server does not let the traffic out to the internet, or what goes through the tunnel is filtered.')
+			hs_fresh: _('The tunnel is up (the handshake is fresh), but nothing gets through it: the server does not let the traffic out to the internet, or what goes through the tunnel is filtered.'),
+			sni: _('The provider cuts the connection by the server\'s name: the TLS hello with its name gets no answer, with another name it does. Fragmenting the hello may get past it.'),
+			tls_blocked: _('The server answers, but the provider cuts every TLS connection to it, whatever the name.'),
+			tls_ok: _('The server completes the TLS handshake with its name: the keys or the settings are wrong, the server does not work - or the provider cuts the connection after the handshake.'),
+			via_down: _('It connects to its server through «%s», and that exit does not work.').format(d.via_label || d.via),
+			ks_drop: [
+				_('The server answers, but Detour itself drops the client\'s connections to it: the router\'s own connections to this address go by the policies.'),
+				d.policy ? _('The server\'s address is in policy «%s».').format(d.policy) : _('The server\'s address is in one of the policies (its addresses or lists).'),
+				d.ks_label ? _('The kill-switch of «%s» drops them (they do not leave through its tunnel).').format(d.ks_label) : '',
+				_('Take the address out of the policy, or tell the developers: the connections of the exits\' own clients must not go by the policies.')
+			].filter(function(s) { return s; }).join(' ')
 		};
+		const T = {
+			fragment: [ _('Turn on TLS fragmentation'), _('The hello to the server goes in pieces: DPI that looks for the name in one piece does not find it.') ],
+			via: function(a) {
+				const v = (d.vias || []).filter(function(i) { return i.name == a.to; })[0] || { label: a.to };
+				const lb = v.label || a.to;
+				const tip = [ _('Its connections to its server go through that exit: the provider sees only that one. If «%s» stops, this exit stops too.').format(lb) ];
+				tip.push(v.checked ? _('Checked: its server answers through it.') : _('Not checked beforehand (a UDP server, or the test is not possible through this exit): the try will tell.'));
+				if (v.chained) tip.push(_('That exit itself connects through another one: a longer chain.'));
+				return [ _('Connect through «%s»').format(lb) + (v.ms != null ? ' · ' + _('%d ms').format(v.ms) : '') + (v.checked ? ' ✓' : ''), tip.join(' ') ];
+			},
+			direct: [ _('Connect directly'), _('Its connections to its server go through the provider again, not through «%s».').format(d.via_label || d.via) ]
+		};
+		const box = E('div', { 'class': 'alert-message notice' });
 		const items = [ E('div', {}, V[d.verdict] || '') ];
-		if (d.verdict == 'blocked' && x.engine && d.other && !x.via)
-			items.push(E('div', { 'class': 'detour-actions' }, [ E('button', { 'class': 'btn cbi-button-action', 'click': function(ev) {
-				busy(ev.target, true);
-				return callSetVia(x.name, d.other).then(function(r) {
-					if (!r || r.error) ui.addNotification(null, E('p', (r && r.error) || _('No answer from the router')), 'danger');
-					else location.reload();
-				}).finally(function() { busy(ev.target, false); });
-			} }, _('Connect through «%s»').format(d.other_label || d.other)) ]));
-		return E('div', { 'class': 'alert-message notice' }, items);
+		const acts = d.actions || [];
+		if (acts.length) {
+			const out = E('div');
+			const btns = acts.map(function(a) {
+				const tt = typeof T[a.id] == 'function' ? T[a.id](a) : (T[a.id] || [ a.id, '' ]);
+				return E('button', { 'class': 'btn cbi-button-action', 'title': tt[1] || '', 'click': function(ev) {
+					btns.forEach(function(b) { b.disabled = true; });
+					busy(ev.target, true);
+					out.replaceChildren(E('em', {}, _('Trying: the router applies it and checks the exit (up to a minute)…')));
+					return self.tryAction(x, a).then(function(r) {
+						if (r.state == 'kept') {
+							out.replaceChildren(note(_('It works now (answer in %d ms): kept.').format(r.ms || 0), 'success'));
+							window.setTimeout(function() { location.reload(); }, 2500);
+						}
+						else {
+							out.replaceChildren(note(r.state == 'reverted' ? _('It did not help: put back as it was.') : (r.error || _('No answer from the router')), 'warning'));
+							btns.forEach(function(b) { b.disabled = false; });
+						}
+					}).finally(function() { busy(ev.target, false); });
+				} }, tt[0]);
+			});
+			items.push(E('div', { 'class': 'detour-muted' }, _('What may help (tried and checked; not working - put back):')));
+			items.push(E('div', { 'class': 'detour-actions' }, btns));
+			items.push(out);
+		}
+		box.replaceChildren.apply(box, items);
+		return box;
+	},
+
+	// exit_try runs in the router (it outlives the page); the outcome is asked for every 2 s
+	tryAction: function(x, a) {
+		return callTry(x.name, a.id, a.to || '').then(function(r) {
+			if (!r || r.error) return { state: 'error', error: (r && r.error) || null };
+			const t0 = Date.now();
+			const poll = function() {
+				return new Promise(function(res) { window.setTimeout(res, 2000); }).then(function() {
+					return L.resolveDefault(callTryState(x.name), null);
+				}).then(function(s) {
+					if (s && s.state && s.state != 'running') return s;
+					if (Date.now() - t0 > 90000) return { state: 'error', error: _('No answer from the router') };
+					return poll();
+				});
+			};
+			return poll();
+		});
 	},
 
 	// the exit as a link or a .conf, with a QR code: to set it up on a phone or a computer

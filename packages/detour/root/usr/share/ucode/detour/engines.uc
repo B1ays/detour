@@ -15,6 +15,7 @@ import * as links from 'detour.links';
 import * as autorules from 'detour.autorules';
 import { ensure_zone } from 'detour.warp';
 import * as tt from 'detour.tt';
+import { tt_sync } from 'detour.nft';
 
 export const DIR = RUN + '/engines';
 const BIN = { singbox: '/usr/bin/sing-box', xray: '/usr/bin/xray', trusttunnel: tt.BINS[0] };
@@ -127,6 +128,8 @@ export function list() {
 			outbound: s.outbound,
 			via: s.via, via_dev,
 			pick: s.pick,
+			// TLS fragmentation of the hello the provider sees (exitui.set_fragment): the DPI that cuts by the name
+			fragment: s.fragment == '1',
 			enabled: s.enabled != '0',
 			bind: s.bind,
 			installed: fs.access(bin_of(t)) ? true : false,
@@ -215,6 +218,27 @@ function tt_addresses(list, bind) {
 	return out;
 }
 
+// TLS fragmentation (option fragment): the hello of the server dialed directly - the one the provider sees, the
+// last of a chain - is cut into pieces. sing-box: tls.fragment of that server; Xray: a freedom hop with "fragment"
+// at the end of the chain (chain_expand makes it the dialer, with the mark). A server without TLS: as it is; one
+// that has it already (from its link): kept once.
+export const XRAY_FRAGMENT = { packets: 'tlshello', length: '100-200', interval: '10-20' };
+export function with_fragment(o, on, xray) {
+	if (!on || type(o) != 'object') return o;
+	const ch = (type(o._chain) == 'array') ? o._chain : [];
+	if (xray) {
+		const last = ch[length(ch) - 1];
+		if (last?.protocol == 'freedom' && last?.settings?.fragment) return o;
+		return { ...o, _chain: [ ...ch, { protocol: 'freedom', settings: { fragment: XRAY_FRAGMENT } } ] };
+	}
+	const all = [ o, ...ch ];
+	const k = length(all) - 1;
+	if (!all[k]?.tls?.enabled) return o;
+	const hop = { ...all[k], tls: { ...all[k].tls, fragment: true } };
+	if (k == 0) return { ...hop, _chain: o._chain };
+	return { ...o, _chain: [ ...slice(ch, 0, k - 1), hop ] };
+};
+
 export function render(e) {
 	const r = read_outbound(e);
 	if (r.error) return r;
@@ -226,7 +250,8 @@ export function render(e) {
 		const n = tt.normalize(r.o);
 		if (n.error) return n;
 		const bind = e.via_dev ?? e.bind;
-		return tt.render({ ...n.outbound, addresses: tt_addresses(n.outbound.addresses, bind) }, { device: e.device, bind });
+		return tt.render({ ...n.outbound, addresses: tt_addresses(n.outbound.addresses, bind), ...(e.fragment ? { anti_dpi: true } : {}) },
+			{ device: e.device, bind });
 	}
 	// several servers (a subscription): a group picks a working, fast one and keeps checking. One server chosen
 	// in LuCI (option pick = its key): only that one; a key that is gone after an update falls back to the group
@@ -259,7 +284,7 @@ export function render(e) {
 		const outs = [], hops = [];
 		for (let i, x0 in all) {
 			// what only Xray reads (links.uc "_x") is an error to sing-box
-			const ex = links.chain_expand(links.for_singbox(x0), group ? sprintf('s%d', i + 1) : 'out', sprintf('c%d', i + 1));
+			const ex = links.chain_expand(with_fragment(links.for_singbox(x0), e.fragment, false), group ? sprintf('s%d', i + 1) : 'out', sprintf('c%d', i + 1));
 			const d = ex[length(ex) - 1];
 			d.routing_mark = M_UNDERLAY;
 			if (e.via_dev) d.bind_interface = e.via_dev;
@@ -291,7 +316,7 @@ export function render(e) {
 		// are "c<N>-<k>": the balancer and the observatory take every tag that starts with one of theirs ("s1")
 		const outs = [], hops = [];
 		for (let i, x0 in all) {
-			const ex = links.chain_expand(x0, group ? xtag(i) : 'out', sprintf('c%d', i + 1));
+			const ex = links.chain_expand(with_fragment(x0, e.fragment, true), group ? xtag(i) : 'out', sprintf('c%d', i + 1));
 			const d = ex[length(ex) - 1];
 			d.streamSettings ??= {};
 			d.streamSettings.sockopt ??= {};
@@ -354,6 +379,8 @@ export function prepare() {
 		push(lines, (e.type == 'trusttunnel') ? sprintf('%s\t%s\t--loglevel %s --config %s', e.name, bin_of(e.type), tlv, f)
 			: sprintf('%s\t%s\trun -c %s', e.name, BIN[e.type], f));
 	}
+	// TrustTunnel servers past the policies (nft set ttsrv4) as soon as the client config is there
+	tt_sync();
 	return { lines, errors };
 };
 

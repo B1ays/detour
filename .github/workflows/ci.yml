@@ -57,4 +57,5 @@ jobs:
             apk update >/dev/null
             apk add ucode ucode-mod-ubus ucode-mod-uloop ucode-mod-uci ucode-mod-fs nftables-json >/dev/null
             DETOUR_ROOT=/w/packages/detour/root sh /w/tests/render/run.sh
-            ucode -L /usr/share/ucode /w/tests/render/trusttunnel.uc'
+            ucode -L /usr/share/ucode /w/tests/render/trusttunnel.uc
+            ucode -L /usr/share/ucode /w/tests/render/diag.uc'

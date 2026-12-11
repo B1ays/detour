@@ -517,6 +517,9 @@ export function load(conf) {
 			enabled: bool(s.enabled, true),
 			probe: s.probe,                  // IP to ping through the device, or http(s) URL
 			label: s.label ?? n,
+			// a WireGuard / AmneziaWG exit reaching its server through another exit (net.kernel_via); a proxy
+			// exit's "via" is its engine's
+			via: (s.via && s.via != n) ? s.via : null,
 		};
 		ids[id] = n;
 		by_name[n] = ex;

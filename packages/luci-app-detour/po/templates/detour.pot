@@ -41,7 +41,7 @@ msgid_plural "%d device names"
 msgstr[0] ""
 msgstr[1] ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:186
+#: root/www/luci-static/resources/view/detour/exits.js:189
 msgid "%d downloads at once for %s s from %s (%s MB). Measured on the router itself: the devices can get a little more through the exit - the router both downloads and carries the tunnel here."
 msgstr ""
 
@@ -69,7 +69,7 @@ msgstr ""
 msgid "%d h ago"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:654
+#: root/www/luci-static/resources/view/detour/exits.js:727
 msgid "%d hours"
 msgstr ""
 
@@ -93,7 +93,7 @@ msgstr ""
 msgid "%d min ago"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:535 root/www/luci-static/resources/view/detour/exits.js:569 root/www/luci-static/resources/view/detour/exits.js:575 root/www/luci-static/resources/detour/probeui.js:89 root/www/luci-static/resources/detour/probeui.js:108 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:128
+#: root/www/luci-static/resources/view/detour/exits.js:314 root/www/luci-static/resources/view/detour/exits.js:608 root/www/luci-static/resources/view/detour/exits.js:642 root/www/luci-static/resources/view/detour/exits.js:648 root/www/luci-static/resources/detour/probeui.js:89 root/www/luci-static/resources/detour/probeui.js:108 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:128
 msgid "%d ms"
 msgstr ""
 
@@ -123,7 +123,7 @@ msgstr[1] ""
 msgid "%d s ago"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:490
+#: root/www/luci-static/resources/view/detour/exits.js:563
 msgid "%d server"
 msgid_plural "%d servers"
 msgstr[0] ""
@@ -157,7 +157,7 @@ msgstr ""
 msgid "%s MB"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:183 root/www/luci-static/resources/view/detour/exits.js:551 root/www/luci-static/resources/view/detour/policy.js:195
+#: root/www/luci-static/resources/view/detour/exits.js:186 root/www/luci-static/resources/view/detour/exits.js:624 root/www/luci-static/resources/view/detour/policy.js:195
 msgid "%s Mbit/s"
 msgstr ""
 
@@ -273,7 +273,7 @@ msgstr ""
 msgid "10 minutes"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:654 root/www/luci-static/resources/view/detour/settings.js:660
+#: root/www/luci-static/resources/view/detour/exits.js:727 root/www/luci-static/resources/view/detour/settings.js:660
 msgid "12 hours"
 msgstr ""
 
@@ -305,7 +305,7 @@ msgstr ""
 msgid "5 min"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:654 root/www/luci-static/resources/view/detour/settings.js:509
+#: root/www/luci-static/resources/view/detour/exits.js:727 root/www/luci-static/resources/view/detour/settings.js:509
 msgid "6 hours"
 msgstr ""
 
@@ -313,11 +313,11 @@ msgstr ""
 msgid "7 days"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:436
+#: root/www/luci-static/resources/view/detour/exits.js:509
 msgid "A Cloudflare WARP address. Detour changes it by itself: to the best address of the pool when the point is wrong or the tunnel stops."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:323
+#: root/www/luci-static/resources/view/detour/exits.js:396
 msgid "A QR code needs qrencode."
 msgstr ""
 
@@ -333,7 +333,7 @@ msgstr ""
 msgid "A blocking policy: what matches it gets no internet at all. Sites get «no such name», addresses and ports are refused at once."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:308
+#: root/www/luci-static/resources/view/detour/exits.js:381
 msgid "A config for the WireGuard or AmneziaWG app."
 msgstr ""
 
@@ -341,7 +341,7 @@ msgstr ""
 msgid "A direct policy: what matches it never goes through a tunnel, it goes directly through your provider. Put it above the policies it should make exceptions in."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:545
+#: root/www/luci-static/resources/view/detour/exits.js:618
 msgid "A download through this server only; the subscription does not switch"
 msgstr ""
 
@@ -349,7 +349,7 @@ msgstr ""
 msgid "A download with fewer entries is treated as a failure, and the previous list stays in use."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:307
+#: root/www/luci-static/resources/view/detour/exits.js:380
 msgid "A link for v2rayN, v2rayNG, Hiddify, NekoBox, Streisand…"
 msgstr ""
 
@@ -365,7 +365,7 @@ msgstr ""
 msgid "A new exit"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:58
+#: root/www/luci-static/resources/view/detour/exits.js:61
 msgid "A packet that looks like another protocol (for example QUIC) sent before the handshake. For WARP Detour makes it itself."
 msgstr ""
 
@@ -377,7 +377,7 @@ msgstr ""
 msgid "A proxy on the router for apps and devices that can use one (a browser, Telegram, a torrent client). Its traffic goes by the policies like any device - by addresses, sites, lists and ports; rules by device (MAC, address) do not apply to it, its connections are the router's. Or all of it through one policy, with its exits and kill-switch. Only from the home networks."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:529
+#: root/www/luci-static/resources/view/detour/exits.js:602
 msgid "A request through this server only; the subscription does not switch"
 msgstr ""
 
@@ -385,7 +385,7 @@ msgstr ""
 msgid "A site and all its subdomains are taken out of the block lists. For what broke because of the blocking."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:961
+#: root/www/luci-static/resources/view/detour/exits.js:1034
 msgid "A subscription is an address from your VPN provider that gives the current list of its servers. All of them form one exit: it picks a working server by itself, or you choose one."
 msgstr ""
 
@@ -429,7 +429,7 @@ msgstr ""
 msgid "Ad blocking: the pause is over, ads are blocked again"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:917 root/www/luci-static/resources/detour/addexit.js:152 root/www/luci-static/resources/detour/addexit.js:204 root/www/luci-static/resources/detour/listsui.js:231 root/www/luci-static/resources/detour/listsui.js:273 root/www/luci-static/resources/detour/policyutil.js:103
+#: root/www/luci-static/resources/view/detour/exits.js:990 root/www/luci-static/resources/detour/addexit.js:152 root/www/luci-static/resources/detour/addexit.js:204 root/www/luci-static/resources/detour/listsui.js:231 root/www/luci-static/resources/detour/listsui.js:273 root/www/luci-static/resources/detour/policyutil.js:103
 msgid "Add"
 msgstr ""
 
@@ -457,11 +457,11 @@ msgstr ""
 msgid "Add policy"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:774
+#: root/www/luci-static/resources/view/detour/exits.js:847
 msgid "Add the country"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:630 root/www/luci-static/resources/detour/warpui.js:119 root/www/luci-static/resources/detour/warpui.js:126
+#: root/www/luci-static/resources/view/detour/exits.js:703 root/www/luci-static/resources/detour/warpui.js:119 root/www/luci-static/resources/detour/warpui.js:126
 msgid "Address"
 msgstr ""
 
@@ -473,7 +473,7 @@ msgstr ""
 msgid "Address of your own server"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:231 root/www/luci-static/resources/detour/warpui.js:201
+#: root/www/luci-static/resources/view/detour/exits.js:242 root/www/luci-static/resources/detour/warpui.js:201
 msgid "Address pool"
 msgstr ""
 
@@ -533,19 +533,19 @@ msgstr ""
 msgid "All except these zones"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:850
+#: root/www/luci-static/resources/view/detour/exits.js:923
 msgid "All in auto"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:851
+#: root/www/luci-static/resources/view/detour/exits.js:924
 msgid "All off"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:643
+#: root/www/luci-static/resources/view/detour/exits.js:716
 msgid "All the parameters (%s)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:845
+#: root/www/luci-static/resources/view/detour/exits.js:918
 msgid "All the servers start in «Auto»: switch off those you do not need - other countries, servers for other purposes, ones that do not work for you."
 msgstr ""
 
@@ -609,11 +609,11 @@ msgstr ""
 msgid "AmneziaWG (masking)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:59
+#: root/www/luci-static/resources/view/detour/exits.js:62
 msgid "AmneziaWG 3.1: a random amount of bytes added to the packets, a range like 32-128. Must match the server."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:60
+#: root/www/luci-static/resources/view/detour/exits.js:63
 msgid "AmneziaWG 3.1: hides the packet types. Must match the server; without it the server drops every packet."
 msgstr ""
 
@@ -645,7 +645,7 @@ msgstr ""
 msgid "An exit above the one in use that works again gets the traffic back only after it has answered every check for this long: one that keeps failing and coming back does not drag the traffic (and reset the connections) back and forth. 0: at the first good check."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:946
+#: root/www/luci-static/resources/view/detour/exits.js:1019
 msgid "An exit is a way out to the internet other than your provider: a VPN server, WARP, a proxy. Policies send chosen traffic into exits. If an exit stops, its traffic is blocked or goes to the next exit of the policy - never directly."
 msgstr ""
 
@@ -669,11 +669,11 @@ msgstr ""
 msgid "Another package action is running: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:404
+#: root/www/luci-static/resources/view/detour/exits.js:477
 msgid "Another server from a link"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:53
+#: root/www/luci-static/resources/view/detour/exits.js:56
 msgid "Answer padding (S2)"
 msgstr ""
 
@@ -705,27 +705,27 @@ msgstr ""
 msgid "At least one main server must take all names (not only some zones)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:693
+#: root/www/luci-static/resources/view/detour/exits.js:766
 msgid "At most servers"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:705
+#: root/www/luci-static/resources/view/detour/exits.js:778
 msgid "At most servers: a number from 1 to 500"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:738 root/www/luci-static/resources/view/detour/exits.js:842 root/www/luci-static/resources/view/detour/settings.js:468
+#: root/www/luci-static/resources/view/detour/exits.js:811 root/www/luci-static/resources/view/detour/exits.js:915 root/www/luci-static/resources/view/detour/settings.js:468
 msgid "Auto"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:768
+#: root/www/luci-static/resources/view/detour/exits.js:841
 msgid "Auto: %d · By hand: %d · Off: %d - of %d"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:558
+#: root/www/luci-static/resources/view/detour/exits.js:631
 msgid "Automatically"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:678
+#: root/www/luci-static/resources/view/detour/exits.js:751
 msgid "Automatically: the apps below in turn"
 msgstr ""
 
@@ -757,7 +757,7 @@ msgstr ""
 msgid "Basic"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:638
+#: root/www/luci-static/resources/view/detour/exits.js:711
 msgid "Before it: fragmentation of the first packets"
 msgstr ""
 
@@ -837,7 +837,7 @@ msgstr ""
 msgid "By exit"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:739 root/www/luci-static/resources/view/detour/exits.js:843
+#: root/www/luci-static/resources/view/detour/exits.js:812 root/www/luci-static/resources/view/detour/exits.js:916
 msgid "By hand"
 msgstr ""
 
@@ -845,7 +845,7 @@ msgstr ""
 msgid "By the policies"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/devices.js:115 root/www/luci-static/resources/view/detour/exits.js:159 root/www/luci-static/resources/view/detour/exits.js:334 root/www/luci-static/resources/view/detour/policies.js:104 root/www/luci-static/resources/view/detour/policy.js:127 root/www/luci-static/resources/detour/addexit.js:216 root/www/luci-static/resources/detour/listsui.js:44 root/www/luci-static/resources/detour/listsui.js:146 root/www/luci-static/resources/detour/policyutil.js:76
+#: root/www/luci-static/resources/view/detour/devices.js:115 root/www/luci-static/resources/view/detour/exits.js:162 root/www/luci-static/resources/view/detour/exits.js:407 root/www/luci-static/resources/view/detour/policies.js:104 root/www/luci-static/resources/view/detour/policy.js:127 root/www/luci-static/resources/detour/addexit.js:216 root/www/luci-static/resources/detour/listsui.js:44 root/www/luci-static/resources/detour/listsui.js:146 root/www/luci-static/resources/detour/policyutil.js:76
 msgid "Cancel"
 msgstr ""
 
@@ -861,11 +861,11 @@ msgstr ""
 msgid "Categories kept up to date by their authors: v2fly (services and sites of the world) and runetfreedom (what is blocked in Russia). The numbers of entries are from the time this version was built; a category that appeared later shows its number once added."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:618
+#: root/www/luci-static/resources/view/detour/exits.js:691
 msgid "Certificate not checked"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:71
+#: root/www/luci-static/resources/view/detour/exits.js:74
 msgid "Chains"
 msgstr ""
 
@@ -893,7 +893,7 @@ msgstr ""
 msgid "ChatGPT, Claude, Gemini and others"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:224 root/www/luci-static/resources/view/detour/exits.js:542 root/www/luci-static/resources/view/detour/exits.js:597 root/www/luci-static/resources/detour/sitecheckui.js:156
+#: root/www/luci-static/resources/view/detour/exits.js:235 root/www/luci-static/resources/view/detour/exits.js:615 root/www/luci-static/resources/view/detour/exits.js:670 root/www/luci-static/resources/detour/sitecheckui.js:156
 msgid "Check"
 msgstr ""
 
@@ -933,11 +933,15 @@ msgstr ""
 msgid "Checked later"
 msgstr ""
 
+#: root/www/luci-static/resources/view/detour/exits.js:312
+msgid "Checked: its server answers through it."
+msgstr ""
+
 #: root/www/luci-static/resources/detour/warpui.js:142
 msgid "Checking and scanning now (up to a few minutes)…"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:216 root/www/luci-static/resources/view/detour/exits.js:591 root/www/luci-static/resources/view/detour/overview.js:179
+#: root/www/luci-static/resources/view/detour/exits.js:227 root/www/luci-static/resources/view/detour/exits.js:664 root/www/luci-static/resources/view/detour/overview.js:179
 msgid "Checking…"
 msgstr ""
 
@@ -953,11 +957,11 @@ msgstr ""
 msgid "Choose a file…"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:858
+#: root/www/luci-static/resources/view/detour/exits.js:931
 msgid "Choose at least one server."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:601
+#: root/www/luci-static/resources/view/detour/exits.js:674
 msgid "Choose servers"
 msgstr ""
 
@@ -965,7 +969,7 @@ msgstr ""
 msgid "Choose the backup file…"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:619
+#: root/www/luci-static/resources/view/detour/exits.js:692
 msgid "Cipher"
 msgstr ""
 
@@ -981,7 +985,7 @@ msgstr ""
 msgid "Client random prefix"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/devices.js:204 root/www/luci-static/resources/view/detour/exits.js:298 root/www/luci-static/resources/view/detour/exits.js:735 root/www/luci-static/resources/view/detour/settings.js:355 root/www/luci-static/resources/detour/listsui.js:295 root/www/luci-static/resources/detour/pkg.js:100 root/www/luci-static/resources/detour/warpui.js:152 root/www/luci-static/resources/detour/wizard.js:106
+#: root/www/luci-static/resources/view/detour/devices.js:204 root/www/luci-static/resources/view/detour/exits.js:371 root/www/luci-static/resources/view/detour/exits.js:808 root/www/luci-static/resources/view/detour/settings.js:355 root/www/luci-static/resources/detour/listsui.js:295 root/www/luci-static/resources/detour/pkg.js:100 root/www/luci-static/resources/detour/warpui.js:152 root/www/luci-static/resources/detour/wizard.js:106
 msgid "Close"
 msgstr ""
 
@@ -1009,7 +1013,7 @@ msgstr ""
 msgid "Cloudflare - addresses (much of the internet)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:218
+#: root/www/luci-static/resources/view/detour/exits.js:229
 msgid "Cloudflare point %s"
 msgstr ""
 
@@ -1049,7 +1053,7 @@ msgstr ""
 msgid "Components installed: %s. The exits that waited for them start now."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:406 root/www/luci-static/resources/view/detour/overview.js:320
+#: root/www/luci-static/resources/view/detour/exits.js:479 root/www/luci-static/resources/view/detour/overview.js:320
 msgid "Configuration"
 msgstr ""
 
@@ -1061,15 +1065,19 @@ msgstr ""
 msgid "Congestion control"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:290
+#: root/www/luci-static/resources/view/detour/exits.js:316
+msgid "Connect directly"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:314
 msgid "Connect through «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:401 root/www/luci-static/resources/detour/addexit.js:214
+#: root/www/luci-static/resources/view/detour/exits.js:474 root/www/luci-static/resources/detour/addexit.js:214
 msgid "Connect to the server"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:688
+#: root/www/luci-static/resources/view/detour/exits.js:761
 msgid "Connect to the servers"
 msgstr ""
 
@@ -1081,15 +1089,15 @@ msgstr ""
 msgid "Connections"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:207
+#: root/www/luci-static/resources/view/detour/exits.js:210
 msgid "Connects to its server through «%s»: if that exit stops, this one stops too."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:506
+#: root/www/luci-static/resources/view/detour/exits.js:579
 msgid "Connects to its servers through «%s»."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:59
+#: root/www/luci-static/resources/view/detour/exits.js:62
 msgid "Content padding (ContentPaddingAddition)"
 msgstr ""
 
@@ -1097,15 +1105,15 @@ msgstr ""
 msgid "Contents"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:54
+#: root/www/luci-static/resources/view/detour/exits.js:57
 msgid "Cookie padding (S3)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:317 root/www/luci-static/resources/view/detour/settings.js:358
+#: root/www/luci-static/resources/view/detour/exits.js:390 root/www/luci-static/resources/view/detour/settings.js:358
 msgid "Copied"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:318 root/www/luci-static/resources/view/detour/settings.js:361
+#: root/www/luci-static/resources/view/detour/exits.js:391 root/www/luci-static/resources/view/detour/settings.js:361
 msgid "Copy"
 msgstr ""
 
@@ -1113,7 +1121,7 @@ msgstr ""
 msgid "Counted since %s."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:71
+#: root/www/luci-static/resources/view/detour/exits.js:74
 msgid "Countries"
 msgstr ""
 
@@ -1121,11 +1129,11 @@ msgstr ""
 msgid "Countries of the points. Empty: any."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:849
+#: root/www/luci-static/resources/view/detour/exits.js:922
 msgid "Countries: only the marked ones (none marked: all). The rest: a click leaves the value out (struck through) and lets it back. A country is the flag or the code in a server's name - the provider's label."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:702
+#: root/www/luci-static/resources/view/detour/exits.js:775
 msgid "Countries: two-letter codes separated by commas, like DE, NL"
 msgstr ""
 
@@ -1169,7 +1177,7 @@ msgstr ""
 msgid "DNS through the tunnel: the dnsproxy package is not installed, and plain DNS is off - the names of the VPN servers are not looked up"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:55
+#: root/www/luci-static/resources/view/detour/exits.js:58
 msgid "Data padding (S4)"
 msgstr ""
 
@@ -1177,7 +1185,7 @@ msgstr ""
 msgid "Destination ports: 443 (TCP and UDP), udp/443, tcp/6000-6100. All traffic of the network to these ports goes through the policy."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:822 root/www/luci-static/resources/view/detour/exits.js:825
+#: root/www/luci-static/resources/view/detour/exits.js:895 root/www/luci-static/resources/view/detour/exits.js:898
 msgid "Details of this server"
 msgstr ""
 
@@ -1185,7 +1193,7 @@ msgstr ""
 msgid "Detour"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:843
+#: root/www/luci-static/resources/view/detour/exits.js:916
 msgid "Detour does not switch to it by itself, but you can choose it on the exit's card."
 msgstr ""
 
@@ -1241,7 +1249,7 @@ msgstr ""
 msgid "Device"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:695
+#: root/www/luci-static/resources/view/detour/exits.js:768
 msgid "Device id (x-hwid)"
 msgstr ""
 
@@ -1309,11 +1317,11 @@ msgstr ""
 msgid "Done."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:319
+#: root/www/luci-static/resources/view/detour/exits.js:392
 msgid "Download %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:184
+#: root/www/luci-static/resources/view/detour/exits.js:187
 msgid "Download speed through the exit: %s."
 msgstr ""
 
@@ -1325,7 +1333,7 @@ msgstr ""
 msgid "Download the previous settings"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:620
+#: root/www/luci-static/resources/view/detour/exits.js:693
 msgid "Download, Mbit/s"
 msgstr ""
 
@@ -1353,7 +1361,7 @@ msgstr ""
 msgid "Each exit's share is the most it has been seen to carry lately (its traffic, the speed tests) times its weight. The shares move at most every 5 minutes and only by 10 points or more; open connections stay where they are. Each exit keeps at least a tenth, so a slow one can show it got faster."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:232 root/www/luci-static/resources/view/detour/exits.js:599 root/www/luci-static/resources/detour/listsui.js:138
+#: root/www/luci-static/resources/view/detour/exits.js:243 root/www/luci-static/resources/view/detour/exits.js:672 root/www/luci-static/resources/detour/listsui.js:138
 msgid "Edit"
 msgstr ""
 
@@ -1393,11 +1401,11 @@ msgstr ""
 msgid "Encrypted servers"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:618 root/www/luci-static/resources/detour/outform.js:118 root/www/luci-static/resources/detour/outform.js:124
+#: root/www/luci-static/resources/view/detour/exits.js:691 root/www/luci-static/resources/detour/outform.js:118 root/www/luci-static/resources/detour/outform.js:124
 msgid "Encryption"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:689 root/www/luci-static/resources/detour/addexit.js:213
+#: root/www/luci-static/resources/view/detour/exits.js:762 root/www/luci-static/resources/detour/addexit.js:213
 msgid "Engine"
 msgstr ""
 
@@ -1465,11 +1473,11 @@ msgstr ""
 msgid "Exit checks"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:399 root/www/luci-static/resources/view/detour/exits.js:452 root/www/luci-static/resources/view/detour/overview.js:241 root/www/luci-static/resources/detour/wizard.js:453
+#: root/www/luci-static/resources/view/detour/exits.js:472 root/www/luci-static/resources/view/detour/exits.js:525 root/www/luci-static/resources/view/detour/overview.js:241 root/www/luci-static/resources/detour/wizard.js:453
 msgid "Exit «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:945 root/www/luci-static/resources/view/detour/exits.js:948 root/www/luci-static/resources/view/detour/overview.js:355 root/www/luci-static/resources/view/detour/overview.js:429 root/www/luci-static/resources/view/detour/overview.js:444 root/www/luci-static/resources/view/detour/policy.js:270 root/usr/share/luci/menu.d/luci-app-detour.json:63
+#: root/www/luci-static/resources/view/detour/exits.js:1018 root/www/luci-static/resources/view/detour/exits.js:1021 root/www/luci-static/resources/view/detour/overview.js:355 root/www/luci-static/resources/view/detour/overview.js:429 root/www/luci-static/resources/view/detour/overview.js:444 root/www/luci-static/resources/view/detour/policy.js:270 root/usr/share/luci/menu.d/luci-app-detour.json:63
 msgid "Exits"
 msgstr ""
 
@@ -1505,7 +1513,7 @@ msgstr ""
 msgid "Filters: %s."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:220
+#: root/www/luci-static/resources/view/detour/exits.js:231
 msgid "Finding out why…"
 msgstr ""
 
@@ -1537,11 +1545,11 @@ msgstr ""
 msgid "For a server with a self-made certificate: what it gave you (PEM). Empty: the usual certificate check."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:405
+#: root/www/luci-static/resources/view/detour/exits.js:478
 msgid "For experts: the configuration as JSON"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:956
+#: root/www/luci-static/resources/view/detour/exits.js:1029
 msgid "Free Cloudflare tunnels. Each keeps a pool of checked addresses and moves to the next one by itself when its point is wrong (DME by default) or the tunnel stops."
 msgstr ""
 
@@ -1589,7 +1597,7 @@ msgstr ""
 msgid "HTTP/3 is often faster; where UDP is blocked or slowed, HTTP/2."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:52
+#: root/www/luci-static/resources/view/detour/exits.js:55
 msgid "Handshake padding (S1)"
 msgstr ""
 
@@ -1597,7 +1605,7 @@ msgstr ""
 msgid "Hardware flow offloading works on this router: some traffic may bypass the counting, the numbers by device can be too low."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:60
+#: root/www/luci-static/resources/view/detour/exits.js:63
 msgid "Header protection key (HeaderProtectionKey)"
 msgstr ""
 
@@ -1605,7 +1613,7 @@ msgstr ""
 msgid "Hide the addresses"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:825
+#: root/www/luci-static/resources/view/detour/exits.js:898
 msgid "Hide the details"
 msgstr ""
 
@@ -1613,7 +1621,7 @@ msgstr ""
 msgid "Higher: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:619
+#: root/www/luci-static/resources/view/detour/exits.js:692
 msgid "Host"
 msgstr ""
 
@@ -1637,7 +1645,7 @@ msgstr ""
 msgid "How many checks in a row must fail before a policy moves to its next exit. 2 with checks every 2 s: about 4-6 s."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:49
+#: root/www/luci-static/resources/view/detour/exits.js:52
 msgid "How many random packets go before the handshake. 0 = no masking by junk."
 msgstr ""
 
@@ -1709,7 +1717,7 @@ msgstr ""
 msgid "If the rules do not load"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:58
+#: root/www/luci-static/resources/view/detour/exits.js:61
 msgid "Imitation packet (I1)"
 msgstr ""
 
@@ -1721,7 +1729,7 @@ msgstr ""
 msgid "In order: the traffic goes through the first working exit; when it fails, through the next one, and back when it works again. A pinned exit is used while it works; when it fails, the others take over in this order."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:738
+#: root/www/luci-static/resources/view/detour/exits.js:811
 msgid "In the automatic choice; can also be chosen by hand"
 msgstr ""
 
@@ -1773,7 +1781,7 @@ msgstr ""
 msgid "Interception of the devices' DNS"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:892 root/www/luci-static/resources/view/detour/policies.js:100 root/www/luci-static/resources/detour/addexit.js:212 root/www/luci-static/resources/detour/listsui.js:199
+#: root/www/luci-static/resources/view/detour/exits.js:965 root/www/luci-static/resources/view/detour/policies.js:100 root/www/luci-static/resources/detour/addexit.js:212 root/www/luci-static/resources/detour/listsui.js:199
 msgid "Internal name"
 msgstr ""
 
@@ -1785,11 +1793,11 @@ msgstr ""
 msgid "Internal name: a-z, 0-9, _, starts with a letter"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:894 root/www/luci-static/resources/view/detour/policies.js:75
+#: root/www/luci-static/resources/view/detour/exits.js:967 root/www/luci-static/resources/view/detour/policies.js:75
 msgid "Internal name: a-z, 0-9, _, starts with a letter, up to 11"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:241 root/www/luci-static/resources/view/detour/exits.js:605 root/www/luci-static/resources/view/detour/policies.js:117 root/www/luci-static/resources/view/detour/policy.js:97 root/www/luci-static/resources/detour/listsui.js:156
+#: root/www/luci-static/resources/view/detour/exits.js:252 root/www/luci-static/resources/view/detour/exits.js:678 root/www/luci-static/resources/view/detour/policies.js:117 root/www/luci-static/resources/view/detour/policy.js:97 root/www/luci-static/resources/detour/listsui.js:156
 msgid "Internal name: used in the configuration and the log"
 msgstr ""
 
@@ -1799,6 +1807,14 @@ msgstr ""
 
 #: root/www/luci-static/resources/view/detour/devices.js:170
 msgid "It asked nothing. It may use encrypted DNS (DoH in the browser), which cannot be seen."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:298
+msgid "It connects to its server through «%s», and that exit does not work."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:335
+msgid "It did not help: put back as it was."
 msgstr ""
 
 #: root/www/luci-static/resources/detour/sitecheckui.js:82
@@ -1821,6 +1837,18 @@ msgstr ""
 msgid "It was removed or renamed. The link to it no longer leads anywhere."
 msgstr ""
 
+#: root/www/luci-static/resources/view/detour/exits.js:331
+msgid "It works now (answer in %d ms): kept."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:311
+msgid "Its connections to its server go through that exit: the provider sees only that one. If «%s» stops, this exit stops too."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:316
+msgid "Its connections to its server go through the provider again, not through «%s»."
+msgstr ""
+
 #: root/www/luci-static/resources/detour/policyutil.js:178
 msgid "Its exits are starting: the first checks are running"
 msgstr ""
@@ -1841,15 +1869,15 @@ msgstr ""
 msgid "Jc %d, I1 %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:49
+#: root/www/luci-static/resources/view/detour/exits.js:52
 msgid "Junk packets (Jc)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:50
+#: root/www/luci-static/resources/view/detour/exits.js:53
 msgid "Junk size from (Jmin)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:51
+#: root/www/luci-static/resources/view/detour/exits.js:54
 msgid "Junk size to (Jmax)"
 msgstr ""
 
@@ -1865,7 +1893,7 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:51
+#: root/www/luci-static/resources/view/detour/exits.js:54
 msgid "Largest junk packet, bytes."
 msgstr ""
 
@@ -1887,7 +1915,7 @@ msgid_plural "Last scan: %d addresses tried"
 msgstr[0] ""
 msgstr[1] ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:209
+#: root/www/luci-static/resources/view/detour/exits.js:220
 msgid "Last successful automatic check: %s"
 msgstr ""
 
@@ -1895,7 +1923,7 @@ msgstr ""
 msgid "Last time"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:892 root/www/luci-static/resources/view/detour/policies.js:100 root/www/luci-static/resources/detour/addexit.js:212
+#: root/www/luci-static/resources/view/detour/exits.js:965 root/www/luci-static/resources/view/detour/policies.js:100 root/www/luci-static/resources/detour/addexit.js:212
 msgid "Latin letters, digits and _, up to 11; used in the configuration."
 msgstr ""
 
@@ -1919,7 +1947,7 @@ msgstr ""
 msgid "Leave at least one server"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:775
+#: root/www/luci-static/resources/view/detour/exits.js:848
 msgid "Leave it out of the automatic choice"
 msgstr ""
 
@@ -1931,11 +1959,11 @@ msgstr ""
 msgid "Leave without saving?"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:501
+#: root/www/luci-static/resources/view/detour/exits.js:574
 msgid "Left out by the filters: %d"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:775
+#: root/www/luci-static/resources/view/detour/exits.js:848
 msgid "Let it back into the automatic choice"
 msgstr ""
 
@@ -1975,7 +2003,7 @@ msgstr ""
 msgid "Little space is left: %s. Installing or updating a component may fail, and a full flash can stop the router from saving its settings. Remove what is not used, or move the overlay to a USB drive (extroot)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:153 root/www/luci-static/resources/view/detour/exits.js:296 root/www/luci-static/resources/view/detour/exits.js:374 root/www/luci-static/resources/view/detour/exits.js:376 root/www/luci-static/resources/view/detour/overview.js:358 root/www/luci-static/resources/detour/listsui.js:243 root/www/luci-static/resources/detour/probeui.js:77 root/www/luci-static/resources/detour/warpui.js:92
+#: root/www/luci-static/resources/view/detour/connections.js:153 root/www/luci-static/resources/view/detour/exits.js:369 root/www/luci-static/resources/view/detour/exits.js:447 root/www/luci-static/resources/view/detour/exits.js:449 root/www/luci-static/resources/view/detour/overview.js:358 root/www/luci-static/resources/detour/listsui.js:243 root/www/luci-static/resources/detour/probeui.js:77 root/www/luci-static/resources/detour/warpui.js:92
 msgid "Loading…"
 msgstr ""
 
@@ -2019,7 +2047,7 @@ msgstr ""
 msgid "Maintenance"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:442
+#: root/www/luci-static/resources/view/detour/exits.js:515
 msgid "Makes the tunnel look unlike WireGuard so the provider does not cut it. The values must match the server (your VPN provider gives them in the config)."
 msgstr ""
 
@@ -2027,7 +2055,7 @@ msgstr ""
 msgid "Masking"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:441
+#: root/www/luci-static/resources/view/detour/exits.js:514
 msgid "Masking (AmneziaWG)"
 msgstr ""
 
@@ -2047,11 +2075,11 @@ msgstr ""
 msgid "Mbit/s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:187
+#: root/www/luci-static/resources/view/detour/exits.js:190
 msgid "Measured on the router itself: the devices can get a little more through the exit."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:181
+#: root/www/luci-static/resources/view/detour/exits.js:184
 msgid "Measuring through the exit (about 15 s)…"
 msgstr ""
 
@@ -2115,11 +2143,11 @@ msgstr ""
 msgid "Most of the services below are already in «Everything blocked in Russia». Tick them if they must go through VPN even when they get unblocked."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:620
+#: root/www/luci-static/resources/view/detour/exits.js:693
 msgid "Multiplexing"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:400 root/www/luci-static/resources/view/detour/exits.js:435 root/www/luci-static/resources/view/detour/exits.js:685 root/www/luci-static/resources/view/detour/policies.js:99 root/www/luci-static/resources/view/detour/policy.js:222 root/www/luci-static/resources/detour/addexit.js:211 root/www/luci-static/resources/detour/addexit.js:233 root/www/luci-static/resources/detour/listsui.js:201
+#: root/www/luci-static/resources/view/detour/exits.js:473 root/www/luci-static/resources/view/detour/exits.js:508 root/www/luci-static/resources/view/detour/exits.js:758 root/www/luci-static/resources/view/detour/policies.js:99 root/www/luci-static/resources/view/detour/policy.js:222 root/www/luci-static/resources/detour/addexit.js:211 root/www/luci-static/resources/detour/addexit.js:233 root/www/luci-static/resources/detour/listsui.js:201
 msgid "Name"
 msgstr ""
 
@@ -2171,11 +2199,11 @@ msgstr ""
 msgid "New policy"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:846
+#: root/www/luci-static/resources/view/detour/exits.js:919
 msgid "New servers of the provider come in «Auto»."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:892
+#: root/www/luci-static/resources/view/detour/exits.js:965
 msgid "New subscription"
 msgstr ""
 
@@ -2191,11 +2219,11 @@ msgstr ""
 msgid "No address"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:196 root/www/luci-static/resources/view/detour/exits.js:111 root/www/luci-static/resources/view/detour/exits.js:219 root/www/luci-static/resources/view/detour/exits.js:287 root/www/luci-static/resources/view/detour/exits.js:300 root/www/luci-static/resources/view/detour/exits.js:339 root/www/luci-static/resources/view/detour/exits.js:381 root/www/luci-static/resources/view/detour/exits.js:420 root/www/luci-static/resources/view/detour/exits.js:521 root/www/luci-static/resources/view/detour/exits.js:584 root/www/luci-static/resources/view/detour/exits.js:595 root/www/luci-static/resources/view/detour/exits.js:732 root/www/luci-static/resources/view/detour/exits.js:830 root/www/luci-static/resources/view/detour/exits.js:861 root/www/luci-static/resources/view/detour/exits.js:907 root/www/luci-static/resources/view/detour/settings.js:323 root/www/luci-static/resources/view/detour/settings.js:333 root/www/luci-static/resources/view/detour/settings.js:350 root/www/luci-static/resources/detour/addexit.js:74 root/www/luci-static/resources/detour/addexit.js:197 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:88 root/www/luci-static/resources/detour/sitecheckui.js:131 root/www/luci-static/resources/detour/sitecheckui.js:148 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:106 root/www/luci-static/resources/detour/warpui.js:112 root/www/luci-static/resources/detour/warpui.js:247 root/www/luci-static/resources/detour/wizard.js:219 root/www/luci-static/resources/detour/wizard.js:351 root/www/luci-static/resources/detour/wizard.js:362
+#: root/www/luci-static/resources/view/detour/connections.js:196 root/www/luci-static/resources/view/detour/exits.js:114 root/www/luci-static/resources/view/detour/exits.js:215 root/www/luci-static/resources/view/detour/exits.js:230 root/www/luci-static/resources/view/detour/exits.js:335 root/www/luci-static/resources/view/detour/exits.js:359 root/www/luci-static/resources/view/detour/exits.js:373 root/www/luci-static/resources/view/detour/exits.js:412 root/www/luci-static/resources/view/detour/exits.js:454 root/www/luci-static/resources/view/detour/exits.js:493 root/www/luci-static/resources/view/detour/exits.js:594 root/www/luci-static/resources/view/detour/exits.js:657 root/www/luci-static/resources/view/detour/exits.js:668 root/www/luci-static/resources/view/detour/exits.js:805 root/www/luci-static/resources/view/detour/exits.js:903 root/www/luci-static/resources/view/detour/exits.js:934 root/www/luci-static/resources/view/detour/exits.js:980 root/www/luci-static/resources/view/detour/settings.js:323 root/www/luci-static/resources/view/detour/settings.js:333 root/www/luci-static/resources/view/detour/settings.js:350 root/www/luci-static/resources/detour/addexit.js:74 root/www/luci-static/resources/detour/addexit.js:197 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:88 root/www/luci-static/resources/detour/sitecheckui.js:131 root/www/luci-static/resources/detour/sitecheckui.js:148 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:106 root/www/luci-static/resources/detour/warpui.js:112 root/www/luci-static/resources/detour/warpui.js:247 root/www/luci-static/resources/detour/wizard.js:219 root/www/luci-static/resources/detour/wizard.js:351 root/www/luci-static/resources/detour/wizard.js:362
 msgid "No answer from the router"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:219 root/www/luci-static/resources/view/detour/exits.js:595
+#: root/www/luci-static/resources/view/detour/exits.js:230 root/www/luci-static/resources/view/detour/exits.js:668
 msgid "No answer through this exit (%s)."
 msgstr ""
 
@@ -2239,7 +2267,7 @@ msgstr ""
 msgid "No exit: the traffic of this policy is blocked."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:951 root/www/luci-static/resources/view/detour/overview.js:343
+#: root/www/luci-static/resources/view/detour/exits.js:1024 root/www/luci-static/resources/view/detour/overview.js:343
 msgid "No exits yet."
 msgstr ""
 
@@ -2267,7 +2295,7 @@ msgstr ""
 msgid "No lists in this policy yet."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:951
+#: root/www/luci-static/resources/view/detour/exits.js:1024
 msgid "No other exits yet."
 msgstr ""
 
@@ -2283,15 +2311,15 @@ msgstr ""
 msgid "No policies yet: everything goes directly."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:502
+#: root/www/luci-static/resources/view/detour/exits.js:575
 msgid "No server of the subscription is chosen - the previous servers are kept."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:503
+#: root/www/luci-static/resources/view/detour/exits.js:576
 msgid "No server of the subscription is in the automatic choice - the previous servers are kept. Put at least one in «Auto» (Servers)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:964
+#: root/www/luci-static/resources/view/detour/exits.js:1037
 msgid "No subscriptions yet."
 msgstr ""
 
@@ -2355,6 +2383,10 @@ msgstr ""
 msgid "Not blocked"
 msgstr ""
 
+#: root/www/luci-static/resources/view/detour/exits.js:312
+msgid "Not checked beforehand (a UDP server, or the test is not possible through this exit): the try will tell."
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/packages.js:55 root/www/luci-static/resources/detour/pkg.js:148
 msgid "Not enough space: it needs %s, %s is free."
 msgstr ""
@@ -2363,11 +2395,11 @@ msgstr ""
 msgid "Not every component was installed: see the log in Components."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:786
+#: root/www/luci-static/resources/view/detour/exits.js:859
 msgid "Not in the automatic choice: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:739
+#: root/www/luci-static/resources/view/detour/exits.js:812
 msgid "Not in the automatic choice: used only when chosen on the exit's card"
 msgstr ""
 
@@ -2387,19 +2419,19 @@ msgstr ""
 msgid "Not running: the traffic is not counted (System → Startup: nlbwmon)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:692
+#: root/www/luci-static/resources/view/detour/exits.js:765
 msgid "Not servers named with"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:103
+#: root/www/luci-static/resources/view/detour/exits.js:106
 msgid "Not started: no policy uses it. It starts by itself once a policy does."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:691
+#: root/www/luci-static/resources/view/detour/exits.js:764
 msgid "Not these countries"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:740
+#: root/www/luci-static/resources/view/detour/exits.js:813
 msgid "Not used"
 msgstr ""
 
@@ -2463,7 +2495,7 @@ msgstr ""
 msgid "Now through %s (pinned)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:568
+#: root/www/luci-static/resources/view/detour/exits.js:641
 msgid "Now: %s"
 msgstr ""
 
@@ -2471,7 +2503,7 @@ msgstr ""
 msgid "Now: %s, point %s."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:620
+#: root/www/luci-static/resources/view/detour/exits.js:693
 msgid "Obfuscation"
 msgstr ""
 
@@ -2547,7 +2579,7 @@ msgstr ""
 msgid "Only if api.telegram.org is blocked for you and you run a Bot API proxy."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:695
+#: root/www/luci-static/resources/view/detour/exits.js:768
 msgid "Only if your provider counts devices. «auto»: made from the router's address and model, the same every time; the router's model and OpenWrt version go along with it."
 msgstr ""
 
@@ -2555,15 +2587,15 @@ msgstr ""
 msgid "Only the ads of the Russian internet. An add-on to the other lists."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:774
+#: root/www/luci-static/resources/view/detour/exits.js:847
 msgid "Only the chosen countries"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:769
+#: root/www/luci-static/resources/view/detour/exits.js:842
 msgid "Only the first %d of them are used - the limit «At most servers» in the subscription's settings."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:690 root/www/luci-static/resources/detour/warpui.js:199 root/www/luci-static/resources/detour/warpui.js:227
+#: root/www/luci-static/resources/view/detour/exits.js:763 root/www/luci-static/resources/detour/warpui.js:199 root/www/luci-static/resources/detour/warpui.js:227
 msgid "Only these countries"
 msgstr ""
 
@@ -2607,7 +2639,7 @@ msgstr ""
 msgid "Other devices by MAC address, separated by spaces:"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:504
+#: root/www/luci-static/resources/view/detour/exits.js:577
 msgid "Over the limit of %d servers, left out: %d - the limit is in the subscription's settings"
 msgstr ""
 
@@ -2635,11 +2667,11 @@ msgstr ""
 msgid "Packet mark bits"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:438
+#: root/www/luci-static/resources/view/detour/exits.js:511
 msgid "Packet size inside the tunnel. Lower it (1280) if some sites hang while others work."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:56
+#: root/www/luci-static/resources/view/detour/exits.js:59
 msgid "Packet type numbers (H1–H4) replace the standard WireGuard ones. Must match the server; WARP uses 1, 2, 3, 4."
 msgstr ""
 
@@ -2651,7 +2683,7 @@ msgstr ""
 msgid "Password again"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:404
+#: root/www/luci-static/resources/view/detour/exits.js:477
 msgid "Paste a link to replace the server of this exit. Policies keep using the exit."
 msgstr ""
 
@@ -2663,7 +2695,7 @@ msgstr ""
 msgid "Paste a subscription address, a link, a key or a config first, or choose a file."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:619 root/www/luci-static/resources/view/detour/policy.js:435 root/www/luci-static/resources/detour/outform.js:172
+#: root/www/luci-static/resources/view/detour/exits.js:692 root/www/luci-static/resources/view/detour/policy.js:435 root/www/luci-static/resources/detour/outform.js:172
 msgid "Path"
 msgstr ""
 
@@ -2789,11 +2821,11 @@ msgstr ""
 msgid "Popular categories, kept up to date by their authors (runetfreedom, v2fly). Or give your own sources below."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:630 root/www/luci-static/resources/view/detour/settings.js:522
+#: root/www/luci-static/resources/view/detour/exits.js:703 root/www/luci-static/resources/view/detour/settings.js:522
 msgid "Port"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:619
+#: root/www/luci-static/resources/view/detour/exits.js:692
 msgid "Port range"
 msgstr ""
 
@@ -2809,15 +2841,15 @@ msgstr ""
 msgid "Ports to try: «%s» is not a port"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:694
+#: root/www/luci-static/resources/view/detour/exits.js:767
 msgid "Present as app (User-Agent)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:71
+#: root/www/luci-static/resources/view/detour/exits.js:74
 msgid "Protection"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:71 root/www/luci-static/resources/view/detour/exits.js:629 root/www/luci-static/resources/view/detour/settings.js:230 root/www/luci-static/resources/detour/addexit.js:206 root/www/luci-static/resources/detour/outform.js:63 root/www/luci-static/resources/detour/warpui.js:192 root/www/luci-static/resources/detour/warpui.js:193
+#: root/www/luci-static/resources/view/detour/exits.js:74 root/www/luci-static/resources/view/detour/exits.js:702 root/www/luci-static/resources/view/detour/settings.js:230 root/www/luci-static/resources/detour/addexit.js:206 root/www/luci-static/resources/detour/outform.js:63 root/www/luci-static/resources/detour/warpui.js:192 root/www/luci-static/resources/detour/warpui.js:193
 msgid "Protocol"
 msgstr ""
 
@@ -2837,7 +2869,7 @@ msgstr ""
 msgid "Push notifications without an account: install the ntfy app (Android, iOS) or open ntfy.sh in a browser and subscribe to the topic below."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:859
+#: root/www/luci-static/resources/view/detour/exits.js:932
 msgid "Put at least one server in «Auto» - the rules may leave them all out."
 msgstr ""
 
@@ -2845,19 +2877,19 @@ msgstr ""
 msgid "QR codes of exits in «Share»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:55
+#: root/www/luci-static/resources/view/detour/exits.js:58
 msgid "Random bytes added to every data packet. Must match the server."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:54
+#: root/www/luci-static/resources/view/detour/exits.js:57
 msgid "Random bytes added to the cookie message. Must match the server."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:53
+#: root/www/luci-static/resources/view/detour/exits.js:56
 msgid "Random bytes added to the handshake answer. Must match the server."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:52
+#: root/www/luci-static/resources/view/detour/exits.js:55
 msgid "Random bytes added to the handshake start. Must match the server."
 msgstr ""
 
@@ -2869,7 +2901,7 @@ msgstr ""
 msgid "Reality needs the public key"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:618 root/www/luci-static/resources/detour/outform.js:153
+#: root/www/luci-static/resources/view/detour/exits.js:691 root/www/luci-static/resources/detour/outform.js:153
 msgid "Reality public key"
 msgstr ""
 
@@ -2909,7 +2941,7 @@ msgstr ""
 msgid "Registers a new free WARP device at Cloudflare and adds it as an exit."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/ads.js:310 root/www/luci-static/resources/view/detour/exits.js:237 root/www/luci-static/resources/view/detour/exits.js:342 root/www/luci-static/resources/view/detour/exits.js:600 root/www/luci-static/resources/view/detour/packages.js:72 root/www/luci-static/resources/view/detour/policy.js:137 root/www/luci-static/resources/detour/addexit.js:248 root/www/luci-static/resources/detour/listsui.js:150 root/www/luci-static/resources/detour/listsui.js:151
+#: root/www/luci-static/resources/view/detour/ads.js:310 root/www/luci-static/resources/view/detour/exits.js:248 root/www/luci-static/resources/view/detour/exits.js:415 root/www/luci-static/resources/view/detour/exits.js:673 root/www/luci-static/resources/view/detour/packages.js:72 root/www/luci-static/resources/view/detour/policy.js:137 root/www/luci-static/resources/detour/addexit.js:248 root/www/luci-static/resources/detour/listsui.js:150 root/www/luci-static/resources/detour/listsui.js:151
 msgid "Remove"
 msgstr ""
 
@@ -2949,7 +2981,7 @@ msgstr ""
 msgid "Remove the policy «%s»?"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:330
+#: root/www/luci-static/resources/view/detour/exits.js:403
 msgid "Remove «%s»?"
 msgstr ""
 
@@ -3049,7 +3081,7 @@ msgstr ""
 msgid "Rules for devices count only for the chosen one."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:847
+#: root/www/luci-static/resources/view/detour/exits.js:920
 msgid "Rules of the automatic choice"
 msgstr ""
 
@@ -3077,7 +3109,7 @@ msgstr ""
 msgid "SSH"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/devices.js:121 root/www/luci-static/resources/view/detour/exits.js:157 root/www/luci-static/resources/detour/listsui.js:42 root/www/luci-static/resources/detour/listsui.js:231
+#: root/www/luci-static/resources/view/detour/devices.js:121 root/www/luci-static/resources/view/detour/exits.js:160 root/www/luci-static/resources/detour/listsui.js:42 root/www/luci-static/resources/detour/listsui.js:231
 msgid "Save"
 msgstr ""
 
@@ -3117,7 +3149,7 @@ msgstr ""
 msgid "Scan time, s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:617 root/www/luci-static/resources/detour/outform.js:140
+#: root/www/luci-static/resources/view/detour/exits.js:690 root/www/luci-static/resources/detour/outform.js:140
 msgid "Security"
 msgstr ""
 
@@ -3149,11 +3181,11 @@ msgstr ""
 msgid "Sent / received"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:402 root/www/luci-static/resources/detour/addexit.js:207
+#: root/www/luci-static/resources/view/detour/exits.js:475 root/www/luci-static/resources/detour/addexit.js:207
 msgid "Server"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:436 root/www/luci-static/resources/detour/outform.js:112
+#: root/www/luci-static/resources/view/detour/exits.js:509 root/www/luci-static/resources/detour/outform.js:112
 msgid "Server address"
 msgstr ""
 
@@ -3161,19 +3193,19 @@ msgstr ""
 msgid "Server certificate"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:617
+#: root/www/luci-static/resources/view/detour/exits.js:690
 msgid "Server name (SNI)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:437 root/www/luci-static/resources/detour/outform.js:112
+#: root/www/luci-static/resources/view/detour/exits.js:510 root/www/luci-static/resources/detour/outform.js:112
 msgid "Server port"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:204 root/www/luci-static/resources/detour/wizard.js:241
+#: root/www/luci-static/resources/view/detour/exits.js:207 root/www/luci-static/resources/detour/wizard.js:241
 msgid "Server: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:607
+#: root/www/luci-static/resources/view/detour/exits.js:680
 msgid "Servers and the choice"
 msgstr ""
 
@@ -3185,7 +3217,7 @@ msgstr ""
 msgid "Servers of the exits"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:734 root/www/luci-static/resources/view/detour/exits.js:854
+#: root/www/luci-static/resources/view/detour/exits.js:807 root/www/luci-static/resources/view/detour/exits.js:927
 msgid "Servers of «%s»"
 msgstr ""
 
@@ -3213,7 +3245,7 @@ msgstr ""
 msgid "Setup wizard"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:226
+#: root/www/luci-static/resources/view/detour/exits.js:237
 msgid "Share"
 msgstr ""
 
@@ -3221,7 +3253,7 @@ msgstr ""
 msgid "Share of all requests"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:297
+#: root/www/luci-static/resources/view/detour/exits.js:370
 msgid "Share «%s»"
 msgstr ""
 
@@ -3233,7 +3265,7 @@ msgstr ""
 msgid "Show the addresses"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:400 root/www/luci-static/resources/view/detour/exits.js:435 root/www/luci-static/resources/view/detour/exits.js:685
+#: root/www/luci-static/resources/view/detour/exits.js:473 root/www/luci-static/resources/view/detour/exits.js:508 root/www/luci-static/resources/view/detour/exits.js:758
 msgid "Shown in policies, on the overview and in notifications."
 msgstr ""
 
@@ -3269,11 +3301,11 @@ msgstr ""
 msgid "Skip - I will set it up myself"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:50
+#: root/www/luci-static/resources/view/detour/exits.js:53
 msgid "Smallest junk packet, bytes."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:694
+#: root/www/luci-static/resources/view/detour/exits.js:767
 msgid "Some providers give servers only to certain apps. Automatically: v2rayNG, v2rayN, Happ, Hiddify, sing-box, Streisand are tried in turn until one gets servers. Your own: the User-Agent of the app your provider expects, as in its instructions."
 msgstr ""
 
@@ -3289,7 +3321,7 @@ msgstr ""
 msgid "Spare"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:189 root/www/luci-static/resources/view/detour/exits.js:555 root/www/luci-static/resources/view/detour/overview.js:199 root/www/luci-static/resources/view/detour/overview.js:355
+#: root/www/luci-static/resources/view/detour/exits.js:192 root/www/luci-static/resources/view/detour/exits.js:628 root/www/luci-static/resources/view/detour/overview.js:199 root/www/luci-static/resources/view/detour/overview.js:355
 msgid "Speed"
 msgstr ""
 
@@ -3301,15 +3333,15 @@ msgstr ""
 msgid "Split by"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:123
+#: root/www/luci-static/resources/view/detour/exits.js:126
 msgid "Start for 10 minutes"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:104
+#: root/www/luci-static/resources/view/detour/exits.js:107
 msgid "Started for a check until %s."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:96 root/www/luci-static/resources/view/detour/overview.js:291
+#: root/www/luci-static/resources/view/detour/exits.js:99 root/www/luci-static/resources/view/detour/overview.js:291
 msgid "Started, the first checks are running"
 msgstr ""
 
@@ -3353,15 +3385,15 @@ msgstr ""
 msgid "Subscription"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:911
+#: root/www/luci-static/resources/view/detour/exits.js:984
 msgid "Subscription %s added: %d servers."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:862
+#: root/www/luci-static/resources/view/detour/exits.js:935
 msgid "Subscription %s: %d servers in use."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:686 root/www/luci-static/resources/detour/outform.js:73
+#: root/www/luci-static/resources/view/detour/exits.js:759 root/www/luci-static/resources/detour/outform.js:73
 msgid "Subscription address"
 msgstr ""
 
@@ -3369,11 +3401,11 @@ msgstr ""
 msgid "Subscription address, link, key or config"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:873
+#: root/www/luci-static/resources/view/detour/exits.js:946
 msgid "Subscription «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/ads.js:44 root/www/luci-static/resources/view/detour/exits.js:960
+#: root/www/luci-static/resources/view/detour/ads.js:44 root/www/luci-static/resources/view/detour/exits.js:1033
 msgid "Subscriptions"
 msgstr ""
 
@@ -3385,7 +3417,7 @@ msgstr ""
 msgid "Switch the VPN off?\n\nAll traffic will go directly through your provider - also the sites, devices and lists of your policies. Nothing is blocked while it is off: the kill-switch is off too."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:740 root/www/luci-static/resources/view/detour/exits.js:844
+#: root/www/luci-static/resources/view/detour/exits.js:813 root/www/luci-static/resources/view/detour/exits.js:917
 msgid "Switched off"
 msgstr ""
 
@@ -3401,8 +3433,16 @@ msgstr ""
 msgid "System check · %d to look at"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:617
+#: root/www/luci-static/resources/view/detour/exits.js:690
 msgid "TLS fingerprint"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:211
+msgid "TLS fragmentation: on (the hello to its server goes in pieces, past DPI that looks for the name)."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:303
+msgid "Take the address out of the policy, or tell the developers: the connections of the exits' own clients must not go by the policies."
 msgstr ""
 
 #: root/www/luci-static/resources/detour/msg.js:36
@@ -3419,6 +3459,10 @@ msgstr ""
 
 #: root/www/luci-static/resources/view/detour/settings.js:595
 msgid "Test message"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:313
+msgid "That exit itself connects through another one: a longer chain."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/devices.js:208 root/www/luci-static/resources/view/detour/devices.js:274
@@ -3477,7 +3521,7 @@ msgstr ""
 msgid "The chosen lists are merged; subdomains of domains already blocked are left out."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:579
+#: root/www/luci-static/resources/view/detour/exits.js:652
 msgid "The chosen server is no longer in the subscription - the choice is automatic until you choose again."
 msgstr ""
 
@@ -3489,7 +3533,7 @@ msgstr ""
 msgid "The components were not installed (%s): install them in Components - %s."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:383
+#: root/www/luci-static/resources/view/detour/exits.js:456
 msgid "The configuration could not be read."
 msgstr ""
 
@@ -3529,27 +3573,27 @@ msgstr ""
 msgid "The encrypted DNS servers do not answer: the router asks the provider's DNS meanwhile."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:276
+#: root/www/luci-static/resources/view/detour/exits.js:290
 msgid "The engine cannot make its tunnel: the kernel module kmod-tun is missing (apk add kmod-tun)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:498
+#: root/www/luci-static/resources/view/detour/exits.js:571
 msgid "The engine chosen for this subscription is not installed - the previous servers are kept."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:275
+#: root/www/luci-static/resources/view/detour/exits.js:289
 msgid "The engine did not start: its tunnel device is missing. See the router's log."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:308
+#: root/www/luci-static/resources/view/detour/exits.js:381
 msgid "The engine's settings (JSON)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:332
+#: root/www/luci-static/resources/view/detour/exits.js:405
 msgid "The exit and everything it owns are removed (its tunnel settings, its configuration). Policies that use only this exit are left without an exit - their traffic is blocked until you choose another one."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:274
+#: root/www/luci-static/resources/view/detour/exits.js:288
 msgid "The exit is not started: no policy uses it (the 10 minutes of a check are over). Start it for a check again, or put it into a policy."
 msgstr ""
 
@@ -3557,7 +3601,7 @@ msgstr ""
 msgid "The exit was not chosen: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:406
+#: root/www/luci-static/resources/view/detour/exits.js:479
 msgid "The exit's settings as the engine sees them (%s). A wrong value stops the exit. Changed here, it wins over the fields above."
 msgstr ""
 
@@ -3577,12 +3621,16 @@ msgstr ""
 msgid "The file is too big for a config (over 256 KB)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:499
+#: root/www/luci-static/resources/view/detour/exits.js:572
 msgid "The filters left none of the servers - the previous servers are kept. Check the countries and words in the subscription's settings."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:693
+#: root/www/luci-static/resources/view/detour/exits.js:766
 msgid "The first ones of the list, after the filters. Each server is checked now and then: on a weak router keep it small."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:307
+msgid "The hello to the server goes in pieces: DPI that looks for the name in one piece does not find it."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/overview.js:144
@@ -3601,7 +3649,11 @@ msgstr ""
 msgid "The host name is empty"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:500
+#: root/www/luci-static/resources/view/detour/exits.js:302
+msgid "The kill-switch of «%s» drops them (they do not leave through its tunnel)."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:573
 msgid "The last update failed - the previous servers are kept."
 msgstr ""
 
@@ -3609,7 +3661,7 @@ msgstr ""
 msgid "The last working rules are in force: the configuration did not load. Fix it (the errors are below)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:686
+#: root/www/luci-static/resources/view/detour/exits.js:759
 msgid "The link your VPN provider gives for apps. Kept secret: shown only here, never logged."
 msgstr ""
 
@@ -3617,7 +3669,7 @@ msgstr ""
 msgid "The list of categories did not come: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:734
+#: root/www/luci-static/resources/view/detour/exits.js:807
 msgid "The list of servers comes with the next update of the subscription."
 msgstr ""
 
@@ -3729,7 +3781,11 @@ msgstr ""
 msgid "The previous settings are kept on the router until it restarts, encrypted with the same password:"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:505
+#: root/www/luci-static/resources/view/detour/exits.js:295
+msgid "The provider cuts the connection by the server's name: the TLS hello with its name gets no answer, with another name it does. Fragmenting the hello may get past it."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:578
 msgid "The provider gave the servers to «%s»"
 msgstr ""
 
@@ -3797,11 +3853,19 @@ msgstr ""
 msgid "The server address is empty"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:270
+#: root/www/luci-static/resources/view/detour/exits.js:284
 msgid "The server answers neither directly nor through another exit: it is down, or blocked everywhere."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:272
+#: root/www/luci-static/resources/view/detour/exits.js:300
+msgid "The server answers, but Detour itself drops the client's connections to it: the router's own connections to this address go by the policies."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:296
+msgid "The server answers, but the provider cuts every TLS connection to it, whatever the name."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:286
 msgid "The server answers: the connection itself fails - wrong keys or settings, or the provider filters this protocol."
 msgstr ""
 
@@ -3809,15 +3873,19 @@ msgstr ""
 msgid "The server carries IPv6."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:271
+#: root/www/luci-static/resources/view/detour/exits.js:297
+msgid "The server completes the TLS handshake with its name: the keys or the settings are wrong, the server does not work - or the provider cuts the connection after the handshake."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:285
 msgid "The server does not answer. There is no other working exit to tell whether the provider blocks it."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:279
+#: root/www/luci-static/resources/view/detour/exits.js:293
 msgid "The server has never answered the handshake: it is unreachable (down, or blocked by the provider), or the keys are wrong."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:278
+#: root/www/luci-static/resources/view/detour/exits.js:292
 msgid "The server has not answered the handshake for %d min: it is unreachable (down, or blocked by the provider), or the keys are wrong."
 msgstr ""
 
@@ -3829,19 +3897,27 @@ msgstr ""
 msgid "The server took the connection but sent nothing back to the request: typical of blocking by the site's name (DPI)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:277
+#: root/www/luci-static/resources/view/detour/exits.js:291
 msgid "The server works over UDP: the router cannot tell from here whether the provider blocks it."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:540
+#: root/www/luci-static/resources/view/detour/exits.js:613
 msgid "The server works: the check address (Settings) gave an error page"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:269
+#: root/www/luci-static/resources/view/detour/exits.js:301
+msgid "The server's address is in one of the policies (its addresses or lists)."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:301
+msgid "The server's address is in policy «%s»."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:283
 msgid "The server's address seems blocked by the provider: directly it is silent, through «%s» it answers."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:273
+#: root/www/luci-static/resources/view/detour/exits.js:287
 msgid "The server's name is not found in DNS."
 msgstr ""
 
@@ -3881,7 +3957,7 @@ msgstr ""
 msgid "The statistics need tcpdump: install it on the Components page."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:874 root/www/luci-static/resources/view/detour/exits.js:896
+#: root/www/luci-static/resources/view/detour/exits.js:947 root/www/luci-static/resources/view/detour/exits.js:969
 msgid "The subscription address must start with http:// or https://"
 msgstr ""
 
@@ -3889,7 +3965,7 @@ msgstr ""
 msgid "The subscription did not come: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:331
+#: root/www/luci-static/resources/view/detour/exits.js:404
 msgid "The subscription, its servers and the exit are removed. Policies that use only this exit are left without an exit - their traffic is blocked until you choose another one."
 msgstr ""
 
@@ -3901,7 +3977,7 @@ msgstr ""
 msgid "The traffic goes through the chosen exits."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:280
+#: root/www/luci-static/resources/view/detour/exits.js:294
 msgid "The tunnel is up (the handshake is fresh), but nothing gets through it: the server does not let the traffic out to the internet, or what goes through the tunnel is filtered."
 msgstr ""
 
@@ -3941,7 +4017,7 @@ msgstr ""
 msgid "This does not fit in the memory of the router: untick something."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:396
+#: root/www/luci-static/resources/view/detour/exits.js:469
 msgid "This exit runs on Xray: its settings are edited as JSON below, or replaced by a link (it stays on Xray when Xray runs that link, else moves to sing-box)."
 msgstr ""
 
@@ -3949,7 +4025,7 @@ msgstr ""
 msgid "This exit runs only on Xray."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:310
+#: root/www/luci-static/resources/view/detour/exits.js:383
 msgid "This holds the keys of the exit: whoever has it can use your server. Share it only with your own devices."
 msgstr ""
 
@@ -3961,7 +4037,7 @@ msgstr ""
 msgid "This is not a site name, an address or a link."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:397
+#: root/www/luci-static/resources/view/detour/exits.js:470
 msgid "This kind of server is edited as JSON below."
 msgstr ""
 
@@ -3969,7 +4045,7 @@ msgstr ""
 msgid "This list is already here"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:895 root/www/luci-static/resources/view/detour/policies.js:76 root/www/luci-static/resources/detour/listsui.js:213 root/www/luci-static/resources/detour/wizard.js:344
+#: root/www/luci-static/resources/view/detour/exits.js:968 root/www/luci-static/resources/view/detour/policies.js:76 root/www/luci-static/resources/detour/listsui.js:213 root/www/luci-static/resources/detour/wizard.js:344
 msgid "This name is already used"
 msgstr ""
 
@@ -4001,11 +4077,11 @@ msgstr ""
 msgid "Through another exit (for example WARP) when the server itself is blocked by the provider. If that exit fails, this one stops too - nothing goes directly."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:688
+#: root/www/luci-static/resources/view/detour/exits.js:761
 msgid "Through another exit when the provider blocks these servers."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:401
+#: root/www/luci-static/resources/view/detour/exits.js:474
 msgid "Through another exit when the provider blocks this server (for example through WARP). If that exit stops, this one stops too - nothing goes directly."
 msgstr ""
 
@@ -4013,7 +4089,7 @@ msgstr ""
 msgid "Through each exit 4 downloads at once for 10 s (up to 1 GB through a fast exit). Without them an exit shows only the speed its traffic needed: a fast exit that carried little looks slow until it gets a big download."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:639 root/www/luci-static/resources/view/detour/exits.js:646
+#: root/www/luci-static/resources/view/detour/exits.js:712 root/www/luci-static/resources/view/detour/exits.js:719
 msgid "Through server %d of %d"
 msgstr ""
 
@@ -4049,7 +4125,7 @@ msgstr ""
 msgid "Through «%s»:"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:206
+#: root/www/luci-static/resources/view/detour/exits.js:209
 msgid "Through: %s"
 msgstr ""
 
@@ -4061,7 +4137,7 @@ msgstr ""
 msgid "Times"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:124
+#: root/www/luci-static/resources/view/detour/exits.js:127
 msgid "To check it or measure its speed before a policy uses it"
 msgstr ""
 
@@ -4097,15 +4173,15 @@ msgstr ""
 msgid "Traffic goes by your policies: through the exits, blocked when they are down."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:475
+#: root/www/luci-static/resources/view/detour/exits.js:548
 msgid "Traffic: %s GB, no limit"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:474
+#: root/www/luci-static/resources/view/detour/exits.js:547
 msgid "Traffic: %s of %s GB"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:71 root/www/luci-static/resources/view/detour/exits.js:617 root/www/luci-static/resources/detour/outform.js:173
+#: root/www/luci-static/resources/view/detour/exits.js:74 root/www/luci-static/resources/view/detour/exits.js:690 root/www/luci-static/resources/detour/outform.js:173
 msgid "Transport"
 msgstr ""
 
@@ -4127,12 +4203,20 @@ msgstr ""
 msgid "TrustTunnel exits run on its own client."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:236 root/www/luci-static/resources/view/detour/policy.js:102 root/www/luci-static/resources/detour/listsui.js:142
+#: root/www/luci-static/resources/view/detour/exits.js:328
+msgid "Trying: the router applies it and checks the exit (up to a minute)…"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:218 root/www/luci-static/resources/view/detour/exits.js:247 root/www/luci-static/resources/view/detour/policy.js:102 root/www/luci-static/resources/detour/listsui.js:142
 msgid "Turn off"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:236 root/www/luci-static/resources/view/detour/policy.js:102 root/www/luci-static/resources/view/detour/policy.js:112 root/www/luci-static/resources/detour/listsui.js:142
+#: root/www/luci-static/resources/view/detour/exits.js:247 root/www/luci-static/resources/view/detour/policy.js:102 root/www/luci-static/resources/view/detour/policy.js:112 root/www/luci-static/resources/detour/listsui.js:142
 msgid "Turn on"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:307
+msgid "Turn on TLS fragmentation"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/overview.js:303
@@ -4143,11 +4227,11 @@ msgstr ""
 msgid "Two-factor login protection: %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:691
+#: root/www/luci-static/resources/view/detour/exits.js:764
 msgid "Two-letter codes, separated by commas."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:690
+#: root/www/luci-static/resources/view/detour/exits.js:763
 msgid "Two-letter codes, separated by commas. The country is taken from the flag in a server's name (or a code at its start); a server without one is left out. Empty: all."
 msgstr ""
 
@@ -4163,7 +4247,7 @@ msgstr ""
 msgid "UUID looks wrong"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:649
+#: root/www/luci-static/resources/view/detour/exits.js:722
 msgid "UUIDs, passwords and keys are not shown (***)."
 msgstr ""
 
@@ -4179,11 +4263,11 @@ msgstr ""
 msgid "Update"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:687
+#: root/www/luci-static/resources/view/detour/exits.js:760
 msgid "Update every"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/ads.js:344 root/www/luci-static/resources/view/detour/exits.js:587 root/www/luci-static/resources/detour/listsui.js:137
+#: root/www/luci-static/resources/view/detour/ads.js:344 root/www/luci-static/resources/view/detour/exits.js:660 root/www/luci-static/resources/detour/listsui.js:137
 msgid "Update now"
 msgstr ""
 
@@ -4207,7 +4291,7 @@ msgstr ""
 msgid "Updating the package list"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:620
+#: root/www/luci-static/resources/view/detour/exits.js:693
 msgid "Upload, Mbit/s"
 msgstr ""
 
@@ -4227,11 +4311,11 @@ msgstr ""
 msgid "User name"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:713
+#: root/www/luci-static/resources/view/detour/exits.js:786
 msgid "User-Agent: at most 200 characters, no quotes, backslashes or line breaks"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:712
+#: root/www/luci-static/resources/view/detour/exits.js:785
 msgid "User-Agent: enter your own or choose one of the list"
 msgstr ""
 
@@ -4379,7 +4463,11 @@ msgstr ""
 msgid "What matches no policy above goes directly through your provider."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:689
+#: root/www/luci-static/resources/view/detour/exits.js:341
+msgid "What may help (tried and checked; not working - put back):"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:762
 msgid "What runs the servers. sing-box by default; Xray also runs XHTTP and servers sing-box cannot connect to. Servers the engine cannot run are skipped."
 msgstr ""
 
@@ -4447,7 +4535,7 @@ msgstr ""
 msgid "Which browser the handshake imitates."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:601
+#: root/www/luci-static/resources/view/detour/exits.js:674
 msgid "Which servers of the subscription the exit uses"
 msgstr ""
 
@@ -4475,7 +4563,7 @@ msgstr ""
 msgid "Without dnsproxy the names of the VPN servers are looked up at the provider's DNS, unencrypted, and nothing stands in while the exit is down."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:692
+#: root/www/luci-static/resources/view/detour/exits.js:765
 msgid "Words separated by commas; case does not matter. The fastest server is picked among those left."
 msgstr ""
 
@@ -4487,7 +4575,7 @@ msgstr ""
 msgid "Works · ≈ %s domains after merging · dnsmasq ≈ +%s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:218 root/www/luci-static/resources/view/detour/exits.js:594
+#: root/www/luci-static/resources/view/detour/exits.js:229 root/www/luci-static/resources/view/detour/exits.js:667
 msgid "Works: answer in %d ms, the internet sees the address %s (%s)."
 msgstr ""
 
@@ -4499,7 +4587,7 @@ msgstr ""
 msgid "X - addresses"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:619
+#: root/www/luci-static/resources/view/detour/exits.js:692
 msgid "XHTTP mode"
 msgstr ""
 
@@ -4511,7 +4599,7 @@ msgstr ""
 msgid "Xray exits: XHTTP, Xray configs, VLESS encryption, Amnezia vpn:// keys of Xray"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:903
+#: root/www/luci-static/resources/view/detour/exits.js:976
 msgid "Xray is not installed: install it here or choose sing-box."
 msgstr ""
 
@@ -4519,7 +4607,7 @@ msgstr ""
 msgid "Your own server, if you run one."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:680
+#: root/www/luci-static/resources/view/detour/exits.js:753
 msgid "Your own…"
 msgstr ""
 
@@ -4583,7 +4671,7 @@ msgstr ""
 msgid "a subscription failed to update"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:558
+#: root/www/luci-static/resources/view/detour/exits.js:631
 msgid "a working, fast server is chosen and re-checked every few minutes"
 msgstr ""
 
@@ -4679,7 +4767,7 @@ msgstr ""
 msgid "another server for an exit"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:553
+#: root/www/luci-static/resources/view/detour/exits.js:626
 msgid "another test is running"
 msgstr ""
 
@@ -4707,7 +4795,7 @@ msgstr ""
 msgid "as configured (by sites and lists)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:491
+#: root/www/luci-static/resources/view/detour/exits.js:564
 msgid "auto: %d · by hand: %d · off: %d"
 msgstr ""
 
@@ -4803,7 +4891,7 @@ msgstr ""
 msgid "checking now…"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:96 root/www/luci-static/resources/view/detour/exits.js:532 root/www/luci-static/resources/view/detour/overview.js:116 root/www/luci-static/resources/view/detour/overview.js:291 root/www/luci-static/resources/view/detour/policy.js:184 root/www/luci-static/resources/view/detour/settings.js:187 root/www/luci-static/resources/detour/wizard.js:453
+#: root/www/luci-static/resources/view/detour/exits.js:99 root/www/luci-static/resources/view/detour/exits.js:605 root/www/luci-static/resources/view/detour/overview.js:116 root/www/luci-static/resources/view/detour/overview.js:291 root/www/luci-static/resources/view/detour/policy.js:184 root/www/luci-static/resources/view/detour/settings.js:187 root/www/luci-static/resources/detour/wizard.js:453
 msgid "checking…"
 msgstr ""
 
@@ -4819,7 +4907,7 @@ msgstr ""
 msgid "connected, but the TLS handshake never starts (cut by the site name)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:753
+#: root/www/luci-static/resources/view/detour/exits.js:826
 msgid "country %s is not chosen"
 msgstr ""
 
@@ -4831,7 +4919,7 @@ msgstr ""
 msgid "cut off ×%d"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:654
+#: root/www/luci-static/resources/view/detour/exits.js:727
 msgid "day"
 msgstr ""
 
@@ -4863,7 +4951,7 @@ msgstr ""
 msgid "did not download · the previous one works"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/connections.js:160 root/www/luci-static/resources/view/detour/connections.js:245 root/www/luci-static/resources/view/detour/devices.js:81 root/www/luci-static/resources/view/detour/devices.js:160 root/www/luci-static/resources/view/detour/exits.js:359 root/www/luci-static/resources/detour/addexit.js:177
+#: root/www/luci-static/resources/view/detour/connections.js:160 root/www/luci-static/resources/view/detour/connections.js:245 root/www/luci-static/resources/view/detour/devices.js:81 root/www/luci-static/resources/view/detour/devices.js:160 root/www/luci-static/resources/view/detour/exits.js:432 root/www/luci-static/resources/detour/addexit.js:177
 msgid "directly"
 msgstr ""
 
@@ -4907,7 +4995,7 @@ msgstr ""
 msgid "done"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:97 root/www/luci-static/resources/view/detour/overview.js:291
+#: root/www/luci-static/resources/view/detour/exits.js:100 root/www/luci-static/resources/view/detour/overview.js:291
 msgid "down"
 msgstr ""
 
@@ -4931,7 +5019,7 @@ msgstr ""
 msgid "downloads after applying"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:667
+#: root/www/luci-static/resources/view/detour/exits.js:740
 msgid "e.g. Russia, test"
 msgstr ""
 
@@ -4959,7 +5047,7 @@ msgstr ""
 msgid "encrypted DNS: the dnsproxy package is not installed, and plain DNS is off - the router looks up no names"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:476
+#: root/www/luci-static/resources/view/detour/exits.js:549
 msgid "ended %s"
 msgstr ""
 
@@ -4995,7 +5083,7 @@ msgstr ""
 msgid "exit «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:183 root/www/luci-static/resources/view/detour/exits.js:553 root/www/luci-static/resources/detour/msg.js:184 root/www/luci-static/resources/detour/sitecheckui.js:73 root/www/luci-static/resources/detour/wizard.js:457
+#: root/www/luci-static/resources/view/detour/exits.js:186 root/www/luci-static/resources/view/detour/exits.js:626 root/www/luci-static/resources/detour/msg.js:184 root/www/luci-static/resources/detour/sitecheckui.js:73 root/www/luci-static/resources/detour/wizard.js:457
 msgid "failed"
 msgstr ""
 
@@ -5023,7 +5111,7 @@ msgstr ""
 msgid "for example: Russian sites"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:619
+#: root/www/luci-static/resources/view/detour/exits.js:692
 msgid "gRPC service"
 msgstr ""
 
@@ -5095,7 +5183,7 @@ msgstr ""
 msgid "list %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:134
+#: root/www/luci-static/resources/view/detour/exits.js:137
 msgid "masking"
 msgstr ""
 
@@ -5103,7 +5191,7 @@ msgstr ""
 msgid "measured by a speed test"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:548
+#: root/www/luci-static/resources/view/detour/exits.js:621
 msgid "measuring…"
 msgstr ""
 
@@ -5163,7 +5251,7 @@ msgstr ""
 msgid "nlbwmon is running but does not answer: devices are not counted now. Detour restarts it by itself after 10 minutes of silence."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:622
+#: root/www/luci-static/resources/view/detour/exits.js:695
 msgid "no"
 msgstr ""
 
@@ -5171,7 +5259,7 @@ msgstr ""
 msgid "no SSH key for root: SSH from outside is impossible until you add one (System → Administration → SSH-Keys)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:80
+#: root/www/luci-static/resources/view/detour/exits.js:83
 msgid "no TLS"
 msgstr ""
 
@@ -5183,11 +5271,11 @@ msgstr ""
 msgid "no address yet"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:539 root/www/luci-static/resources/view/detour/exits.js:575 root/www/luci-static/resources/view/detour/overview.js:117 root/www/luci-static/resources/detour/sitecheckui.js:68
+#: root/www/luci-static/resources/view/detour/exits.js:612 root/www/luci-static/resources/view/detour/exits.js:648 root/www/luci-static/resources/view/detour/overview.js:117 root/www/luci-static/resources/detour/sitecheckui.js:68
 msgid "no answer"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:539
+#: root/www/luci-static/resources/view/detour/exits.js:612
 msgid "no answer (timed out)"
 msgstr ""
 
@@ -5199,11 +5287,11 @@ msgstr ""
 msgid "no checks"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:753
+#: root/www/luci-static/resources/view/detour/exits.js:826
 msgid "no country in its name"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:477
+#: root/www/luci-static/resources/view/detour/exits.js:550
 msgid "no end date"
 msgstr ""
 
@@ -5267,7 +5355,7 @@ msgstr ""
 msgid "not in the repositories of this firmware"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:94 root/www/luci-static/resources/view/detour/overview.js:291
+#: root/www/luci-static/resources/view/detour/exits.js:97 root/www/luci-static/resources/view/detour/overview.js:291
 msgid "not in use"
 msgstr ""
 
@@ -5279,7 +5367,7 @@ msgstr ""
 msgid "not loaded yet"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:97 root/www/luci-static/resources/view/detour/overview.js:291
+#: root/www/luci-static/resources/view/detour/exits.js:100 root/www/luci-static/resources/view/detour/overview.js:291
 msgid "not responding"
 msgstr ""
 
@@ -5291,7 +5379,7 @@ msgstr ""
 msgid "not started"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:844
+#: root/www/luci-static/resources/view/detour/exits.js:917
 msgid "not used."
 msgstr ""
 
@@ -5327,7 +5415,7 @@ msgstr ""
 msgid "notifications (%s)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:575 root/www/luci-static/resources/view/detour/policy.js:190 root/www/luci-static/resources/detour/warpui.js:126
+#: root/www/luci-static/resources/view/detour/exits.js:648 root/www/luci-static/resources/view/detour/policy.js:190 root/www/luci-static/resources/detour/warpui.js:126
 msgid "now"
 msgstr ""
 
@@ -5379,7 +5467,7 @@ msgstr ""
 msgid "only countries %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:536 root/www/luci-static/resources/view/detour/exits.js:552
+#: root/www/luci-static/resources/view/detour/exits.js:609 root/www/luci-static/resources/view/detour/exits.js:625
 msgid "only in the automatic mode"
 msgstr ""
 
@@ -5387,7 +5475,7 @@ msgstr ""
 msgid "only points %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:562
+#: root/www/luci-static/resources/view/detour/exits.js:635
 msgid "only when chosen here"
 msgstr ""
 
@@ -5415,7 +5503,7 @@ msgstr ""
 msgid "pinned"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:134
+#: root/www/luci-static/resources/view/detour/exits.js:137
 msgid "pinned certificate"
 msgstr ""
 
@@ -5459,19 +5547,19 @@ msgstr ""
 msgid "protection against faults: the devices have no internet until Detour's rules load"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:87
+#: root/www/luci-static/resources/view/detour/exits.js:90
 msgid "protection «%s» is left out"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:85
+#: root/www/luci-static/resources/view/detour/exits.js:88
 msgid "protocol %s is left out"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:129
+#: root/www/luci-static/resources/view/detour/exits.js:132
 msgid "proxy (Xray)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:129
+#: root/www/luci-static/resources/view/detour/exits.js:132
 msgid "proxy (sing-box)"
 msgstr ""
 
@@ -5543,7 +5631,7 @@ msgstr ""
 msgid "stay on the current one"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:130 root/www/luci-static/resources/detour/wizard.js:310
+#: root/www/luci-static/resources/view/detour/exits.js:133 root/www/luci-static/resources/detour/wizard.js:310
 msgid "subscription"
 msgstr ""
 
@@ -5551,7 +5639,7 @@ msgstr ""
 msgid "subscription address"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:93 root/www/luci-static/resources/view/detour/overview.js:291 root/www/luci-static/resources/view/detour/policies.js:114 root/www/luci-static/resources/view/detour/policies.js:114 root/www/luci-static/resources/view/detour/policies.js:137 root/www/luci-static/resources/view/detour/policy.js:94 root/www/luci-static/resources/view/detour/policy.js:94 root/www/luci-static/resources/detour/listsui.js:155
+#: root/www/luci-static/resources/view/detour/exits.js:96 root/www/luci-static/resources/view/detour/overview.js:291 root/www/luci-static/resources/view/detour/policies.js:114 root/www/luci-static/resources/view/detour/policies.js:114 root/www/luci-static/resources/view/detour/policies.js:137 root/www/luci-static/resources/view/detour/policy.js:94 root/www/luci-static/resources/view/detour/policy.js:94 root/www/luci-static/resources/detour/listsui.js:155
 msgid "switched off"
 msgstr ""
 
@@ -5587,7 +5675,7 @@ msgstr ""
 msgid "the address %s is in the policy %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:537
+#: root/www/luci-static/resources/view/detour/exits.js:610
 msgid "the check address answered %s"
 msgstr ""
 
@@ -5619,7 +5707,7 @@ msgstr ""
 msgid "the download is bigger than the memory can take (over %d MB)"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:538
+#: root/www/luci-static/resources/view/detour/exits.js:611
 msgid "the engine does not answer"
 msgstr ""
 
@@ -5767,7 +5855,7 @@ msgstr ""
 msgid "the server address"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:842
+#: root/www/luci-static/resources/view/detour/exits.js:915
 msgid "the server takes part in the automatic choice of a working, fast one."
 msgstr ""
 
@@ -5803,7 +5891,7 @@ msgstr ""
 msgid "the type «%s» is not supported"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:848
+#: root/www/luci-static/resources/view/detour/exits.js:921
 msgid "the values come from the servers of this subscription"
 msgstr ""
 
@@ -5823,11 +5911,11 @@ msgstr ""
 msgid "through"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:561 root/www/luci-static/resources/view/detour/exits.js:819 root/www/luci-static/resources/view/detour/policy.js:146 root/www/luci-static/resources/detour/addexit.js:178 root/www/luci-static/resources/detour/policyutil.js:149
+#: root/www/luci-static/resources/view/detour/exits.js:634 root/www/luci-static/resources/view/detour/exits.js:892 root/www/luci-static/resources/view/detour/policy.js:146 root/www/luci-static/resources/detour/addexit.js:178 root/www/luci-static/resources/detour/policyutil.js:149
 msgid "through %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:81
+#: root/www/luci-static/resources/view/detour/exits.js:84
 msgid "through a chain"
 msgstr ""
 
@@ -5835,7 +5923,7 @@ msgstr ""
 msgid "through the policy «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:363
+#: root/www/luci-static/resources/view/detour/exits.js:436
 msgid "through «%s»"
 msgstr ""
 
@@ -5853,7 +5941,7 @@ msgid_plural "traffic history: %d months"
 msgstr[0] ""
 msgstr[1] ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:86
+#: root/www/luci-static/resources/view/detour/exits.js:89
 msgid "transport %s is left out"
 msgstr ""
 
@@ -5861,7 +5949,7 @@ msgstr ""
 msgid "unknown policy %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:476
+#: root/www/luci-static/resources/view/detour/exits.js:549
 msgid "until %s"
 msgstr ""
 
@@ -5881,11 +5969,11 @@ msgstr ""
 msgid "update lists"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/ads.js:271 root/www/luci-static/resources/view/detour/exits.js:493 root/www/luci-static/resources/detour/listsui.js:123
+#: root/www/luci-static/resources/view/detour/ads.js:271 root/www/luci-static/resources/view/detour/exits.js:566 root/www/luci-static/resources/detour/listsui.js:123
 msgid "updated %s"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:494
+#: root/www/luci-static/resources/view/detour/exits.js:567
 msgid "updates every %s"
 msgstr ""
 
@@ -5905,7 +5993,7 @@ msgstr ""
 msgid "v2fly category «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:654
+#: root/www/luci-static/resources/view/detour/exits.js:727
 msgid "week"
 msgstr ""
 
@@ -5925,7 +6013,7 @@ msgstr ""
 msgid "wired"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:81
+#: root/www/luci-static/resources/view/detour/exits.js:84
 msgid "without a chain"
 msgstr ""
 
@@ -5941,7 +6029,7 @@ msgstr ""
 msgid "worked: %d"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:95 root/www/luci-static/resources/view/detour/overview.js:291
+#: root/www/luci-static/resources/view/detour/exits.js:98 root/www/luci-static/resources/view/detour/overview.js:291
 msgid "working"
 msgstr ""
 
@@ -5965,7 +6053,7 @@ msgstr ""
 msgid "wrong packet mark bits «%s» - the default ones are used"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:622
+#: root/www/luci-static/resources/view/detour/exits.js:695
 msgid "yes"
 msgstr ""
 
@@ -5985,7 +6073,7 @@ msgstr ""
 msgid "~%s MB"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:88
+#: root/www/luci-static/resources/view/detour/exits.js:91
 msgid "«%s» is left out"
 msgstr ""
 

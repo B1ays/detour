@@ -20,3 +20,6 @@ nftset=/youtube.com/4#inet#detour#dom4_p1,6#inet#detour#dom6_p1
 address=/youtube.com/100::
 # DNS not managed: dnsmasq keeps its own upstreams
 ! no-resolv
+# TrustTunnel clients reach their servers past the policies (a server address that is also in a policy)
+set ttsrv4 { type ipv4_addr . inet_service; }
+meta skuid 0 ip daddr . th dport @ttsrv4 ct mark set
