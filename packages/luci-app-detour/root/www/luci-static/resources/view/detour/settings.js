@@ -32,6 +32,17 @@ function logsWait(r, t0) {
 }
 const callNotifyTest = rpc.declare({ object: 'detour', method: 'notify_test' });
 
+// the sources of the speed test's file (detourd SPEED_SOURCES): id, name, where its points are
+const SPEED_SOURCES = [
+	[ 'hetzner', 'Hetzner', _('Germany, Finland') ],
+	[ 'cloudflare', 'Cloudflare', _('the nearest point of its network; over HTTPS') ],
+	[ 'ovh', 'OVH', _('France; over HTTPS') ],
+	[ 'leaseweb', 'Leaseweb', _('Netherlands') ],
+	[ 'vultr', 'Vultr', _('Germany, Netherlands') ],
+	[ 'scaleway', 'Scaleway', _('France') ],
+	[ 'selectel', 'Selectel', _('Russia: for the provider\'s line') ]
+];
+
 // a list option shown as checkboxes, one per line: the theme's multi-select cuts long names to a few letters
 const CheckList = form.MultiValue.extend({
 	renderWidget: function(section_id, option_index, cfgvalue) {
@@ -413,6 +424,41 @@ return view.extend({
 			_('An exit above the one in use that works again gets the traffic back only after it has answered every check for this long: one that keeps failing and coming back does not drag the traffic (and reset the connections) back and forth. 0: at the first good check.'));
 		o.datatype = 'range(0,3600)';
 		o.placeholder = '60';
+
+		// the speed test of an exit (Exits → Speed, the automatic tests of the balanced policies): where the file comes
+		// from, how many downloads at once and how long
+		s = m.section(form.NamedSection, 'main', 'main', _('Speed test'),
+			_('The speed of an exit is measured like a speed test site does: several downloads of a big file at once, for some seconds. The file comes from a big hosting company: pick one near the servers of your exits.'));
+		o = s.option(form.ListValue, 'speed_source', _('Test file from'));
+		SPEED_SOURCES.forEach(function(x) { o.value(x[0], x[1] + ' (' + x[2] + ')'); });
+		o.value('custom', _('My own address'));
+		o.default = 'cloudflare';
+		// older settings: an address without a source is one's own
+		o.cfgvalue = function(sid) {
+			const v = uci.get('detour', sid, 'speed_source');
+			return v || (uci.get('detour', sid, 'speed_url') ? 'custom' : 'cloudflare');
+		};
+		o.description = _('Through a VPN exit the companies abroad usually answer; directly from Russia often only Cloudflare and Selectel. A company with several points takes the first that answers.');
+
+		o = s.option(form.Value, 'speed_url', _('Address of the file'),
+			_('A big file (100 MB and more) over HTTP or HTTPS, given by a server that lets it be downloaded in parts. Plain HTTP measures more exactly: the router\'s own encryption takes the processor the exit needs.'));
+		o.depends('speed_source', 'custom');
+		o.placeholder = 'http://speedtest.example.net/1GB.bin';
+		o.rmempty = false;
+		o.validate = function(sid, v) {
+			if (this.isActive(sid) && !/^https?:\/\/[^\s\/?#]+[^\s]*$/.test(v || '')) return _('An address that starts with http:// or https://');
+			return true;
+		};
+
+		o = s.option(form.Value, 'speed_streams', _('Downloads at once'),
+			_('More: closer to what the exit can carry on a fast line; fewer: less load on the router.'));
+		o.datatype = 'range(1,8)';
+		o.placeholder = '4';
+
+		o = s.option(form.Value, 'speed_time', _('Length of a test (s)'),
+			_('The first 2 s are not counted (the connections start). Longer: a steadier result and more traffic.'));
+		o.datatype = 'range(5,30)';
+		o.placeholder = '10';
 
 		// fail-closed (UP-01): what the devices get while no rules of Detour are in force
 		s = m.section(form.NamedSection, 'main', 'main', _('If the rules do not load'),
