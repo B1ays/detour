@@ -32,8 +32,12 @@ return view.extend({
 			const to = c.packages.filter(function(p) { return p.upgrade; }).map(function(p) { return p.upgrade; })[0];
 			return E('div', { 'class': 'detour-pkg-state' }, [ E('span', { 'class': 'detour-badge warn' }, _('update available')), E('span', {}, (v || '') + ' → ' + (to || '')) ]);
 		}
-		if (c.installed) return E('div', {}, [ E('div', { 'class': 'detour-pkg-state' }, [ E('span', { 'class': 'detour-badge ok' }, _('installed')), E('span', {}, v || '') ]), this.service(c) ]);
-		if (c.available) return E('div', { 'class': 'detour-pkg-state' }, E('span', { 'class': 'detour-badge off' }, _('not installed')));
+		const fromDeps = (c.installed_deps && c.installed_deps.length) ? E('div', { 'class': 'detour-muted' }, _('From Detour\'s feed: %s').format(c.installed_deps.join(', '))) : '';
+		if (c.installed) return E('div', {}, [ E('div', { 'class': 'detour-pkg-state' }, [ E('span', { 'class': 'detour-badge ok' }, _('installed')), E('span', {}, v || '') ]), fromDeps, this.service(c) ]);
+		if (c.available) return E('div', {}, [ E('div', { 'class': 'detour-pkg-state' }, E('span', { 'class': 'detour-badge off' }, _('not installed'))),
+			(c.from_deps && c.from_deps.length) ? E('div', { 'class': 'detour-muted' }, _('Only Detour\'s feed has it: %s').format(c.from_deps.join(', '))) : '' ]);
+		if (c.deps_offer) return E('div', {}, [ E('span', { 'class': 'detour-muted' }, _('not in the repositories of this firmware')),
+			E('div', { 'class': 'detour-muted' }, _('Detour\'s own feed has it.')) ]);
 		return E('span', { 'class': 'detour-muted' }, _('not in the repositories of this firmware'));
 	},
 
@@ -47,7 +51,7 @@ return view.extend({
 		return E('div', { 'class': 'detour-bad' }, _('Not running: the traffic is not counted (System → Startup: nlbwmon).'));
 	},
 
-	actions: function(c, space) {
+	actions: function(c, space, r) {
 		const out = [];
 		const name = pkg.title(c.id);
 		// what does not fit is not offered: a full flash breaks more than the package (configs, the next boot)
@@ -57,7 +61,10 @@ return view.extend({
 		if (!c.installed && c.available && c.need && pkg.fits(c.need.add, space) === false) out.push(noRoom(c.need.add));
 		else if (!c.installed && c.available)
 			out.push(E('button', { 'class': 'btn cbi-button-action', 'click': function() {
+				if (c.from_deps && c.from_deps.length) return pkg.runDeps(c, r.deps_site, 'install');
 				return pkg.run('install', pkg.installSet(c), _('Installing %s').format(name)); } }, _('Install')));
+		else if (!c.installed && c.deps_offer && r.index_ts)
+			out.push(E('button', { 'class': 'btn cbi-button-action', 'click': function() { return pkg.runDeps(c, r.deps_site); } }, _('Install from Detour\'s feed…')));
 		if (c.installed && c.upgradable && c.upgrade_need && pkg.fits(c.upgrade_need.add, space) === false) out.push(noRoom(c.upgrade_need.add));
 		else if (c.installed && c.upgradable)
 			out.push(E('button', { 'class': 'btn cbi-button-action', 'click': function() {
@@ -85,7 +92,7 @@ return view.extend({
 				td(_('Component'), [ E('strong', {}, pkg.title(c.id)), E('br'), E('span', { 'class': 'detour-muted' }, c.packages.map(function(p) { return p.name; }).join(c.id == 'tcpdump' ? ' / ' : ', ')) ]),
 				td(_('Purpose'), [ pkg.what(c.id), c.used.length ? E('div', { 'class': 'detour-muted' }, _('In use: %s').format(usedText(c.used))) : '' ]),
 				td(_('State'), [ self.state(c), pkg.weight(c) ? E('div', { 'class': 'detour-pkg-weight' }, pkg.weight(c)) : '' ]),
-				td('', self.actions(c, r.space))
+				td('', self.actions(c, r.space, r))
 			]));
 		});
 		const when = r.index_ts ? new Date(r.index_ts * 1000).toLocaleString() : _('never');

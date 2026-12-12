@@ -41,7 +41,7 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 
 **Exits**
 - WireGuard, AmneziaWG (including obfuscation) and VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC proxies on the **sing-box** or **Xray** engine (XHTTP and VLESS encryption are Xray-only).
-- **TrustTunnel** (AdGuard, HTTP/2 or HTTP/3) on the official `trusttunnel_client`: `tt://` links, `.toml` configs, the server's own subscription. The `trusttunnel-client` package is built for the router's architecture and is not in the public feed (see [Building from source](#building-from-source)).
+- **TrustTunnel** (AdGuard, HTTP/2 or HTTP/3) on the official `trusttunnel_client`: `tt://` links, `.toml` configs, the server's own subscription. The `trusttunnel-client` package comes from [Detour's dependencies feed](#detours-dependencies-feed).
 - Add from anything: share links, base64 lists, `wireguard://`, Amnezia `vpn://` keys, `.conf` files, sing-box/Xray JSON, Clash/Mihomo YAML.
 - VPN provider subscriptions: automatic or manual server choice, traffic and expiry info, custom User-Agent and HWID.
 - Chains: an exit that connects to its server through another exit (`via`), WireGuard and AmneziaWG too.
@@ -125,7 +125,7 @@ flowchart LR
 | `luci-app-detour` | for the web interface | LuCI pages. |
 | `sing-box` | for proxy exits and subscriptions | Proxy engine. |
 | `xray-core` | for Xray exits and subscriptions | Second engine (XHTTP, Xray configs, `vpn://` keys). |
-| `trusttunnel-client` | for TrustTunnel exits | The official TrustTunnel client (AdGuard). Not in the OpenWrt repositories: built from this repository. |
+| `trusttunnel-client` | for TrustTunnel exits | The official TrustTunnel client (AdGuard). Not in the OpenWrt repositories: from [Detour's dependencies feed](#detours-dependencies-feed). |
 | `kmod-amneziawg`, `amneziawg-tools` | for AmneziaWG and WARP obfuscation | Kernel module and tools. |
 | `dnsproxy` | only for encrypted DNS | DoH/DoT/DoQ resolver. DNS through the tunnel works on dnsmasq alone; dnsproxy only encrypts its fallback while the exits are down. |
 | `ucode-mod-zlib` | for `vpn://` keys | Key decompression. |
@@ -133,7 +133,9 @@ flowchart LR
 | `tcpdump-mini` | for the DNS log and the site names of Connections | Capturing a device's DNS queries; the names behind the addresses on the Connections page: the DNS answers the devices get, read all the time into memory (`conn_names 'page'`: only while the page is open, `'off'`: never); the ad blocking statistics (read while blocking is on, whatever `conn_names` says). |
 | `luci-plugin-2fa` | optional | Two-factor LuCI login. |
 
-If your firmware's repositories lack `xray-core` or `dnsproxy`, they can be built from this repository: the packages contain the official release binaries for `aarch64_cortex-a73`, verified by checksum. `trusttunnel-client` (aarch64 and x86_64) is built the same way - the OpenWrt repositories do not have it. These packages are not in the public feed.
+### Detour's dependencies feed
+
+Packages a firmware's repositories may lack - `sing-box`, `xray-core`, `dnsproxy`, `trusttunnel-client`, `amneziawg-tools` - are in a separate feed for every OpenWrt architecture: [detour-dependencies-feed](https://github.com/B1ays/detour-dependencies-feed). Detour does not add it by itself. In **Components** (or where a page needs a component) a package the firmware does not have gets **Install from Detour's feed…**: after a warning that these are the project's own builds, not OpenWrt's, Detour adds the feed of the router's CPU and installs the package. The firmware's own packages come first: `sing-box`, `xray-core` and `dnsproxy` there are OpenWrt 25.12's versions with a lower release number, so where the firmware has them, apk keeps its own. The feed has no `kmod-amneziawg`: the kernel module must come from the firmware. Another site for the feed: `uci set detour.main.deps_feed=<url>`.
 
 ## Installation
 

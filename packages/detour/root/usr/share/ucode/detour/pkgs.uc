@@ -10,6 +10,14 @@ import { run, shq, RUN } from 'detour.core';
 
 const D = RUN + '/pkg';
 
+// Detour's own feed of the programs a firmware's repositories may lack (github.com/B1ays/detour-dependencies-feed):
+// built from the same sources, sing-box, xray-core and dnsproxy one release below OpenWrt's (-r0), so the firmware's
+// own packages win wherever they exist. Never added by itself: only when someone installs from it in LuCI, warned
+// first (action install-deps of /usr/libexec/detour/pkg). main.deps_feed: another site.
+export const DEPS_SITE = 'https://b1ays.github.io/detour-dependencies-feed';
+export const DEPS_LIST = '/etc/apk/repositories.d/detour-deps.list';
+export const DEPS_PKGS = [ 'sing-box', 'xray-core', 'dnsproxy', 'trusttunnel-client', 'amneziawg-tools' ];
+
 // id: what LuCI names; pkgs: installed together; any: one of them is enough (tcpdump or tcpdump-mini);
 // core: never removed from here; uses(c): what in the configuration needs it (shown before a removal)
 export const COMPONENTS = [
@@ -93,10 +101,41 @@ function apk_state(list) {
 	return st;
 }
 
+// where the packages' best versions come from, once the feed is added: { name: { candidate, deps, installed_deps } }
+// - candidate: the version apk would install; deps: it comes only from Detour's feed; installed_deps: the installed
+// version is one only Detour's feed has. "apk policy" lists each version (lowest first) with its repositories.
+function deps_origin(list) {
+	const out = {};
+	if (!fs.access(DEPS_LIST)) return out;
+	const feed = trim(fs.readfile(DEPS_LIST) ?? '');
+	const site = replace(feed, /\/[^\/]*\/packages\.adb$/, '');
+	if (!length(site)) return out;
+	let name = null, ver = null, vers = {};
+	const flush = () => { if (name) out[name] = vers; };
+	for (let l in split(out_of('apk policy ' + join(' ', map(list, shq))), '\n')) {
+		let m = match(l, /^([^ ]+) policy:$/);
+		if (m) { flush(); name = m[1]; vers = {}; ver = null; continue; }
+		m = match(l, /^  ([^ ]+):$/);
+		if (m) { ver = m[1]; vers[ver] ??= []; continue; }   // a version can come twice (installed, then a feed)
+		m = match(l, /^    (.+)$/);
+		if (m && ver) push(vers[ver], trim(m[1]));
+	}
+	flush();
+	for (let n, vs in out) {
+		const vl = keys(vs);
+		const only = (v) => { const rs = filter(vs[v] ?? [], (r) => r != 'lib/apk/db/installed'); return length(rs) > 0 && length(filter(rs, (r) => index(r, site) != 0)) == 0; };
+		const top = vl[length(vl) - 1];
+		const inst = filter(vl, (v) => index(vs[v], 'lib/apk/db/installed') >= 0)[0];
+		out[n] = { candidate: top, deps: top ? only(top) : false, installed_deps: inst ? only(inst) : false };
+	}
+	return out;
+}
+
 // when the package index was last downloaded (apk update), 0 = never
 function index_time() {
 	let t = 0;
-	for (let f in fs.glob('/var/cache/apk/APKINDEX.*') ?? [])
+	// apk-tools 3 on OpenWrt keeps them in /etc/apk/cache, older builds in /var/cache/apk
+	for (let f in [ ...(fs.glob('/etc/apk/cache/APKINDEX.*') ?? []), ...(fs.glob('/var/cache/apk/APKINDEX.*') ?? []) ])
 		t = max(t, fs.stat(f)?.mtime ?? 0);
 	return t;
 }
@@ -176,6 +215,7 @@ function nlbw_service() {
 
 function list_now() {
 	const st = apk_state(names());
+	const origin = deps_origin(filter(names(), (n) => index(DEPS_PKGS, n) >= 0));
 	// the sizes: of what is installed, and of the repositories' versions (for an update)
 	const isz = {}, rsz = {};
 	for (let q in apk_query('--installed', names())) isz[q.name] = q;
@@ -213,11 +253,18 @@ function list_now() {
 				up.download += rsz[p.name]['file-size'] ?? 0;
 			}
 		}
-		push(out, { id: c.id, core: !!c.core, installed, available: can, upgradable,
+		// not in the firmware's repositories, but every missing package is one Detour's feed has: offered from there
+		const lack = filter(pk, (p) => !p.installed && !p.available && !p.upgrade);
+		const deps_offer = !installed && !can && length(lack) > 0 && length(filter(lack, (p) => index(DEPS_PKGS, p.name) < 0)) == 0;
+		// with the feed added: what would come (install, update) or came from it alone
+		const from_deps = map(filter(pk, (p) => origin[p.name]?.deps && (!p.installed || p.upgrade)), (p) => p.name);
+		const installed_deps = map(filter(pk, (p) => p.installed && origin[p.name]?.installed_deps), (p) => p.name);
+		push(out, { id: c.id, core: !!c.core, installed, available: can, upgradable, deps_offer, from_deps, installed_deps,
 			packages: pk, used: installed ? used_by(c.id) : [], size, need, upgrade_need: up,
 			service: (c.id == 'nlbwmon' && installed) ? nlbw_service() : null });
 	}
-	return { components: out, index_ts: index_time(), space: space() };
+	return { components: out, index_ts: index_time(), space: space(), deps_feed: !!fs.access(DEPS_LIST),
+		deps_site: cursor().get('detour', 'main', 'deps_feed') ?? DEPS_SITE };
 }
 
 export function list() {
@@ -235,9 +282,9 @@ export function list() {
 	return r;
 };
 
-// action: update | install | upgrade | remove; pkgs: names from COMPONENTS
+// action: update | install | install-deps (adds Detour's feed first) | upgrade | remove; pkgs: names from COMPONENTS
 export function start(action, pkgs) {
-	if (index([ 'update', 'install', 'upgrade', 'remove' ], action) < 0) return { error: 'unknown action' };
+	if (index([ 'update', 'install', 'install-deps', 'upgrade', 'remove' ], action) < 0) return { error: 'unknown action' };
 	pkgs = (type(pkgs) == 'array') ? pkgs : split(pkgs ?? '', /[ ,]+/);
 	pkgs = filter(pkgs, (p) => length(p));
 	const known = names();

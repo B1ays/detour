@@ -47,8 +47,29 @@ unpin() {
 	done
 }
 
+# Detour's own feed (detour.pkgs DEPS_SITE): the feed of this router's CPU from the site's arch-map.txt, its key
+# under a name of its own (apk matches keys by content; detour.pem stays as it is), the list file. It stays: the
+# packages installed from it get their updates, and the firmware's own versions win (Detour's are one release lower).
+deps_feed() {
+	site=$(uci -q get detour.main.deps_feed); site=${site:-https://b1ays.github.io/detour-dependencies-feed}; site=${site%/}
+	arch=$(head -n1 /etc/apk/arch 2>/dev/null)
+	map=$(wget -qO- "$site/arch-map.txt") || { echo "cannot download $site/arch-map.txt"; return 1; }
+	feed=$(printf '%s\n' "$map" | awk -v a="$arch" '$1 == a { print $2 }')
+	[ -n "$feed" ] || { echo "Detour's feed has no packages for the architecture $arch"; return 1; }
+	wget -qO /tmp/detour-deps.pem.new "$site/detour.pem" && grep -q 'BEGIN PUBLIC KEY' /tmp/detour-deps.pem.new \
+		|| { rm -f /tmp/detour-deps.pem.new; echo "cannot download the key of $site"; return 1; }
+	mkdir -p /etc/apk/keys /etc/apk/repositories.d
+	mv /tmp/detour-deps.pem.new /etc/apk/keys/detour-deps.pem
+	echo "$site/$feed/packages.adb" > /etc/apk/repositories.d/detour-deps.list
+	echo "Detour's feed added: $site/$feed ($arch)"
+}
+
 rc=0; some=; miss=
 case "$act" in
+install-deps)
+	if ! deps_feed || ! refresh; then rc=1
+	else apk add $miss $pkgs || rc=$?
+	fi ;;
 update)  refresh || rc=$? ;;
 install)
 	if ! refresh; then rc=1

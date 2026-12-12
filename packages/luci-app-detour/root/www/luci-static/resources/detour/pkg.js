@@ -81,6 +81,35 @@ return baseclass.extend({
 		return c.packages.filter(function(p) { return !p.installed; }).map(function(p) { return p.name; });
 	},
 
+	// the warning before a package comes from Detour's own feed (not the firmware's repositories), and the action:
+	// install-deps adds the feed, then installs (or install/upgrade, the feed being there already)
+	depsWarning: function(c, site) {
+		const pk = (c.from_deps && c.from_deps.length ? c.from_deps : this.installSet(c)).join(', ');
+		return [
+			E('p', {}, _('The repositories of this firmware do not have %s. Detour can install it from its own feed:').format(pk)),
+			E('p', {}, E('code', {}, site || 'https://b1ays.github.io/detour-dependencies-feed')),
+			E('ul', {}, [
+				E('li', {}, _("These are builds of the Detour project from the programs' sources, not packages of OpenWrt or of your firmware's maker: neither checks nor supports them.")),
+				E('li', {}, _('The feed is added to the package manager and stays: the packages from it get their updates there.')),
+				E('li', {}, _("The firmware's own packages come first: when its repositories get the package, the next update takes theirs.")),
+				c.id == 'awg' ? E('li', {}, _('Only the tools come from there: the kernel module kmod-amneziawg must come from the firmware.')) : ''
+			])
+		];
+	},
+
+	runDeps: function(c, site, action) {
+		const self = this;
+		const name = this.title(c.id);
+		const go = E('button', { 'class': 'btn cbi-button-action', 'click': function() {
+			ui.hideModal();
+			self.run(action || 'install-deps', self.installSet(c), _('Installing %s').format(name));
+		} }, _('Install from Detour\'s feed'));
+		ui.showModal(_('%s from Detour\'s feed').format(name), [
+			...this.depsWarning(c, site),
+			E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ', go ])
+		]);
+	},
+
 	// run an action and follow it in a dialog; resolves with true when it went well. done(): what to do after
 	// (default: reload the page - an installed component changes what the pages offer)
 	run: function(action, packages, title, done) {
@@ -139,6 +168,13 @@ return baseclass.extend({
 			const c = ((r && r.components) || []).filter(function(x) { return x.id == id; })[0];
 			if (!c) return;
 			if (c.installed) { box.style.display = 'none'; return; }
+			if (!c.available && c.deps_offer && r.index_ts) {
+				dom.content(act, E('button', { 'class': 'btn cbi-button-action', 'click': function(ev) {
+					ev.preventDefault();
+					return self.runDeps(c, r.deps_site);
+				} }, _('Install %s from Detour\'s feed…').format(self.title(id))));
+				return;
+			}
 			if (!c.available) {
 				dom.content(act, E('span', { 'class': 'detour-muted' }, r.index_ts ? _('(the repositories of this firmware do not have it)')
 					: _('(the package list was never downloaded: Components → Update the list)')));
@@ -151,6 +187,8 @@ return baseclass.extend({
 			if (c.need) act.appendChild(E('span', { 'class': 'detour-muted' }, '(' + self.weight(c) + ') '));
 			act.appendChild(E('button', { 'class': 'btn cbi-button-action', 'click': function(ev) {
 				ev.preventDefault();
+				// from Detour's feed (added before): warned all the same
+				if (c.from_deps && c.from_deps.length) return self.runDeps(c, r.deps_site, 'install');
 				return self.run('install', self.installSet(c), _('Installing %s').format(self.title(id)));
 			} }, _('Install the component %s').format(self.title(id))));
 		};
