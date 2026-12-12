@@ -61,8 +61,16 @@ function when(t) {
 }
 function siteOf(x) { const d = pu.asciiDomain(String(x).trim().replace(/^https?:\/\//, '').replace(/[\/:].*$/, '')); return pu.isDomain(d) ? d : null; }
 
-function adsPolicy() { return uci.sections('detour', 'policy').filter(function(p) { return msg.isAds(p); })[0] || null; }
-function adsLists(pol) { return pol ? uci.sections('detour', 'list').filter(function(l) { return l.policy == pol['.name']; }) : []; }
+// uci.sections() of LuCI keeps an option that is unset but not yet saved (uci.get() does not): without it a list
+// switched off once (enabled '0') could not be switched on again, nor the last allowed site removed
+function sections(type) {
+	return uci.sections('detour', type).map(function(s) {
+		Object.keys(s).forEach(function(k) { if (k.charAt(0) != '.' && uci.get('detour', s['.name'], k) == null) delete s[k]; });
+		return s;
+	});
+}
+function adsPolicy() { return sections('policy').filter(function(p) { return msg.isAds(p); })[0] || null; }
+function adsLists(pol) { return pol ? sections('list').filter(function(l) { return l.policy == pol['.name']; }) : []; }
 function catOf(l) { return CATALOG.filter(function(c) { return arr(l.url)[0] == c.url; })[0] || null; }
 
 // the ad blocking policy, made on the first switch-on: a "Block" policy last in order (the order does not matter for
