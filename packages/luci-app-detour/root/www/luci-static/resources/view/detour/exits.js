@@ -47,6 +47,12 @@ const callWake = rpc.declare({ object: 'detour', method: 'exit_wake', params: [ 
 const callSubServers = rpc.declare({ object: 'detour', method: 'sub_servers', params: [ 'name' ] });
 const callSubServerInfo = rpc.declare({ object: 'detour', method: 'sub_server_info', params: [ 'name', 'index' ] });
 const callSubSelect = rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off', 'manual', 'rules' ] });
+const callGroupCreate = rpc.declare({ object: 'detour', method: 'group_create', params: [ 'name', 'label', 'members', 'strategy', 'interval' ] });
+const callGroupAdd = rpc.declare({ object: 'detour', method: 'group_add', params: [ 'group', 'name' ] });
+const callGroupUngroup = rpc.declare({ object: 'detour', method: 'group_ungroup', params: [ 'name' ] });
+const callGroupDrop = rpc.declare({ object: 'detour', method: 'group_drop', params: [ 'name' ] });
+const callGroupDissolve = rpc.declare({ object: 'detour', method: 'group_dissolve', params: [ 'name' ] });
+const callGroupSet = rpc.declare({ object: 'detour', method: 'group_set', params: [ 'name', 'strategy', 'interval', 'interrupt' ] });
 
 // AmneziaWG masking parameters (amneziawg-tools 3.1 names, network UCI options awg_*), with what they do
 const AWG = [
@@ -131,7 +137,8 @@ function wakeButton(x) {
 
 function kindText(x) {
 	return { 'wireguard': 'WireGuard', 'amneziawg': 'AmneziaWG', 'singbox': _('proxy (sing-box)'), 'xray': _('proxy (Xray)'),
-		'subscription': _('subscription'), 'trusttunnel': 'TrustTunnel' }[x.kind] || x.kind || '';
+		'subscription': _('subscription'), 'trusttunnel': 'TrustTunnel',
+		'composite': x.sub_engine == 'xray' ? _('group (Xray)') : _('group (sing-box)') }[x.kind] || x.kind || '';
 }
 
 // "VLESS · Reality · TCP · Vision", the masking word translated
@@ -316,8 +323,15 @@ return view.extend({
 			},
 			direct: [ _('Connect directly'), _('Its connections to its server go through the provider again, not through «%s».').format(d.via_label || d.via) ]
 		};
+		V.group_ok = d.check_ok ? _('Every member answers.') : _('Every member answers through the group: its servers work. The check address itself may not answer through it.');
+		V.group_part = _('Some members do not answer: the group uses the others. Check a member that does not answer to find out why.');
+		V.group_down = _('None of the members answers through the group.');
 		const box = E('div', { 'class': 'alert-message notice' });
-		const items = [ E('div', {}, V[d.verdict] || '') ];
+		const items = [ E('div', {}, d.member ? _('Its member «%s»: %s').format(d.member_label || d.member, V[d.verdict] || '') : (V[d.verdict] || '')) ];
+		if ((d.members || []).length) items.push(E('ul', {}, d.members.map(function(m) {
+			return E('li', {}, [ E('strong', {}, m.label || m.name), ': ', m.ok ? _('%d ms').format(m.ms || 0)
+				: (m.code == 'timeout' ? _('no answer (timed out)') : m.code == 'http' ? _('the check address gave an error page') : _('no answer')) ]);
+		})));
 		const acts = d.actions || [];
 		if (acts.length) {
 			const out = E('div');
@@ -328,7 +342,11 @@ return view.extend({
 					busy(ev.target, true);
 					out.replaceChildren(E('em', {}, _('Trying: the router applies it and checks the exit (up to a minute)…')));
 					return self.tryAction(x, a).then(function(r) {
-						if (r.state == 'kept') {
+						if (r.state == 'applied') {
+							out.replaceChildren(note(_('Applied: the group checks the member again within its check interval.'), 'success'));
+							window.setTimeout(function() { location.reload(); }, 2500);
+						}
+						else if (r.state == 'kept') {
 							out.replaceChildren(note(_('It works now (answer in %d ms): kept.').format(r.ms || 0), 'success'));
 							window.setTimeout(function() { location.reload(); }, 2500);
 						}
@@ -349,6 +367,10 @@ return view.extend({
 
 	// exit_try runs in the router (it outlives the page); the outcome is asked for every 2 s
 	tryAction: function(x, a) {
+		if (x.member_of) {
+			const p = (a.id == 'fragment') ? callSetFragment(x.name, true) : callSetVia(x.name, a.id == 'via' ? a.to : '');
+			return p.then(function(r) { return (!r || r.error) ? { state: 'error', error: (r && r.error) || null } : { state: 'applied' }; });
+		}
 		return callTry(x.name, a.id, a.to || '').then(function(r) {
 			if (!r || r.error) return { state: 'error', error: (r && r.error) || null };
 			const t0 = Date.now();
@@ -434,6 +456,8 @@ return view.extend({
 		Object.keys(by).forEach(function(n) {
 			const e = by[n];
 			if (n == x.name || e.via == x.name || e.kind == 'subscription') return;
+			// a member of a group: not through its own group, nor an exit that goes through it
+			if (x.member_of && (n == x.member_of || e.via == x.member_of)) return;
 			sel.appendChild(E('option', { 'value': n, 'selected': n == current ? '' : null }, _('through «%s»').format(e.label)));
 		});
 		return sel;
@@ -480,7 +504,7 @@ return view.extend({
 				row(_('Configuration'), cfg, _('The exit\'s settings as the engine sees them (%s). A wrong value stops the exit. Changed here, it wins over the fields above.').format(x.kind == 'xray' ? 'Xray outbound' : x.kind == 'trusttunnel' ? 'TrustTunnel' : 'sing-box outbound')) ])
 		], function(box) {
 			const jobs = [];
-			if (label.value.trim() && label.value.trim() != x.label) uci.set('detour', x.name, 'label', label.value.trim());
+			if (label.value.trim() && label.value.trim() != x.label) uci.set('detour', x.member_of ? x.engine : x.name, 'label', label.value.trim());
 			if ((via.value || '') != (x.via || '')) {
 				if (via.value) uci.set('detour', x.engine, 'via', via.value); else uci.unset('detour', x.engine, 'via');
 			}
@@ -537,6 +561,296 @@ return view.extend({
 			});
 			return applyUci().then(function() { return wf ? wf.after() : null; }).then(function() { return true; });
 		});
+	},
+
+	// --- groups (composite exits): the servers of several sing-box or Xray exits in one engine -----------------
+	// why an exit cannot join a group (null: it can); t: the group's engine
+	joinWhy: function(e, t, by) {
+		if (e.kind != 'singbox' && e.kind != 'xray') return _('only sing-box and Xray exits');
+		if (e.warp) return _('only sing-box and Xray exits');
+		if (t && e.kind != t) return t == 'xray' ? _('runs on sing-box, the group on Xray') : _('runs on Xray, the group on sing-box');
+		const riders = Object.keys(by).filter(function(n) { return by[n].via == e.name; });
+		if (riders.length) return _('«%s» connects through it').format(by[riders[0]].label);
+		return null;
+	},
+
+	// what joining these exits into the group does to the policies (exitui.migrate): each one on its place, the group
+	// once; a member's weight to the group only when it was alone there; a pin moves to the group
+	policyChanges: function(names, glabel, by) {
+		const lab = function(n) { return (by[n] || {}).label || n; };
+		const pinned = {};
+		((this.status || {}).policies || []).forEach(function(p) { if (p.pinned) pinned[p.name] = p.pinned; });
+		const items = [];
+		uci.sections('detour', 'policy').forEach(function(p) {
+			const ex = L.toArray(p.exit);
+			const had = ex.filter(function(n) { return names.indexOf(n) >= 0; });
+			if (!had.length) return;
+			const out = [];
+			ex.forEach(function(n) { const y = names.indexOf(n) >= 0 ? '\u0000' : n; if (out.indexOf(y) < 0) out.push(y); });
+			const after = out.map(function(n) { return n == '\u0000' ? glabel : lab(n); });
+			const notes = [];
+			const ws = L.toArray(p.exit_weight).filter(function(w) { return names.indexOf(w.split('=')[0]) >= 0; });
+			if (ws.length) notes.push(had.length == 1 ? _('its weight goes to the group') : _('the members\' weights are dropped'));
+			if (names.indexOf(pinned[p['.name']]) >= 0) notes.push(_('pinned to the group instead of «%s»').format(lab(pinned[p['.name']])));
+			items.push(E('li', {}, [ E('strong', {}, p.label || p['.name']), ': ', ex.map(lab).join(' → '), ' ⟶ ', after.join(' → '),
+				notes.length ? E('span', { 'class': 'detour-muted' }, ' (' + notes.join('; ') + ')') : '' ]));
+		});
+		return items.length ? [ E('div', {}, _('These policies change:')), E('ul', {}, items) ] : [ E('div', { 'class': 'detour-muted' }, _('No policy uses them: no policy changes.')) ];
+	},
+
+	strategyText: function(st) {
+		return { best: _('the fastest member'), round_robin: _('members in turn'), least_load: _('the least loaded member'), random: _('a member at random') }[st] || st;
+	},
+
+	strategySelect: function(t, cur) {
+		const sel = E('select', { 'class': 'cbi-input-select' });
+		[ 'best', 'round_robin', 'least_load', 'random' ].forEach(function(k) {
+			if (t != 'xray' && k != 'best') return;
+			sel.appendChild(E('option', { 'value': k, 'selected': k == (cur || 'best') ? '' : null }, this.strategyText(k)));
+		}, this);
+		return sel;
+	},
+
+	// a new group: the exits to join (one engine for all), its name, how it picks
+	groupDialog: function(by) {
+		const self = this;
+		const label = E('input', { 'class': 'cbi-input-text', 'placeholder': _('for example: Europe') });
+		const interval = E('input', { 'class': 'cbi-input-text', 'value': '30', 'size': 4 });
+		const stratBox = E('div');
+		const preview = E('div');
+		const boxes = [];
+		let engine = null;
+		const list = E('div', { 'class': 'detour-servers' });
+		const redraw = function() {
+			const picked = boxes.filter(function(b) { return b.cb.checked; });
+			engine = picked.length ? by[picked[0].name].kind : null;
+			boxes.forEach(function(b) {
+				const why = self.joinWhy(by[b.name], b.cb.checked ? null : engine, by);
+				b.cb.disabled = !!why && !b.cb.checked;
+				b.why.textContent = why ? ' · ' + why : '';
+			});
+			const cur = stratBox.firstChild ? stratBox.firstChild.value : 'best';
+			stratBox.replaceChildren(self.strategySelect(engine || 'singbox', cur));
+			preview.replaceChildren.apply(preview, picked.length ? self.policyChanges(picked.map(function(b) { return b.name; }), label.value.trim() || _('Group'), by) : []);
+		};
+		label.addEventListener('input', redraw);
+		Object.keys(by).forEach(function(n) {
+			const e = by[n];
+			// only what can join a group at all; one on the other engine stays, greyed out once the first is chosen
+			if (e.kind == 'subscription' || e.kind == 'composite' || self.joinWhy(e, null, by)) return;
+			const cb = E('input', { 'type': 'checkbox', 'change': redraw });
+			const why = E('span', { 'class': 'detour-muted' });
+			boxes.push({ name: n, cb: cb, why: why });
+			list.appendChild(E('label', { 'class': 'detour-server' }, [ cb, ' ', E('span', {}, [ E('strong', {}, e.label),
+				E('span', { 'class': 'detour-muted' }, ' ' + kindText(e) + (e.proto ? ' · ' + protoText(e.proto) : '') + (e.server ? ' · ' + e.server : '')), why ]) ]));
+		});
+		redraw();
+		modal(_('New group of exits'), [
+			E('div', { 'class': 'cbi-value-description' }, _('The servers of the chosen exits run in one engine: one process instead of several, and the group leaves a member that stops answering at its next check. For the policies it is one exit.')),
+			note(_('The chosen exits stop being exits of their own: in the policies the group takes their place. Their traffic is counted for the group as a whole. A member can be made an exit again later («Ungroup»).'), 'warning'),
+			row(_('Exits'), list, _('Two at least, all on one engine (sing-box or Xray). Not WireGuard, TrustTunnel or subscriptions.')),
+			row(_('Policies'), preview),
+			row(_('Name'), label, _('Shown in policies, on the overview and in notifications.')),
+			row(_('Which member'), stratBox, _('sing-box always takes the fastest member that answers; Xray can also share the connections among them.')),
+			row(_('Check every, s'), interval, _('How often the group checks each member (10…600). The engine leaves a dead member at its next check: shorter - faster, but more requests through every member.'))
+		], function() {
+			const members = boxes.filter(function(b) { return b.cb.checked; }).map(function(b) { return b.name; });
+			if (members.length < 2) throw new Error(_('Choose two exits at least'));
+			const iv = parseInt(interval.value, 10);
+			if (!(iv >= 10 && iv <= 600)) throw new Error(_('The check interval is 10…600 s'));
+			let name = 'grp', k = 1;
+			while (by[name] || uci.get('network', name)) name = 'grp' + (++k);
+			return callGroupCreate(name, label.value.trim() || _('Group'), members, stratBox.firstChild.value, iv).then(function(r) {
+				if (!r || r.error) throw new Error((r && r.error) || _('No answer from the router'));
+				location.reload();
+				return true;
+			});
+		}, _('Make the group'));
+	},
+
+	groupSettings: function(x) {
+		const label = this.labelField(x);
+		const strat = this.strategySelect(x.sub_engine, x.strategy);
+		const interval = E('input', { 'class': 'cbi-input-text', 'value': String(x.check_interval || 30), 'size': 4 });
+		const sb = x.sub_engine != 'xray';
+		const intr = E('input', { 'type': 'checkbox', 'checked': x.interrupt !== false ? '' : null });
+		modal(_('Group «%s»').format(x.label), [
+			row(_('Name'), label, _('Shown in policies, on the overview and in notifications.')),
+			row(_('Which member'), strat, x.sub_engine == 'xray' ? _('In turn, the least loaded, at random: among the members that answer.') : _('sing-box always takes the fastest member that answers.')),
+			row(_('Check every, s'), interval, _('How often the group checks each member (10…600).')),
+			sb ? row(_('On a switch'), E('label', {}, [ intr, ' ', _('close the connections through the member it leaves') ]),
+				_('They are opened anew through the next member at once. Off: a connection through a member that stopped answering hangs until the app gives up on it; but a switch to a faster member does not cut downloads.')) : ''
+		], function() {
+			const iv = parseInt(interval.value, 10);
+			if (!(iv >= 10 && iv <= 600)) throw new Error(_('The check interval is 10…600 s'));
+			const ion = sb ? (intr.checked ? 'on' : 'off') : '';
+			let p = Promise.resolve();
+			if (label.value.trim() && label.value.trim() != x.label) { uci.set('detour', x.name, 'label', label.value.trim()); p = uci.save(); }
+			return p.then(function() {
+				if (strat.value == x.strategy && iv == x.check_interval && (!sb || intr.checked == (x.interrupt !== false))) return dapply.apply();
+				return callGroupSet(x.name, strat.value, iv, ion).then(function(r) {
+					if (!r || r.error) throw new Error((r && r.error) || _('No answer from the router'));
+					return dapply.apply();
+				});
+			}).then(function() { return true; });
+		});
+	},
+
+	addMember: function(x, by) {
+		const self = this;
+		const sel = E('select', { 'class': 'cbi-input-select' });
+		Object.keys(by).forEach(function(n) {
+			const e = by[n];
+			if (e.kind == 'subscription' || e.kind == 'composite' || e.via == x.name) return;
+			if (self.joinWhy(e, x.sub_engine, by)) return;
+			sel.appendChild(E('option', { 'value': n }, e.label));
+		});
+		if (!sel.options.length) return ui.addNotification(null, E('p', _('No exit can join: it must run on the group\'s engine (%s) and not be one another exit connects through.').format(x.sub_engine == 'xray' ? 'Xray' : 'sing-box')), 'info');
+		const preview = E('div');
+		const upd = function() { preview.replaceChildren.apply(preview, self.policyChanges([ sel.value ], x.label, by)); };
+		sel.addEventListener('change', upd);
+		upd();
+		modal(_('Add to «%s»').format(x.label), [
+			row(_('Exit'), sel, _('It stops being an exit of its own: in the policies the group takes its place.')),
+			row(_('Policies'), preview)
+		], function() {
+			return callGroupAdd(x.name, sel.value).then(function(r) {
+				if (!r || r.error) throw new Error((r && r.error) || _('No answer from the router'));
+				location.reload();
+				return true;
+			});
+		});
+	},
+
+	confirmJob: function(title, text, btn, call) {
+		ui.showModal([ title ], [ E('p', {}, text), E('div', { 'class': 'right' }, [
+			E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ',
+			E('button', { 'class': 'btn cbi-button-negative', 'click': function(ev) {
+				busy(ev.target, true);
+				return call().then(function(r) {
+					ui.hideModal();
+					if (!r || r.error) ui.addNotification(null, E('p', (r && r.error) || _('No answer from the router')), 'danger');
+					else location.reload();
+				});
+			} }, btn) ]) ]);
+	},
+
+	renderGroup: function(x, by) {
+		const self = this;
+		const result = E('div', { 'class': 'detour-check' });
+		const ms = x.members || [];
+		const head = [];
+		head.push(E('div', {}, [ E('strong', {}, N_(ms.length, '%d member', '%d members').format(ms.length)),
+			' · ' + (x.sub_engine == 'xray' ? 'Xray' : 'sing-box') + ' · ' + this.strategyText(x.strategy) + ' · ' + _('checks every %d s').format(x.check_interval || 30) ]));
+		head.push(E('div', { 'class': 'detour-muted' }, _('Traffic is counted for the group as a whole, not by member.')));
+		const il = idleLine(x);
+		if (il) head.push(il);
+		const nowLine = E('div', {});
+		head.push(nowLine);
+
+		const group = 'pick-' + x.name;
+		const list = E('div', { 'class': 'detour-servers' });
+		const delays = [];
+		let idx = 0;
+		const pickRadio = function(key) {
+			return E('input', { 'type': 'radio', 'name': group, 'value': key, 'checked': ((x.pick || '') == key) ? '' : null, 'change': function() {
+				list.classList.add('spinning');
+				return callPick(x.name, key).then(function(res) {
+					if (!res || res.error) ui.addNotification(null, E('p', (res && res.error) || _('No answer from the router')), 'danger');
+					else x.pick = key || null;
+				}).finally(function() { list.classList.remove('spinning'); });
+			} });
+		};
+		list.appendChild(E('label', { 'class': 'detour-server' }, [ pickRadio(''), ' ', E('span', {}, [ E('strong', {}, _('Automatically')),
+			E('span', { 'class': 'detour-muted' }, ' ' + (x.sub_engine == 'xray' && x.strategy != 'best' ? this.strategyText(x.strategy) : _('the fastest member that answers'))) ]) ]));
+		ms.forEach(function(m) {
+			const i = m.enabled ? idx++ : null;
+			const mx = { name: m.name, label: m.label, kind: x.sub_engine, engine: m.name + '_eng', via: m.via, via_label: m.via_label, member_of: x.name, fragment: m.fragment };
+			const sub = [ protoText(m.proto), m.server ? m.server + (m.port ? ':' + m.port : '') : '' ];
+			if ((m.chain || []).length) sub.push(_('through %s').format(m.chain.slice().reverse().join(' → ')));
+			if (m.via) sub.push(_('connects through «%s»').format(m.via_label || m.via));
+			if (m.fragment) sub.push(_('TLS fragmentation'));
+			const label = E('label', { 'class': 'detour-server' }, [ pickRadio(m.name), ' ', E('span', {}, [ E('strong', {}, m.label),
+				E('span', { 'class': 'detour-muted' }, ' ' + sub.filter(function(t) { return t; }).join(' · ')) ]) ]);
+			const d = E('span', { 'class': 'detour-delay detour-muted' });
+			if (i != null) delays[i] = d;
+			const mres = E('div', { 'class': 'detour-check' });
+			const bCheck = E('button', { 'class': 'btn', 'title': _('A request through this member only; the group does not switch'), 'click': function(ev) {
+				ev.preventDefault();
+				busy(bCheck, true);
+				d.textContent = _('checking…');
+				return callSubCheck(x.name, i).then(function(res) {
+					d.classList.toggle('bad', !(res && res.ok));
+					d.textContent = (res && res.ok) ? _('%d ms').format(res.ms) : (res && res.code == 'timeout') ? _('no answer (timed out)') : _('no answer');
+					if (res && res.ok) return;
+					mres.replaceChildren(E('em', {}, _('Finding out why…')));
+					return L.resolveDefault(callDiag(m.name), null).then(function(dg) { mres.replaceChildren(self.diagNote(mx, dg)); });
+				}).finally(function() { busy(bCheck, false); });
+			} }, _('Check'));
+			const bEdit = E('button', { 'class': 'btn', 'click': function(ev) { ev.preventDefault(); self.editProxy(mx, by); } }, _('Edit'));
+			const bUngroup = E('button', { 'class': 'btn', 'title': _('Make it an exit of its own again (no policy takes it by itself)'), 'click': function(ev) {
+				ev.preventDefault();
+				self.confirmJob(_('Ungroup «%s»?').format(m.label), _('It becomes an exit of its own again. No policy uses it until you choose it there.'), _('Ungroup'),
+					function() { return callGroupUngroup(m.name); });
+			} }, _('Ungroup'));
+			const bDrop = E('button', { 'class': 'btn cbi-button-negative', 'click': function(ev) {
+				ev.preventDefault();
+				self.confirmJob(_('Remove «%s»?').format(m.label), _('The member and its server settings are removed from the group.'), _('Remove'),
+					function() { return callGroupDrop(m.name); });
+			} }, _('Remove'));
+			const row_ = [ label, d ];
+			if (i != null && !x.idle && x.sub_auto) row_.push(bCheck);
+			row_.push(bEdit);
+			if (ms.length > 1) row_.push(bUngroup, bDrop);
+			list.appendChild(E('div', { 'class': 'detour-server-row' }, row_));
+			list.appendChild(mres);
+		});
+		if (x.sub_auto && x.enabled && !x.idle) L.resolveDefault(callSubState(x.name), null).then(function(r) {
+			if (!r || r.error) return;
+			const live = ms.filter(function(m) { return m.enabled; });
+			const s = (r.now != null) ? live[r.now] : null;
+			if (s) nowLine.replaceChildren(E('span', { 'class': 'detour-now' }, _('Now: %s').format(s.label)),
+				r.delays[r.now] ? ' · ' + _('%d ms').format(r.delays[r.now]) : '');
+			Object.keys(r.delays || {}).forEach(function(k) {
+				const d = delays[+k];
+				if (!d) return;
+				const ms_ = r.delays[k];
+				d.classList.toggle('bad', !ms_);
+				d.textContent = (+k === r.now ? _('now') + ' · ' : '') + (ms_ ? _('%d ms').format(ms_) : _('no answer'));
+			});
+		});
+
+		const bCheck = E('button', { 'class': 'btn cbi-button-action', 'click': function(ev) {
+			const card = ev.currentTarget.closest('.detour-card');
+			busy(bCheck, true);
+			result.replaceChildren(E('em', {}, _('Checking…')));
+			return callCheck(x.name).then(function(r) {
+				const top = (r && r.ok) ? note(_('Works: answer in %d ms, the internet sees the address %s (%s).').format(r.ms, r.ip, r.loc), 'success')
+					: note((r && r.error) ? _('No answer through this exit (%s).').format(r.error) : _('No answer from the router'), 'warning');
+				result.replaceChildren(top, E('em', {}, _('Checking the members…')));
+				return L.resolveDefault(callDiag(x.name), null).then(function(d) { if (d) d.check_ok = !!(r && r.ok); result.replaceChildren(top, self.diagNote(x, d)); });
+			}).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
+		} }, _('Check'));
+		const bSpeed = this.speedButton(x, result);
+		const bAdd = E('button', { 'class': 'btn', 'click': function() { self.addMember(x, by); } }, _('Add an exit'));
+		const bEdit = E('button', { 'class': 'btn', 'click': function() { self.groupSettings(x); } }, _('Settings'));
+		const bDissolve = E('button', { 'class': 'btn', 'title': _('Every member becomes an exit of its own again, the group goes'), 'click': function() {
+			self.confirmJob(_('Ungroup «%s»?').format(x.label), _('Every member becomes an exit of its own again and the group is removed. Policies that use only this group are left without an exit until you choose its members there.'),
+				_('Ungroup all'), function() { return callGroupDissolve(x.name); });
+		} }, _('Ungroup all'));
+		const bRemove = E('button', { 'class': 'btn cbi-button-negative', 'click': function() {
+			self.confirmJob(_('Remove «%s»?').format(x.label), _('The group and all its members are removed. Policies that use only this group are left without an exit - their traffic is blocked until you choose another one.'),
+				_('Remove'), function() { return callRemove(x.name); });
+		} }, _('Remove'));
+
+		return E('div', { 'class': 'detour-card', 'data-exit': x.name }, [
+			E('div', { 'class': 'detour-card-head' }, [ E('span', { 'class': 'detour-card-title' }, x.label), ' ', stateBadge(x),
+				E('span', { 'class': 'detour-muted', 'title': _('Internal name: used in the configuration and the log') }, x.name) ]),
+			E('div', { 'class': 'detour-card-body' }, head),
+			E('details', { 'class': 'detour-details', 'open': '' }, [ E('summary', {}, _('Members and the choice')), list ]),
+			result,
+			E('div', { 'class': 'detour-actions detour-card-actions' }, (x.idle && x.enabled) ? [ wakeButton(x), bAdd, bEdit, bDissolve, bRemove ] : [ bCheck, bSpeed, bAdd, bEdit, bDissolve, bRemove ])
+		]);
 	},
 
 	// --- subscriptions -------------------------------------------------------------------------------
@@ -1009,7 +1323,10 @@ return view.extend({
 		const subState = {};
 		((data.status || {}).subscriptions || []).forEach(function(s) { subState[s.name] = s; });
 		const by = this.exitsBy(info);
-		const plain = info.exits.filter(function(x) { return x.kind != 'subscription' && !x.warp; });
+		this.status = data.status || {};
+		const plain = info.exits.filter(function(x) { return x.kind != 'subscription' && x.kind != 'composite' && !x.warp; });
+		const groups = info.exits.filter(function(x) { return x.kind == 'composite'; });
+		const joinable = plain.filter(function(x) { return !self.joinWhy(x, null, by); }).length;
 		const warps = info.exits.filter(function(x) { return x.warp; });
 		const subs = info.exits.filter(function(x) { return x.kind == 'subscription'; });
 		const done = function(text) { return self.refresh(text); };
@@ -1025,6 +1342,14 @@ return view.extend({
 						: E('div', { 'class': 'detour-result' }, E('em', {}, warps.length ? _('No other exits yet.') : _('No exits yet.')))
 				])
 			]),
+			(groups.length || joinable >= 2) ? E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, _('Groups of exits')),
+				E('div', { 'class': 'cbi-section-descr' }, _('Several sing-box or Xray exits in one engine: one process, the group leaves a member that stops answering at its next check, Xray can share the connections among the members.')),
+				E('div', { 'class': 'cbi-section-node detour-node' }, [
+					groups.length ? E('div', { 'class': 'detour-cards' }, groups.map(function(x) { return self.renderGroup(x, by); })) : '',
+					joinable >= 2 ? E('div', { 'class': 'detour-actions' }, E('button', { 'class': 'btn cbi-button-add', 'click': function() { self.groupDialog(by); } }, _('Group exits…'))) : ''
+				])
+			]) : '',
 			warps.length ? E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, 'Cloudflare WARP'),
 				E('div', { 'class': 'cbi-section-descr' }, _('Free Cloudflare tunnels. Each keeps a pool of checked addresses and moves to the next one by itself when its point is wrong (DME by default) or the tunnel stops.')),

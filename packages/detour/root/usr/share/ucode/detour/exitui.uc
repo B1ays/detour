@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import { cursor } from 'uci';
 import { run, log, PERSIST, RUN } from 'detour.core';
+import * as core from 'detour.core';
 import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 import * as wgconf from 'detour.wgconf';
@@ -107,6 +108,30 @@ function sub_of(c, name) {
 	return (m && c.get('detour', m[1]) == 'subscription') ? m[1] : null;
 }
 
+// a member of a composite exit: its engine section "<name>_eng" with option group; the group of a composite exit
+function member_eng(c, name) {
+	const e = (name ?? '') + '_eng';
+	return (c.get('detour', e) == 'engine' && c.get('detour', e, 'group')) ? e : null;
+}
+function comp_of(c, name) {
+	const e = engine_of(c, name);
+	return (e && c.get('detour', e, 'composite') == '1') ? e : null;
+}
+// the members of a composite exit, in their order, without secrets
+function members_of(c, name) {
+	const out = [];
+	c.foreach('detour', 'engine', function(m) {
+		if (m.group != name) return;
+		const o = outbounds_of(m.outbound)[0] ?? {};
+		const sv = server_of(o), t = tls_of(o);
+		const n = replace(m['.name'], /_eng$/, '');
+		push(out, { name: n, label: m.label ?? n, proto: summary(o), server: sv.server, port: sv.port, chain: links.chain_hosts(o),
+			via: m.via ?? null, via_label: m.via ? (c.get('detour', m.via, 'label') ?? m.via) : null, fragment: m.fragment == '1',
+			enabled: m.enabled != '0', tls_sni: t?.sni ?? null, udp: is_udp(o) });
+	});
+	return out;
+}
+
 export function info() {
 	const c = cursor(), out = [];
 	c.foreach('detour', 'exit', function(s) {
@@ -125,7 +150,19 @@ export function info() {
 			x.fragment = e.fragment == '1';
 			const outs = outbounds_of(e.outbound);
 			const sub = sub_of(c, n);
-			if (sub) {
+			if (e.composite == '1') {
+				// a composite exit: its members' servers in one engine (group_create)
+				x.kind = 'composite';
+				x.sub_engine = (e.type == 'xray') ? 'xray' : 'singbox';
+				x.strategy = e.strategy ?? 'best';
+				x.check_interval = int(e.check_interval ?? 30);
+				x.interrupt = e.interrupt !== false;
+				x.pick = e.pick ?? null;
+				x.members = members_of(c, n);
+				x.servers = map(x.members, (m) => ({ key: m.name, name: m.label, proto: m.proto, server: m.server, port: m.port, chain: m.chain, manual: false }));
+				x.sub_auto = !!engines.api_port(eng) && !e.pick;
+			}
+			else if (sub) {
 				x.sub_engine = x.kind;   // the engine that runs it now (the chosen one comes with the next update)
 				x.kind = 'subscription';
 				x.subscription = sub;
@@ -187,7 +224,7 @@ export function remove(name) {
 	c.foreach('detour', 'engine', function(s) {
 		if (s.via != name) return;
 		const x = replace(s['.name'], /_eng$/, '');
-		push(used_by, c.get('detour', x, 'label') ?? x);
+		push(used_by, s.label ?? c.get('detour', x, 'label') ?? x);
 	});
 	c.foreach('detour', 'exit', function(s) { if (s.via == name) push(used_by, s.label ?? s['.name']); });
 	if (length(used_by)) return { error: 'other exits connect through it: ' + join(', ', used_by) };
@@ -202,6 +239,14 @@ export function remove(name) {
 		const f = c.get('detour', eng, 'outbound');
 		if (f && index(f, PERSIST + '/engines/') == 0) fs.unlink(f);
 		c.delete('detour', eng);
+	}
+	// a composite exit: its members with it
+	const gone = [];
+	c.foreach('detour', 'engine', (m) => { if (m.group == name) push(gone, m['.name']); });
+	for (let m in gone) {
+		const f = c.get('detour', m, 'outbound');
+		if (f && index(f, PERSIST + '/engines/') == 0) fs.unlink(f);
+		c.delete('detour', m);
 	}
 	fs.unlink(engines.names_file(name));
 	fs.unlink(engines.all_file(name));
@@ -232,8 +277,13 @@ export function remove(name) {
 export function pick(name, key) {
 	const c = cursor();
 	const eng = engine_of(c, name);
-	if (!eng || !sub_of(c, name)) return { error: name + ' is not a subscription exit' };
-	if (key && length(key)) {
+	const comp = !!eng && c.get('detour', eng, 'composite') == '1';
+	if (!eng || (!sub_of(c, name) && !comp)) return { error: name + ' is not a subscription exit' };
+	if (comp && key && length(key)) {
+		if (c.get('detour', key + '_eng', 'group') != name) return { error: 'no such member in the group' };
+		c.set('detour', eng, 'pick', key);
+	}
+	else if (key && length(key)) {
 		const known = filter(info(), (x) => x.name == name)[0]?.servers ?? [];
 		if (!length(filter(known, (s) => s.key == key))) return { error: 'no such server in the subscription' };
 		c.set('detour', eng, 'pick', key);
@@ -391,6 +441,7 @@ export function outbound_set(name, text) {
 		o = n.outbound;
 	}
 	else if (xray ? !o.protocol : !o.type) return { error: xray ? 'an Xray outbound needs "protocol"' : 'a sing-box outbound needs "type"' };
+	if (c.get('detour', eng, 'composite') == '1') return { error: 'a group has no configuration of its own: edit its members' };
 	const f = c.get('detour', eng, 'outbound') ?? sprintf('%s/engines/%s.json', PERSIST, name);
 	fs.writefile(f + '.tmp', ''); fs.chmod(f + '.tmp', 0600);
 	fs.writefile(f + '.tmp', sprintf('%.J\n', o));
@@ -406,7 +457,10 @@ export function outbound_set(name, text) {
 export function set_link(name, link) {
 	const c = cursor();
 	const eng = engine_of(c, name);
-	if (!eng || sub_of(c, name)) return { error: 'only a proxy exit (not a subscription) can take a link' };
+	if (!eng || sub_of(c, name) || c.get('detour', eng, 'composite') == '1') return { error: 'only a proxy exit (not a subscription) can take a link' };
+	// a member of a group stays on the group's engine
+	const grp = c.get('detour', eng, 'group');
+	if (grp && match(trim(link ?? ''), /^tt:\/\//)) return { error: 'a member of a group runs on its engine: TrustTunnel cannot join' };
 	// a TrustTunnel link: the exit moves to its client
 	if (match(trim(link ?? ''), /^tt:\/\//)) {
 		const t = tt.parse_link(link);
@@ -428,6 +482,7 @@ export function set_link(name, link) {
 	const can = filter([ sb_why ? null : 'singbox', xr.error ? null : 'xray' ], (e) => e);
 	if (!length(can)) return { error: sb_why };
 	let et = (index(can, cur) >= 0) ? cur : can[0];
+	if (grp && et != cur) return { error: sprintf('a member of a group runs on its engine (%s): this link needs %s', cur, et) };
 	if (et != cur && !fs.access(et == 'xray' ? '/usr/bin/xray' : '/usr/bin/sing-box'))
 		return { error: (et == 'xray' ? 'xray-core' : 'sing-box') + ' is not installed' };
 	const ob = (et == 'xray') ? xr.xray : links.for_singbox(r.outbound);
@@ -446,9 +501,11 @@ export function set_link(name, link) {
 // when qrencode is installed. It holds the exit's keys: an admin's LuCI session only.
 export function export_exit(name) {
 	const c = cursor();
-	const x = c.get_all('detour', name);
-	if (x?.['.type'] != 'exit') return { error: 'no exit ' + (name ?? '') };
+	const me = member_eng(c, name);
+	const x = me ? { label: c.get('detour', me, 'label') } : c.get_all('detour', name);
+	if (!me && x?.['.type'] != 'exit') return { error: 'no exit ' + (name ?? '') };
 	if (sub_of(c, name)) return { error: 'a subscription is shared by its address, not server by server' };
+	if (!me && comp_of(c, name)) return { error: 'a group is shared member by member' };
 	const label = x.label ?? name;
 	// a file name from the label; a label in another alphabet leaves little of itself - then the exit's name
 	let safe = replace(replace(label, /[^A-Za-z0-9._-]+/g, '_'), /^_+|_+$/g, '');
@@ -496,7 +553,9 @@ export function via_of(c, name) {
 // take that exit's table (net.kernel_via: its mark on the tunnel)
 export function set_via(name, via) {
 	const c = cursor();
-	if (c.get('detour', name) != 'exit') return { error: 'no exit ' + name };
+	const grp = member_eng(c, name) ? c.get('detour', name + '_eng', 'group') : null;
+	if (!grp && c.get('detour', name) != 'exit') return { error: 'no exit ' + name };
+	if (!grp && comp_of(c, name)) return { error: 'a group connects through nothing: its members do, each its own way' };
 	const eng = engine_of(c, name);
 	const p = c.get('network', c.get('detour', name, 'iface') ?? name, 'proto');
 	const kernel = !eng && (p == 'wireguard' || p == 'amneziawg');
@@ -504,9 +563,11 @@ export function set_via(name, via) {
 	if (via) {
 		if (via == name || c.get('detour', via) != 'exit') return { error: 'via: "' + via + '" is not another exit' };
 		// no circle: the chosen exit must not ride this one, directly or further down
+		// a member: not through its own group either
+		if (grp && via == grp) return { error: 'a member cannot connect through its own group' };
 		for (let v = via, n = 0; v && n < 10; n++) {
 			v = via_of(c, v);
-			if (v == name) return { error: 'a circle: "' + via + '" already connects through this exit' };
+			if (v == name || (grp && v == grp)) return { error: 'a circle: "' + via + '" already connects through this exit' };
 		}
 		c.set('detour', eng ?? name, 'via', via);
 	}
@@ -521,13 +582,240 @@ export function set_via(name, via) {
 // cuts the connection by the server's name
 export function set_fragment(name, on) {
 	const c = cursor();
-	if (c.get('detour', name) != 'exit') return { error: 'no exit ' + name };
+	if (c.get('detour', name) != 'exit' && !member_eng(c, name)) return { error: 'no exit ' + name };
 	const eng = engine_of(c, name);
-	if (!eng) return { error: 'only an exit on an engine (sing-box, Xray, TrustTunnel) can fragment its hello' };
+	if (!eng || c.get('detour', eng, 'composite') == '1') return { error: 'only an exit on an engine (sing-box, Xray, TrustTunnel) can fragment its hello' };
 	if (on) c.set('detour', eng, 'fragment', '1');
 	else c.delete('detour', eng, 'fragment');
 	c.commit('detour');
 	run('/etc/init.d/detour reload');
 	log(sprintf('exit %s: TLS fragmentation %s', name, on ? 'on' : 'off'));
 	return { name, fragment: !!on };
+};
+
+// --- composite exits: the servers of several sing-box or Xray exits in one engine (one process instead of several;
+// the engine leaves a dead member at its next check; Xray balances among them too). The members stop being exits:
+// their engine sections stay ("<member>_eng", option group = the composite exit) with their server, via and
+// fragmentation; their exit, interface and zone go. Ungrouping makes a member an exit again.
+const as_list = (v) => (type(v) == 'array') ? v : (v ? [ v ] : []);
+
+// why an exit cannot join a group on engine t (null: it can); its engine type in *t when t is not given yet
+function join_why(c, n, t) {
+	if (c.get('detour', n) != 'exit') return sprintf('"%s" is not an exit', n);
+	const e = engine_of(c, n);
+	const et = e ? (c.get('detour', e, 'type') ?? 'singbox') : null;
+	if (et != 'singbox' && et != 'xray') return sprintf('%s: only sing-box and Xray exits make a group', c.get('detour', n, 'label') ?? n);
+	if (sub_of(c, n)) return sprintf('%s: a subscription cannot join a group', c.get('detour', n, 'label') ?? n);
+	if (c.get('detour', e, 'composite') == '1') return sprintf('%s: a group cannot join a group', c.get('detour', n, 'label') ?? n);
+	if (t && et != t) return sprintf('%s runs on %s, the group on %s: one engine for all', c.get('detour', n, 'label') ?? n, et, t);
+	if (length(outbounds_of(c.get('detour', e, 'outbound'))) != 1) return sprintf('%s: only an exit of one server joins a group', c.get('detour', n, 'label') ?? n);
+	return null;
+}
+function etype_of(c, n) { return c.get('detour', engine_of(c, n), 'type') ?? 'singbox'; }
+
+// exits and members that dial through one of these exits: their way would be gone
+function riders(c, names) {
+	const out = [];
+	c.foreach('detour', 'engine', function(s) {
+		if (index(names, s.via) < 0) return;
+		const x = replace(s['.name'], /_eng$/, '');
+		push(out, s.label ?? c.get('detour', x, 'label') ?? x);
+	});
+	c.foreach('detour', 'exit', (s) => { if (index(names, s.via) >= 0) push(out, s.label ?? s['.name']); });
+	return out;
+}
+
+// the policies take the group where they had a member (once, at the first member's place); a member's weight goes to
+// the group when it was the only member in that policy
+function migrate(c, names, group) {
+	// a policy pinned to one of them stays pinned - to the group (pins.json, by exit name; detourd reads it on reload)
+	const pins = core.read_json(PERSIST + '/pins.json') ?? {};
+	let pch = false;
+	for (let pol in keys(pins)) if (index(names, pins[pol]) >= 0) { pins[pol] = group; pch = true; }
+	if (pch) core.write_json(PERSIST + '/pins.json', pins);
+	c.foreach('detour', 'policy', function(p) {
+		const ex = as_list(p.exit);
+		const had = filter(ex, (x) => index(names, x) >= 0);
+		if (!length(had)) return;
+		const out = [];
+		for (let x in ex) { const y = (index(names, x) >= 0) ? group : x; if (index(out, y) < 0) push(out, y); }
+		c.set('detour', p['.name'], 'exit', out);
+		const ws = as_list(p.exit_weight);
+		if (length(ws)) {
+			const keep = [];
+			for (let w in ws) {
+				const m = match(w, /^([^=]+)=(.*)$/);
+				if (!m || index(names, m[1]) < 0) push(keep, w);
+				else if (length(had) == 1 && index(ex, group) < 0) push(keep, group + '=' + m[2]);
+			}
+			if (length(keep)) c.set('detour', p['.name'], 'exit_weight', keep); else c.delete('detour', p['.name'], 'exit_weight');
+		}
+	});
+}
+
+// an exit becomes a member: its engine section stays (renamed "<n>_eng" if it was not), the rest goes
+function absorb(c, n, group) {
+	let e = engine_of(c, n);
+	if (e != n + '_eng') { c.rename('detour', e, n + '_eng'); e = n + '_eng'; }
+	c.set('detour', e, 'group', group);
+	c.set('detour', e, 'label', c.get('detour', n, 'label') ?? n);
+	if (c.get('detour', n, 'enabled') == '0') c.set('detour', e, 'enabled', '0');
+	const iface = c.get('detour', n, 'iface') ?? n;
+	if (c.get('network', iface)) c.delete('network', iface);
+	c.foreach('firewall', 'zone', function(z) {
+		const nets = (type(z.network) == 'array') ? z.network : (z.network ? split(z.network, ' ') : []);
+		if (index(nets, iface) >= 0) c.set('firewall', z['.name'], 'network', filter(nets, (x) => x != iface));
+	});
+	c.delete('detour', n);
+	fs.unlink(engines.names_file(n)); fs.unlink(engines.all_file(n));
+}
+
+function warm_drop(names) {
+	const w = core.warm_list();
+	let ch = false;
+	for (let n in names) if (w[n]) { delete w[n]; ch = true; }
+	if (ch) core.write_json(core.WARM, w);
+}
+
+function check_group_opts(t, strategy, interval) {
+	if (!engines.XRAY_STRATEGY[strategy]) return 'strategy: best, round_robin, least_load or random';
+	if (t == 'singbox' && strategy != 'best') return 'sing-box only picks the best member (strategy best)';
+	if (!(interval >= 10 && interval <= 600)) return 'the check interval is 10..600 s';
+	return null;
+}
+
+// a new composite exit <name> of these exits (two at least, one engine)
+export function group_create(name, label, members, strategy, interval) {
+	const ne = engines.check_name(name);
+	if (ne) return { error: ne };
+	const c = cursor();
+	if (c.get('detour', name) || c.get('network', name) || c.get('detour', name + '_eng')) return { error: name + ' is already used' };
+	const ms = [];
+	for (let m in as_list(members)) if (index(ms, m) < 0) push(ms, m);
+	if (length(ms) < 2) return { error: 'a group needs two exits at least' };
+	let t = null;
+	for (let m in ms) {
+		const why = join_why(c, m, t);
+		if (why) return { error: why };
+		t ??= etype_of(c, m);
+	}
+	strategy ??= 'best';
+	interval = int(interval ?? 30);
+	const bad = check_group_opts(t, strategy, interval);
+	if (bad) return { error: bad };
+	const r = riders(c, ms);
+	if (length(r)) return { error: 'other exits connect through these: ' + join(', ', r) };
+	migrate(c, ms, name);
+	for (let m in ms) absorb(c, m, name);
+	c.commit('detour'); c.commit('network'); c.commit('firewall');
+	warm_drop(ms);
+	const x = engines.create_exit(name, null, null, label ?? name, null, t, { composite: '1', strategy, check_interval: '' + interval });
+	if (x.error) return x;
+	log(sprintf('group %s made of %s (%s, %s)', name, join(', ', ms), t, strategy));
+	return { name, members: ms, engine: t, exit_id: x.exit_id, device: x.device };
+};
+
+// one more exit into a group
+export function group_add(group, n) {
+	const c = cursor();
+	const ge = comp_of(c, group);
+	if (!ge) return { error: sprintf('"%s" is not a group', group) };
+	const why = join_why(c, n, c.get('detour', ge, 'type') ?? 'singbox');
+	if (why) return { error: why };
+	const r = riders(c, [ n ]);
+	if (length(r)) return { error: 'other exits connect through it: ' + join(', ', r) };
+	// not through the group itself, directly or further down
+	let v = via_of(c, n);
+	for (let k = 0; v && k < 10; k++) {
+		if (v == group) return { error: 'it connects through this group: a circle' };
+		v = via_of(c, v);
+	}
+	migrate(c, [ n ], group);
+	absorb(c, n, group);
+	c.commit('detour'); c.commit('network'); c.commit('firewall');
+	warm_drop([ n ]);
+	run('/etc/init.d/network reload; fw4 -q reload; /etc/init.d/detour reload');
+	log(sprintf('group %s: %s joined', group, n));
+	return { group, added: n };
+};
+
+function members_count(c, group) {
+	let k = 0;
+	c.foreach('detour', 'engine', (m) => { if (m.group == group) k++; });
+	return k;
+}
+
+// a member becomes an exit again (no policy takes it by itself: choose it where it is wanted)
+export function group_ungroup(member) {
+	const c = cursor();
+	const me = member_eng(c, member);
+	if (!me) return { error: sprintf('"%s" is not a member of a group', member) };
+	const group = c.get('detour', me, 'group');
+	if (members_count(c, group) < 2) return { error: 'the last member: remove the group, or ungroup it whole' };
+	if (c.get('detour', member) || c.get('network', member)) return { error: member + ' is already used' };
+	const m = c.get_all('detour', me);
+	c.delete('detour', me, 'group');
+	c.delete('detour', me, 'label');
+	if (c.get('detour', group + '_eng', 'pick') == member) c.delete('detour', group + '_eng', 'pick');
+	c.commit('detour');
+	const x = engines.create_exit(member, m.outbound, m.via, m.label ?? member, m.device ?? member + 'tun', m.type);
+	if (x.error) return x;
+	log(sprintf('group %s: %s is an exit again', group, member));
+	return { group, ungrouped: member, exit_id: x.exit_id };
+};
+
+// a member removed with its server
+export function group_drop(member) {
+	const c = cursor();
+	const me = member_eng(c, member);
+	if (!me) return { error: sprintf('"%s" is not a member of a group', member) };
+	const group = c.get('detour', me, 'group');
+	if (members_count(c, group) < 2) return { error: 'the last member: remove the group instead' };
+	const f = c.get('detour', me, 'outbound');
+	if (f && index(f, PERSIST + '/engines/') == 0) fs.unlink(f);
+	c.delete('detour', me);
+	if (c.get('detour', group + '_eng', 'pick') == member) c.delete('detour', group + '_eng', 'pick');
+	c.commit('detour');
+	run('/etc/init.d/detour reload');
+	log(sprintf('group %s: %s removed', group, member));
+	return { group, removed: member };
+};
+
+// every member an exit again, then the group goes
+export function group_dissolve(group) {
+	const c = cursor();
+	if (!comp_of(c, group)) return { error: sprintf('"%s" is not a group', group) };
+	const ms = [];
+	c.foreach('detour', 'engine', (m) => { if (m.group == group) push(ms, replace(m['.name'], /_eng$/, '')); });
+	for (let m in ms) if (c.get('detour', m) || c.get('network', m)) return { error: m + ' is already used' };
+	for (let m in ms) {
+		const me = m + '_eng', a = c.get_all('detour', me);
+		c.delete('detour', me, 'group'); c.delete('detour', me, 'label');
+		c.commit('detour');
+		const x = engines.create_exit(m, a.outbound, a.via, a.label ?? m, a.device ?? m + 'tun', a.type);
+		if (x.error) return { error: m + ': ' + x.error };
+	}
+	const r = remove(group);
+	if (r.error) return r;
+	log(sprintf('group %s dissolved: %s', group, join(', ', ms)));
+	return { group, dissolved: ms };
+};
+
+// a group's strategy, check interval and whether its connections through a member it leaves are closed (sing-box)
+export function group_set(group, strategy, interval, interrupt) {
+	const c = cursor();
+	const ge = comp_of(c, group);
+	if (!ge) return { error: sprintf('"%s" is not a group', group) };
+	strategy ??= c.get('detour', ge, 'strategy') ?? 'best';
+	interval = int(interval ?? c.get('detour', ge, 'check_interval') ?? 30);
+	const bad = check_group_opts(c.get('detour', ge, 'type') ?? 'singbox', strategy, interval);
+	if (bad) return { error: bad };
+	c.set('detour', ge, 'strategy', strategy);
+	c.set('detour', ge, 'check_interval', '' + interval);
+	if (interrupt == 'on') c.delete('detour', ge, 'interrupt');
+	else if (interrupt == 'off') c.set('detour', ge, 'interrupt', '0');
+	else if (interrupt != null) return { error: 'interrupt: on or off' };
+	c.commit('detour');
+	run('/etc/init.d/detour reload');
+	return { group, strategy, check_interval: interval, interrupt: c.get('detour', ge, 'interrupt') != '0' };
 };

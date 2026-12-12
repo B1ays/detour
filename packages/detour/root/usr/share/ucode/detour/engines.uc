@@ -56,7 +56,7 @@ export function write_outbound(name, outbound) {
 
 // engine (sing-box, or Xray for an Xray outbound) + netifd interface (proto none) + firewall zone + Detour exit,
 // for an existing outbound file
-export function create_exit(name, f, via, label, dev, etype) {
+export function create_exit(name, f, via, label, dev, etype, extra) {
 	const c = cursor();
 	dev ??= name + 'tun';
 	const used = {};
@@ -67,8 +67,9 @@ export function create_exit(name, f, via, label, dev, etype) {
 	c.set('detour', name + '_eng', 'engine');
 	c.set('detour', name + '_eng', 'type', etype ?? 'singbox');
 	c.set('detour', name + '_eng', 'device', dev);
-	c.set('detour', name + '_eng', 'outbound', f);
+	if (f) c.set('detour', name + '_eng', 'outbound', f);
 	if (via) c.set('detour', name + '_eng', 'via', via);
+	for (let k, v in extra ?? {}) if (v != null) c.set('detour', name + '_eng', k, v);
 	c.set('detour', name, 'exit');
 	c.set('detour', name, 'id', '' + id);
 	c.set('detour', name, 'iface', name);
@@ -112,10 +113,19 @@ export function list() {
 	// engines come and go. An engine without an exit keeps its position, away from the ids (1..250 -> 0..249)
 	const exit_id = {};
 	c.foreach('detour', 'exit', (x) => { exit_id[x.device ?? x.iface ?? x['.name']] = int(x.id); });
+	// a composite exit's members (option group = the composite exit): no engine of their own, their servers in its
+	const members = {};
+	c.foreach('detour', 'engine', function(s) {
+		if (!s.group) return;
+		let via_dev = null;
+		if (s.via) { const x = c.get_all('detour', s.via); if (x?.['.type'] == 'exit') via_dev = x.device ?? x.iface ?? s.via; }
+		push(members[s.group] ??= [], { name: s['.name'], exit: replace(s['.name'], /_eng$/, ''), label: s.label ?? replace(s['.name'], /_eng$/, ''),
+			type: s.type, outbound: s.outbound, via: s.via, via_dev, via_bad: !!s.via && !via_dev, fragment: s.fragment == '1', enabled: s.enabled != '0' });
+	});
 	c.foreach('detour', 'engine', function(s) {
 		i++;
 		const t = s.type;
-		if (!BIN[t]) return;
+		if (!BIN[t] || s.group) return;
 		// chain: the engine's own connections leave through another exit (e.g. VLESS over WARP)
 		let via_dev = null;
 		if (s.via) {
@@ -133,6 +143,11 @@ export function list() {
 			enabled: s.enabled != '0',
 			bind: s.bind,
 			installed: fs.access(bin_of(t)) ? true : false,
+			// a composite exit: its members' servers in one engine (exitui.group_create)
+			members: (s.composite == '1') ? filter(members[replace(s['.name'], /_eng$/, '')] ?? [], (m) => m.enabled) : null,
+			strategy: s.strategy ?? 'best',
+			check_interval: int(s.check_interval ?? 0) || null,
+			interrupt: s.interrupt != '0',
 		});
 	});
 	return out;
@@ -180,6 +195,19 @@ export function api_info(engine) {
 
 function read_outbound(e) {
 	if (e.given) return { o: e.given, all: [ e.given ] };   // test(): an outbound not written anywhere yet
+	// a composite exit: the first (only) server of each member, in their order
+	if (type(e.members) == 'array') {
+		if (!length(e.members)) return { error: 'a composite exit without members' };
+		const all = [];
+		for (let m in e.members) {
+			if (m.type != e.type) return { error: sprintf('member %s runs on %s, the group on %s', m.exit, m.type, e.type) };
+			if (m.via_bad) return { error: sprintf('member %s: via "%s" is not an exit', m.exit, m.via) };
+			const r = read_outbound({ outbound: m.outbound });
+			if (r.error) return { error: sprintf('member %s: %s', m.exit, r.error) };
+			push(all, r.o);
+		}
+		return { o: all[0], all };
+	}
 	const s = e.outbound ? fs.readfile(e.outbound) : null;
 	if (!s) return { error: 'outbound file missing: ' + (e.outbound ?? '(not set)') };
 	let o;
@@ -239,6 +267,9 @@ export function with_fragment(o, on, xray) {
 	return { ...o, _chain: [ ...slice(ch, 0, k - 1), hop ] };
 };
 
+// a composite exit's strategies: sing-box has only "best" (urltest); Xray's balancer all of them
+export const XRAY_STRATEGY = { best: 'leastPing', round_robin: 'roundRobin', least_load: 'leastLoad', random: 'random' };
+
 export function render(e) {
 	const r = read_outbound(e);
 	if (r.error) return r;
@@ -257,10 +288,17 @@ export function render(e) {
 	// in LuCI (option pick = its key): only that one; a key that is gone after an update falls back to the group
 	let all = r.all;
 	let names = [];
-	if (e.pick || length(all) > 1) try { names = json(fs.readfile(names_file(replace(e.name, /_eng$/, ''))) ?? '[]'); } catch (x) { }
+	// per server: the device it dials through and its TLS fragmentation - a composite exit's members each their own,
+	// a subscription's servers all the engine's
+	const comp = type(e.members) == 'array';
+	let vdev = map(all, (x, i) => comp ? e.members[i].via_dev : e.via_dev);
+	let frag = map(all, (x, i) => comp ? e.members[i].fragment : e.fragment);
+	if (comp) names = map(e.members, (m) => m.label);
+	else if (e.pick || length(all) > 1) try { names = json(fs.readfile(names_file(replace(e.name, /_eng$/, ''))) ?? '[]'); } catch (x) { }
 	if (e.pick) {
-		const hit = filter(map(all, (x, i) => [ x, i ]), (p) => server_key(p[0], names[p[1]]) == e.pick);
-		if (length(hit)) all = [ hit[0][0] ];
+		// a composite exit's member by its name, a subscription's server by its key
+		const hit = filter(map(all, (x, i) => [ x, i ]), (p) => comp ? e.members[p[1]].exit == e.pick : server_key(p[0], names[p[1]]) == e.pick);
+		if (length(hit)) { const k = hit[0][1]; all = [ hit[0][0] ]; vdev = [ vdev[k] ]; frag = [ frag[k] ]; }
 	}
 	const group = length(all) > 1;
 	// servers only by hand (the subscription's list manual) or left out by its rules (autorules.uc): out of the
@@ -268,12 +306,15 @@ export function render(e) {
 	// that): all of them
 	const sm = match(e.name ?? '', /^(.+)_sub_eng$/);
 	let auto = map(all, () => true);
-	if (group && sm) auto = autorules.auto_flags(cursor().get_all('detour', sm[1]), all, names, map(all, (x, i) => server_key(x, names[i])));
+	if (group && sm && !comp) auto = autorules.auto_flags(cursor().get_all('detour', sm[1]), all, names, map(all, (x, i) => server_key(x, names[i])));
 	if (!length(filter(auto, (v) => v))) auto = map(all, () => true);
 	// Xray's selectors match the start of a tag ("s1" takes "s10" too): its tags all of one length (s01..s12)
 	const width = length('' + length(all));
 	const xtag = (i) => { let n = '' + (i + 1); while (length(n) < width) n = '0' + n; return 's' + n; };
 	const url = cursor().get('detour', 'main', 'urltest_url') ?? 'https://www.gstatic.com/generate_204';
+	// how often the group checks its servers: the engine leaves a dead one only at its next check (measured: ~ one
+	// interval, both engines). A composite exit: its option (30 s by default); a subscription (up to 100 servers): 60 s
+	const every = sprintf('%ds', comp ? (e.check_interval ?? 30) : 60);
 	const api = group ? api_conf(e) : null;
 	if (!group) fs.unlink(api_file(e.name));   // no group, no API: LuCI then knows there is nothing to ask
 	let cfg;
@@ -284,15 +325,20 @@ export function render(e) {
 		const outs = [], hops = [];
 		for (let i, x0 in all) {
 			// what only Xray reads (links.uc "_x") is an error to sing-box
-			const ex = links.chain_expand(with_fragment(links.for_singbox(x0), e.fragment, false), group ? sprintf('s%d', i + 1) : 'out', sprintf('c%d', i + 1));
+			const ex = links.chain_expand(with_fragment(links.for_singbox(x0), frag[i], false), group ? sprintf('s%d', i + 1) : 'out', sprintf('c%d', i + 1));
 			const d = ex[length(ex) - 1];
 			d.routing_mark = M_UNDERLAY;
-			if (e.via_dev) d.bind_interface = e.via_dev;
+			if (vdev[i]) d.bind_interface = vdev[i];
 			push(outs, ex[0]);
 			for (let k = 1; k < length(ex); k++) push(hops, ex[k]);
 		}
-		if (group)
-			push(outs, { type: 'urltest', tag: 'out', outbounds: map(filter(outs, (x, i) => auto[i]), (x) => x.tag), url, interval: '3m', tolerance: 100 });
+		if (group) {
+			const ut = { type: 'urltest', tag: 'out', outbounds: map(filter(outs, (x, i) => auto[i]), (x) => x.tag), url, interval: every, tolerance: 100 };
+			// a group: the connections through the member it leaves are closed at once - the apps open them anew
+			// through the next one; else they hang on a dead server until their own timeout
+			if (comp && e.interrupt !== false) ut.interrupt_exist_connections = true;
+			push(outs, ut);
+		}
 		cfg = {
 			log: { level: 'warn' },
 			inbounds: [ { type: 'tun', tag: 'tun-in', interface_name: e.device,
@@ -316,12 +362,12 @@ export function render(e) {
 		// are "c<N>-<k>": the balancer and the observatory take every tag that starts with one of theirs ("s1")
 		const outs = [], hops = [];
 		for (let i, x0 in all) {
-			const ex = links.chain_expand(with_fragment(x0, e.fragment, true), group ? xtag(i) : 'out', sprintf('c%d', i + 1));
+			const ex = links.chain_expand(with_fragment(x0, frag[i], true), group ? xtag(i) : 'out', sprintf('c%d', i + 1));
 			const d = ex[length(ex) - 1];
 			d.streamSettings ??= {};
 			d.streamSettings.sockopt ??= {};
 			d.streamSettings.sockopt.mark = M_UNDERLAY;
-			if (e.via_dev) d.streamSettings.sockopt.interface = e.via_dev;
+			if (vdev[i]) d.streamSettings.sockopt.interface = vdev[i];
 			push(outs, ex[0]);
 			for (let k = 1; k < length(ex); k++) push(hops, ex[k]);
 		}
@@ -334,9 +380,14 @@ export function render(e) {
 			// the observatory measures every server, the balancer takes the fastest that answers (the first
 			// while nothing has been measured); the tunnel's traffic goes to the balancer
 			const tags = map(filter(outs, (x, i) => auto[i]), (x) => x.tag);
-			cfg.observatory = { subjectSelector: tags, probeUrl: url, probeInterval: '3m', enableConcurrency: true };
+			// a composite exit's strategy: the fastest (leastPing), in turn, the least loaded (it reads the burst
+			// observatory: several samples a check), at random - the last three among the servers that answer
+			const st = comp ? (XRAY_STRATEGY[e.strategy] ?? 'leastPing') : 'leastPing';
+			if (st == 'leastLoad')
+				cfg.burstObservatory = { subjectSelector: tags, pingConfig: { destination: url, interval: every, sampling: 3, timeout: '5s' } };
+			else cfg.observatory = { subjectSelector: tags, probeUrl: url, probeInterval: every, enableConcurrency: true };
 			cfg.routing = {
-				balancers: [ { tag: 'out', selector: tags, strategy: { type: 'leastPing' }, fallbackTag: tags[0] } ],
+				balancers: [ { tag: 'out', selector: tags, strategy: { type: st }, fallbackTag: tags[0] } ],
 				rules: [ { type: 'field', inboundTag: [ 'tun-in' ], balancerTag: 'out' } ]
 			};
 			if (api) {

@@ -333,8 +333,13 @@ export function warm_list() {
 	return out;
 };
 export function mark_idle(cfg) {
-	const eng = {};
-	cursor().foreach('detour', 'engine', (s) => { eng[s.device ?? s['.name']] = { name: s['.name'], via: s.via }; });
+	const eng = {}, vias = {};
+	// a composite exit's members run in its engine: the exits they dial through are needed while it is
+	cursor().foreach('detour', 'engine', (s) => { if (s.group && s.via && s.enabled != '0') push(vias[s.group] ??= [], s.via); });
+	cursor().foreach('detour', 'engine', (s) => {
+		if (s.group) return;
+		eng[s.device ?? s['.name']] = { name: s['.name'], via: (s.composite == '1') ? (vias[replace(s['.name'], /_eng$/, '')] ?? []) : (s.via ? [ s.via ] : []) };
+	});
 	const warm = warm_list();
 	const need = {};
 	for (let p in cfg.policies) if (p.enabled && !p.block && !p.direct) for (let n in p.exits) need[n] = true;
@@ -342,8 +347,8 @@ export function mark_idle(cfg) {
 	for (let grew = true; grew;) {
 		grew = false;
 		for (let e in cfg.exits) {
-			const v = need[e.name] ? eng[e.device]?.via : null;
-			if (v && !need[v]) { need[v] = true; grew = true; }
+			for (let v in (need[e.name] ? eng[e.device]?.via : null) ?? [])
+				if (!need[v]) { need[v] = true; grew = true; }
 		}
 	}
 	for (let e in cfg.exits) {

@@ -1347,11 +1347,59 @@ function policy_of_addr(a) {
 	return null;
 }
 
+// A composite exit: each member checked through the group's check inbound (user sN: that member only, as
+// sub_check) - which of them answer. One member chosen by hand (or only one left): no group, that member's diagnosis.
+let diag_exit_ref = null;   // diag_exit, declared below (a name not declared yet must not be called from here)
+function diag_group(name, x, cb) {
+	const me = cfg.by_name[name];
+	if (me && !fs.access('/sys/class/net/' + me.device))
+		return cb({ group: true, verdict: fs.access('/dev/net/tun') ? 'nodev' : 'notun', members: [], actions: [] });
+	const ms = filter(x.members ?? [], (m) => m.enabled);
+	const a = engines.api_info(name + '_eng');
+	if (!a?.socks || length(ms) < 2) {
+		const one = x.pick ?? ms[0]?.name;
+		if (!one) return cb({ group: true, verdict: 'unknown', members: [], actions: [] });
+		return diag_exit_ref(one, (d) => cb({ ...d, group: true, member: one, member_label: filter(ms, (m) => m.name == one)[0]?.label ?? one }));
+	}
+	const url = cursor().get('detour', 'main', 'urltest_url') ?? 'https://www.gstatic.com/generate_204';
+	const f = sprintf('%s/gdiag-%s', core.RUN, name);
+	const jobs = [];
+	for (let i, m in ms) {
+		const k = sprintf('%s.%d', f, i);
+		fs.writefile(k + '.k', ''); fs.chmod(k + '.k', 0600);
+		fs.writefile(k + '.k', sprintf('proxy = "socks5h://127.0.0.1:%d"\nproxy-user = "s%d:%s"\nurl = "%s"\n', a.socks, i + 1, a.secret, replace(url, '"', '%22')));
+		push(jobs, sprintf("( curl -s -m 6 -K %s -o /dev/null -w '%%{http_code} %%{time_total}' > %s; echo \" $?\" >> %s )", core.shq(k + '.k'), core.shq(k), core.shq(k)));
+	}
+	uloop.process('/bin/sh', [ '-c', join(' & ', jobs) + ' & wait' ], {}, function() {
+		const res = [];
+		for (let i, m in ms) {
+			const k = sprintf('%s.%d', f, i);
+			const w = split(trim(replace(fs.readfile(k) ?? '', '\n', '')), / +/);
+			fs.unlink(k); fs.unlink(k + '.k');
+			const http = w[0] ?? '000', rc = int(w[2] ?? -1);
+			const ok = !!match(http, /^[23][0-9][0-9]$/);
+			push(res, { name: m.name, label: m.label, ok, ms: ok ? int(+(w[1] ?? 0) * 1000) : null,
+				code: ok ? null : match(http, /^[45]/) ? 'http' : (rc == 7) ? 'engine' : (rc == 28) ? 'timeout' : 'no_answer' });
+		}
+		const up = length(filter(res, (r) => r.ok));
+		const verdict = !up && length(filter(res, (r) => r.code == 'engine')) == length(res) ? 'nodev'
+			: up == length(res) ? 'group_ok' : up ? 'group_part' : 'group_down';
+		cb({ group: true, verdict, members: res, strategy: x.strategy, actions: [] });
+	});
+}
+
 function diag_exit(name, cb) {
 	const info = exitui.info();
-	const x = filter(info, (i) => i.name == name)[0];
+	let x = filter(info, (i) => i.name == name)[0];
+	// a member of a composite exit: diagnosed as an exit of its own (its server, its way) - the group's state for idle
+	let grp = null;
+	if (!x) for (let g in info) for (let m in g.members ?? []) if (m.name == name) {
+		grp = g;
+		x = { ...m, kind: g.sub_engine, engine: m.name + '_eng', member_of: g.name };
+	}
 	// not started (no policy uses it; the 10 minutes of "start for a check" are over): nothing ran to fail
-	if (cfg.by_name[name]?.idle) return cb({ verdict: 'idle', server: x?.server, port: x?.port, actions: [] });
+	if (cfg.by_name[grp?.name ?? name]?.idle) return cb({ verdict: 'idle', server: x?.server, port: x?.port, actions: [] });
+	if (x?.kind == 'composite') return diag_group(name, x, cb);
 	if (!x?.server || !x?.port) return cb({ verdict: 'unknown', actions: [] });
 	const me = cfg.by_name[name];
 	const kernel = index([ 'wireguard', 'amneziawg' ], x.kind) >= 0;
@@ -1362,9 +1410,9 @@ function diag_exit(name, cb) {
 	const cands = [];
 	const uc = cursor();
 	for (let e in cfg.exits) {
-		if (e.name == name || e.name == x.via || !healthy(e)) continue;
+		if (e.name == name || e.name == x.via || e.name == grp?.name || !healthy(e)) continue;
 		const ride = exitui.via_of(uc, e.name);
-		if (ride == name) continue;
+		if (ride == name || (grp && ride == grp.name)) continue;
 		push(cands, { e, chained: !!ride });
 	}
 	// the one to compare with (does the server answer elsewhere): a kernel tunnel first (see above)
@@ -1469,6 +1517,8 @@ function diag_exit(name, cb) {
 	});
 }
 
+diag_exit_ref = diag_exit;
+
 // the catalogue of list categories: the v2fly names as listed upstream (lists-update keeps them on flash; LuCI
 // uses its built-in catalogue when there are none yet)
 const V2NAMES = core.PERSIST + '/v2fly-names.txt';
@@ -1566,8 +1616,15 @@ function site_check(req) {
 }
 
 // a function: translated in the language set at the time of the message
-function verdict_text(v) {
+function verdict_text(v, d) {
+	if (v == 'group_part') {
+		const dead = map(filter(d?.members ?? [], (m) => !m.ok), (m) => watch.q(m.label ?? m.name));
+		return sprintf(_('some of its members do not answer: %s'), join(', ', dead));
+	}
+	if (d?.member && v != 'idle') return sprintf(_('its member %s: %s'), watch.q(d.member_label ?? d.member), verdict_text(v) ?? v);
 	return {
+		group_ok: _('all its members answer through it'),
+		group_down: _('none of its members answers'),
 		blocked: _("the server's address seems blocked by the provider: no answer directly, an answer through another exit"),
 		down: _('the server answers neither directly nor through another exit'),
 		silent: _('the server does not answer'),
@@ -1615,7 +1672,7 @@ function alerts() {
 		diag_exit(e.name, function(d) {
 			h.diag = false;
 			if (!h.down_at || h.told) return;   // it came back meanwhile
-			const why = verdict_text(d.verdict), act = action_text(d);
+			const why = verdict_text(d.verdict, d), act = action_text(d);
 			h.told = tell('exit_down', 'exit_down:' + e.name, sprintf(_('Exit %s stopped answering'), watch.q(e.label ?? e.name)) + (why ? ': ' + why : '') + (act ? '. ' + act : ''));
 		});
 	}
@@ -2166,6 +2223,18 @@ conn.publish('detour', logged({
 	rates:           { call: () => rates(), args: { ...S } },
 	rates_history:   { call: () => ({ every: RATE_STEP, samples: rate_hist }), args: { ...S } },
 	traffic:         { call: (req) => traffic.report(index([ 'day', 'days3', 'week', 'month', 'year' ], req.args.period) >= 0 ? req.args.period : 'day'), args: { period: '', ...S } },
+	// composite exits (exitui.group_*)
+	group_create:    { call: (req) => (type(req.args.members) == 'array' && length(req.args.members) >= 2)
+		? cli_job(req, [ 'group-create', req.args.name, length(req.args.label ?? '') ? req.args.label : '-', length(req.args.strategy ?? '') ? req.args.strategy : '-',
+			req.args.interval ? '' + int(req.args.interval) : '-', ...map(req.args.members, (m) => '' + m) ], true)
+		: { error: 'a group needs two exits at least' }, args: { name: '', label: '', members: [], strategy: '', interval: 0, ...S } },
+	group_add:       { call: (req) => cli_job(req, [ 'group-add', req.args.group, req.args.name ], true), args: { group: '', name: '', ...S } },
+	group_ungroup:   { call: (req) => cli_job(req, [ 'group-ungroup', req.args.name ], true), args: { name: '', ...S } },
+	group_drop:      { call: (req) => cli_job(req, [ 'group-drop', req.args.name ], true), args: { name: '', ...S } },
+	group_dissolve:  { call: (req) => cli_job(req, [ 'group-dissolve', req.args.name ], true), args: { name: '', ...S } },
+	group_set:       { call: (req) => cli_job(req, [ 'group-set', req.args.name, length(req.args.strategy ?? '') ? req.args.strategy : '-', req.args.interval ? '' + int(req.args.interval) : '-',
+			(req.args.interrupt == 'on' || req.args.interrupt == 'off') ? req.args.interrupt : '-' ], true),
+		args: { name: '', strategy: '', interval: 0, interrupt: '', ...S } },
 	exit_set_via:    { call: (req) => cli_job(req, [ 'exit-set-via', req.args.name, length(req.args.via ?? '') ? req.args.via : '-' ], true), args: { name: '', via: '', ...S } },
 	// LuCI "Components": the packages Detour uses; an action runs detached (see pkgs.uc), LuCI follows pkg_job
 	pkg_list:        { call: () => pkgs.list(), args: { ...S } },

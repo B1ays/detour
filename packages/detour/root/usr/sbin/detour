@@ -299,6 +299,22 @@ case 'exit-set-fragment': {
 	const r = exitui.set_fragment(ARGV[1], ARGV[2] == 'on');
 	printf('%.J\n', r); exit(r.error ? 1 : 0);
 }
+case 'group-create': {
+	// detour group-create <name> <label|-> <strategy|-> <interval|-> <exit> <exit>...: a composite exit of these exits
+	const d = (v) => (v && v != '-') ? v : null;
+	const r = exitui.group_create(ARGV[1], d(ARGV[2]), slice(ARGV, 5), d(ARGV[3]), d(ARGV[4]));
+	printf('%.J\n', r); exit(r.error ? 1 : 0);
+}
+case 'group-add': { const r = exitui.group_add(ARGV[1], ARGV[2]); printf('%.J\n', r); exit(r.error ? 1 : 0); }
+case 'group-ungroup': { const r = exitui.group_ungroup(ARGV[1]); printf('%.J\n', r); exit(r.error ? 1 : 0); }
+case 'group-drop': { const r = exitui.group_drop(ARGV[1]); printf('%.J\n', r); exit(r.error ? 1 : 0); }
+case 'group-dissolve': { const r = exitui.group_dissolve(ARGV[1]); printf('%.J\n', r); exit(r.error ? 1 : 0); }
+case 'group-set': {
+	// detour group-set <group> <strategy|-> <interval|-> [on|off: close the connections through a member it leaves]
+	const r = exitui.group_set(ARGV[1], (ARGV[2] && ARGV[2] != '-') ? ARGV[2] : null, (ARGV[3] && ARGV[3] != '-') ? ARGV[3] : null,
+		(ARGV[4] && ARGV[4] != '-') ? ARGV[4] : null);
+	printf('%.J\n', r); exit(r.error ? 1 : 0);
+}
 case 'exit-export': {
 	// detour exit-export <exit>: a share link or a .conf (with its keys), and a QR code (qrencode)
 	const r = exitui.export_exit(ARGV[1]);

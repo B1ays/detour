@@ -44,6 +44,7 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - **TrustTunnel** (AdGuard, HTTP/2 or HTTP/3) on the official `trusttunnel_client`: `tt://` links, `.toml` configs, the server's own subscription. The `trusttunnel-client` package comes from [Detour's dependencies feed](#detours-dependencies-feed).
 - Add from anything: share links, base64 lists, `wireguard://`, Amnezia `vpn://` keys, `.conf` files, sing-box/Xray JSON, Clash/Mihomo YAML.
 - VPN provider subscriptions: automatic or manual server choice, traffic and expiry info, custom User-Agent and HWID.
+- Exit groups: several proxy exits of one engine in one process (about 35 MB of memory saved per exit joined). The engine leaves a member that stops answering by itself, usually within one or two check intervals (30 s by default); Xray also shares the connections: in turn, the least loaded, at random.
 - Chains: an exit that connects to its server through another exit (`via`), WireGuard and AmneziaWG too.
 - One-click Cloudflare WARP: registration, AmneziaWG obfuscation (picked by itself when the provider cuts WARP), moving away from bad Cloudflare points of presence.
 - Export an exit as a link, a `.conf` file and a QR code; a speed test with a choice of the test file (Hetzner, Cloudflare, OVH, Leaseweb, Vultr, Scaleway, Selectel or your own), the downloads at once and the length.
@@ -193,7 +194,7 @@ On install and upgrade the package scripts set up cron jobs, reload the rules in
 | **Ads** | Ad blocking: the switch, the statistics (blocked requests by the hour or the day, the most blocked names, the devices), the lists (a catalogue, own lists, memory, the update interval), the allowed sites (as tags or a text box), the hosts Detour keeps out of the lists, the matches with the policies. |
 | **Devices** | Home network devices, how much they downloaded and uploaded in the period chosen, where their internet goes, DNS log. |
 | **Connections** | The open connections of the home network (updated in place every 5 s): device, where to, policy and exit, traffic; close one or all of a device's. "Failed": the sites that did not open (no answer, cut off at the start), into a policy in one click. |
-| **Exits** | Exits and subscriptions: check with diagnostics and a one-click fix, speed, export, editing. Adding through one field: a subscription address, a link, a key, a config or a file; WARP registration. |
+| **Exits** | Exits, exit groups and subscriptions: check with diagnostics and a one-click fix, speed, export, editing. Adding through one field: a subscription address, a link, a key, a config or a file; WARP registration. |
 | **Settings** | A screen of tiles, each opening its own page: «Routing» (exit checks, switching between exits, speed test, Detour rules), «DNS», «SOCKS5 proxy», «Notifications» (Telegram, ntfy), «Maintenance» (logs, traffic statistics, backup). |
 | **Components** | The packages Detour uses (sing-box, Xray, TrustTunnel, AmneziaWG, dnsproxy ...): install, update, remove - only these, never the rest of the firmware. Where a page needs one that is missing, it offers to install it. |
 
@@ -350,7 +351,10 @@ detour exit-export <exit>         # link or .conf and a QR code
 detour exit-set-via <exit> <other|->
 detour exit-info
 detour exit-remove <exit>
-detour exit-pick <exit> <key|->   # subscription server (- = automatic)
+detour exit-pick <exit> <key|->   # subscription server or group member (- = automatic)
+detour group-create <name> <label|-> <strategy|-> <interval|-> <exit>...  # an exit group
+detour group-add <group> <exit> | group-ungroup <member> | group-drop <member>
+detour group-dissolve <group> | group-set <group> <strategy|-> <interval|-> [on|off]
 
 detour sub-update [name]          # update a subscription (all without a name)
 detour sub-select <exit> '<json>' # a subscription's servers turned off: a JSON list of their keys ([] = all on)
