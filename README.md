@@ -37,14 +37,17 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - A VPN policy has an ordered list of exits: the first working one carries the traffic, with failover to the next and back.
 - Kill-switch: when none of a policy's exits works, its traffic is blocked. A policy can optionally be allowed to go directly instead.
 - Manual pinning of an exit to a policy.
+- When Detour's rules fail to load (a broken configuration, a fault at boot), the last working ones are loaded; when those fail too, optionally (`fail_closed`) the devices' internet is closed so that nothing leaves past the VPN, while the router itself stays reachable.
 
 **Exits**
 - WireGuard, AmneziaWG (including obfuscation) and VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC proxies on the **sing-box** or **Xray** engine (XHTTP and VLESS encryption are Xray-only).
+- **TrustTunnel** (AdGuard, HTTP/2 or HTTP/3) on the official `trusttunnel_client`: `tt://` links, `.toml` configs, the server's own subscription. The `trusttunnel-client` package is built for the router's architecture and is not in the public feed (see [Building from source](#building-from-source)).
 - Add from anything: share links, base64 lists, `wireguard://`, Amnezia `vpn://` keys, `.conf` files, sing-box/Xray JSON, Clash/Mihomo YAML.
 - VPN provider subscriptions: automatic or manual server choice, traffic and expiry info, custom User-Agent and HWID.
-- Chains: an exit that connects to its server through another exit (`via`).
-- One-click Cloudflare WARP: registration, AmneziaWG obfuscation, moving away from bad Cloudflare points of presence.
-- Export an exit as a link, a `.conf` file and a QR code; speed test; "why doesn't it work" diagnostics.
+- Chains: an exit that connects to its server through another exit (`via`), WireGuard and AmneziaWG too.
+- One-click Cloudflare WARP: registration, AmneziaWG obfuscation (picked by itself when the provider cuts WARP), moving away from bad Cloudflare points of presence.
+- Export an exit as a link, a `.conf` file and a QR code; a speed test with a choice of the test file (Hetzner, Cloudflare, OVH, Leaseweb, Vultr, Scaleway, Selectel or your own), the downloads at once and the length.
+- "Why doesn't it work" diagnostics: the server's address blocked, DPI cutting by the server's name, any TLS cut, the exit it rides down, a stale WireGuard handshake, Detour's own kill-switch. And what may help, in one click: TLS fragmentation of the hello, connecting through another exit (up to three, the server tested through each beforehand) or directly; the change is checked for up to 45 s and put back when it did not help.
 
 **Lists**
 - Ready-made [v2fly](https://github.com/v2fly/domain-list-community) and [runetfreedom](https://github.com/runetfreedom/russia-blocked-geosite) categories, any URL or file.
@@ -71,7 +74,7 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - **Traffic:** per device and per exit, through the VPN and directly, for a day, 3, 7 and 30 days, and 12 months.
 
 **Other**
-- The router's own DNS: through a tunnel with an encrypted fallback (DoH/DoT/DoQ), or always encrypted. The names of the proxy exits' servers are looked up outside the tunnels they carry, by the encrypted servers in both modes (dnsproxy goes direct, so the engines need no tunnel to find their servers): the provider does not see which VPN servers the router asks for (without dnsproxy installed: the provider's DNS). While none of the encrypted servers answers (checked every 30 s) the router asks the provider's DNS - through the tunnel, only for those names - and goes back to them once one answers (`dns_plain_fallback '0'`: stays without DNS; then where DoH is blocked the proxy exits cannot start). The main encrypted servers are asked at once; spare ones only when none of the main ones answers. A server can take only some zones (a home or work network's names: they go to it alone, local addresses allowed, never to the provider or the other servers) or all names but some. Detour does not edit /etc/config/dhcp: dnsmasq gets `no-resolv` and its upstreams from Detour's own files in its conf-dir (`detour.conf`, `.detour.servers`), gone with the package.
+- The router's own DNS: through a tunnel with an encrypted fallback (DoH/DoT/DoQ), or always encrypted. The names of the proxy exits' servers are looked up outside the tunnels they carry, by the encrypted servers in both modes (dnsproxy goes direct, so the engines need no tunnel to find their servers): the provider does not see which VPN servers the router asks for. So it is for the server of an exit that rides another exit too; without dnsproxy, or while the encrypted servers are silent, open DNS is used for these names only when allowed (`dns_plain_fallback`), else the names wait and the errors say why. While none of the encrypted servers answers (checked every 30 s) the router asks the provider's DNS - through the tunnel, only for those names - and goes back to them once one answers (`dns_plain_fallback '0'`: stays without DNS; then where DoH is blocked the proxy exits cannot start). The main encrypted servers are asked at once; spare ones only when none of the main ones answers. A server can take only some zones (a home or work network's names: they go to it alone, local addresses allowed, never to the provider or the other servers) or all names but some. Detour does not edit /etc/config/dhcp: dnsmasq gets `no-resolv` and its upstreams from Detour's own files in its conf-dir (`detour.conf`, `.detour.servers`), gone with the package.
 - Devices' DNS: port 53 is answered by the router, DoT/DoQ (853) is refused, and, when `doh_block` is on (off by default), so is DNS over HTTPS of the known public resolvers (`/usr/share/detour/doh.txt`: their names answer "no such name", their own addresses refuse port 443; Firefox turns its DoH off by itself). A DNS server of the home network (Pi-hole on another subnet of the router) is left alone; `dns_ifs` adds interfaces such as tailscale0.
 - A SOCKS5 proxy on the router for apps that take one (sing-box or Xray): its traffic by the policies or all through one policy, with its failover and kill-switch; only on the home networks, an optional login.
 - Notifications through Telegram, ntfy (ntfy.sh or your own server) or both, 11 event types, in English or Russian, queued while the service is unreachable.
@@ -122,6 +125,7 @@ flowchart LR
 | `luci-app-detour` | for the web interface | LuCI pages. |
 | `sing-box` | for proxy exits and subscriptions | Proxy engine. |
 | `xray-core` | for Xray exits and subscriptions | Second engine (XHTTP, Xray configs, `vpn://` keys). |
+| `trusttunnel-client` | for TrustTunnel exits | The official TrustTunnel client (AdGuard). Not in the OpenWrt repositories: built from this repository. |
 | `kmod-amneziawg`, `amneziawg-tools` | for AmneziaWG and WARP obfuscation | Kernel module and tools. |
 | `dnsproxy` | only for encrypted DNS | DoH/DoT/DoQ resolver. DNS through the tunnel works on dnsmasq alone; dnsproxy only encrypts its fallback while the exits are down. |
 | `ucode-mod-zlib` | for `vpn://` keys | Key decompression. |
@@ -129,7 +133,7 @@ flowchart LR
 | `tcpdump-mini` | for the DNS log and the site names of Connections | Capturing a device's DNS queries; the names behind the addresses on the Connections page: the DNS answers the devices get, read all the time into memory (`conn_names 'page'`: only while the page is open, `'off'`: never); the ad blocking statistics (read while blocking is on, whatever `conn_names` says). |
 | `luci-plugin-2fa` | optional | Two-factor LuCI login. |
 
-If your firmware's repositories lack `xray-core` or `dnsproxy`, they can be built from this repository: the packages contain the official release binaries for `aarch64_cortex-a73`, verified by checksum.
+If your firmware's repositories lack `xray-core` or `dnsproxy`, they can be built from this repository: the packages contain the official release binaries for `aarch64_cortex-a73`, verified by checksum. `trusttunnel-client` (aarch64 and x86_64) is built the same way - the OpenWrt repositories do not have it. These packages are not in the public feed.
 
 ## Installation
 
@@ -181,15 +185,15 @@ On install and upgrade the package scripts set up cron jobs, reload the rules in
 
 | Page | What it has |
 |---|---|
-| **Overview** | The setup wizard while nothing is set up (an exit from a subscription or a link → services as tiles: everything blocked in Russia, YouTube, Telegram, Discord, Meta, X, AI services → the router's DNS → a review; it makes one policy «Through VPN»; run again from the «Setup wizard» button it adds to it). VPN switch, external address directly and through the exits (hidden until the eye is clicked; an exit whose name says another country than it comes out in is pointed out), configuration errors, the system check; a chart in two modes - the speed now and the traffic statistics of a period (today ... 12 months); traffic by exit, state of the exits, event log. |
-| **Routing** | Policies in check order: each with its state, type, what it holds and what it does now (the exit in use, no exit working, a list that did not update), then «Everything else» - what goes directly. One «Add policy» button, its type chosen in the dialog; the order with the arrows (on a phone, in the «Change the order» mode). Memory for lists; lists whose policy is gone. Last, the site check: where an address goes and why, whether it opens. |
-| **A policy's page** (`…/policies/<name>`) | Its settings (name, exits with their state and delay, pinning an exit, what happens when they fail), what goes through it (sites, addresses, ports as tags, or a text box for many at once; devices, networks) and its lists: ready-made categories, the catalogue, any URL or file. Applied with the page's own buttons; leaving with changes not saved is asked. |
+| **Overview** | The setup wizard while nothing is set up (an exit from a subscription or a link → services as tiles: everything blocked in Russia, YouTube, Telegram, Discord, Meta, X, AI services → the router's DNS → a review; it makes one policy «Through VPN»; run again from the «Setup wizard» button it adds to it). VPN switch, external address directly and through the exits (hidden until the eye is clicked; an exit whose name says another country than it comes out in is pointed out), configuration errors, the system check; a chart in the modes «Speed» (now), «Traffic» (a period: today ... 12 months) and «Exits» (the exits' checks); traffic by exit, state of the exits (the active first), event log. |
+| **Routing** | Policies in check order: each with its state, type, what it holds and what it does now (the exit in use, no exit working, a list that did not update), then «Everything else» - what goes directly. One «Add policy» button, its type chosen in the dialog; the order by dragging the ☰ handle (mouse, finger or keyboard) or with the arrows. Memory for lists; lists whose policy is gone. Last, the site check: where an address goes and why, whether it opens. |
+| **A policy's page** (`…/policies/<name>`) | Its settings (name, exits with their state and delay - reordered by dragging, pinning an exit, what happens when they fail), what goes through it (sites, addresses, ports as tags, or a text box for many at once; devices, networks) and its lists: ready-made categories, the catalogue, any URL or file. Applied with the page's own buttons; leaving with changes not saved is asked. |
 | **Ads** | Ad blocking: the switch, the statistics (blocked requests by the hour or the day, the most blocked names, the devices), the lists (a catalogue, own lists, memory, the update interval), the allowed sites (as tags or a text box), the hosts Detour keeps out of the lists, the matches with the policies. |
 | **Devices** | Home network devices, how much they downloaded and uploaded in the period chosen, where their internet goes, DNS log. |
-| **Connections** | The open connections of the home network: device, where to, policy and exit, traffic; close one or all of a device's. "Failed": the sites that did not open (no answer, cut off at the start), into a policy in one click. |
-| **Exits** | Exits and subscriptions: check, speed, export, editing. Adding through one field: a subscription address, a link, a key, a config or a file; WARP registration. |
-| **Settings** | Check frequency, router DNS, the SOCKS5 proxy, notifications (Telegram, ntfy), logs; last, the backup: saving and restoring Detour's settings. |
-| **Components** | The packages Detour uses (sing-box, Xray, AmneziaWG, dnsproxy ...): install, update, remove - only these, never the rest of the firmware. Where a page needs one that is missing, it offers to install it. |
+| **Connections** | The open connections of the home network (updated in place every 5 s): device, where to, policy and exit, traffic; close one or all of a device's. "Failed": the sites that did not open (no answer, cut off at the start), into a policy in one click. |
+| **Exits** | Exits and subscriptions: check with diagnostics and a one-click fix, speed, export, editing. Adding through one field: a subscription address, a link, a key, a config or a file; WARP registration. |
+| **Settings** | A screen of tiles, each opening its own page: «Routing» (exit checks, switching between exits, speed test, Detour rules), «DNS», «SOCKS5 proxy», «Notifications» (Telegram, ntfy), «Maintenance» (logs, traffic statistics, backup). |
+| **Components** | The packages Detour uses (sing-box, Xray, TrustTunnel, AmneziaWG, dnsproxy ...): install, update, remove - only these, never the rest of the firmware. Where a page needs one that is missing, it offers to install it. |
 
 Access is split into two ACL groups: `luci-app-detour` grants only viewing the state (Overview), `luci-app-detour-admin` grants the settings (including keys and tokens), the DNS log, backups and every action.
 
@@ -372,7 +376,8 @@ The daemon is also available over ubus: `ubus call detour status`.
 │  ├─ detour/              core: routing, daemon, command line
 │  ├─ luci-app-detour/     web interface, access rights, translation
 │  ├─ xray-core/           Xray for firmware without it in the repositories
-│  └─ dnsproxy/            dnsproxy for firmware without it in the repositories
+│  ├─ dnsproxy/            dnsproxy for firmware without it in the repositories
+│  └─ trusttunnel-client/  the TrustTunnel client for TrustTunnel exits
 ├─ tools/                  feed build, translation, category catalogue, the release page
 ├─ tests/
 │  ├─ lab/                 acceptance tests (run on a test router)
@@ -430,7 +435,7 @@ The result is in `feed/`: the signed index `packages.adb`, the `*.apk` packages 
 
 - A package's version comes from its `control` (`version=0.1.0-rN`).
 - The build first runs `tools/check-ui.sh` on the LuCI pages: a page gets its data by name (`pdata.all({ status: … })` from `detour/data.js`), never by position (`data[1]`, `Promise.all`), and its syntax is checked where node is installed.
-- `xray-core` and `dnsproxy` download the official release of the version in `control` at build time and verify its SHA-256. Archives are cached in `build/`; binaries are not stored in git.
+- `xray-core`, `dnsproxy` and `trusttunnel-client` download the official release of the version in `control` at build time and verify its SHA-256. Archives are cached in `build/`; binaries are not stored in git.
 - Translations are built from `po/*/*.po`, which needs `po2lmo` (built once by `tools/build-po2lmo.sh`).
 - The geo category catalogue is rebuilt with `python tools/geo-catalog.py packages/luci-app-detour/root/www/luci-static/resources/detour/geo-catalog.json`.
 
@@ -533,6 +538,7 @@ cat /tmp/detour/engines.err                   # engine errors
 | Symptom | What to check |
 |---|---|
 | A site in a policy does not open | Whether the exit works ("Check" on the Exits page). If every exit of the policy is down, that is the kill-switch. |
+| An exit does not work | "Check" on the Exits page: on a failure Detour names the cause and offers a one-click fix; `ubus call detour exit_diag '{"name":"<exit>"}'`. |
 | A site goes directly although it should go through the VPN | The device uses DNS bypassing the router (DoH of a resolver that is not in doh.txt, or doh_block off): turn it off or add the site's addresses. Site check helps. |
 | A proxy exit does not come up | `cat /tmp/detour/engines.err`, `sing-box check -c /tmp/detour/engines/<name>.json`. |
 | A subscription does not update | Its card on the Exits page or `cat /tmp/detour/subs/<name>.status`. |
@@ -548,4 +554,4 @@ cat /tmp/detour/engines.err                   # engine errors
 
 ## License
 
-The `detour` and `luci-app-detour` packages are released under the [MIT license](LICENSE). The `xray-core` (MPL-2.0) and `dnsproxy` (Apache-2.0) packages contain third-party software under their own licenses.
+The `detour` and `luci-app-detour` packages are released under the [MIT license](LICENSE). The `xray-core` (MPL-2.0), `dnsproxy` (Apache-2.0) and `trusttunnel-client` (Apache-2.0) packages contain third-party software under their own licenses.
