@@ -195,8 +195,8 @@ On install and upgrade the package scripts set up cron jobs, reload the rules in
 | **Devices** | Home network devices, how much they downloaded and uploaded in the period chosen, where their internet goes, DNS log. |
 | **Connections** | The open connections of the home network (updated in place every 5 s): device, where to, policy and exit, traffic; close one or all of a device's. "Failed": the sites that did not open (no answer, cut off at the start), into a policy in one click. |
 | **Exits** | Exits, exit groups and subscriptions: check with diagnostics and a one-click fix, speed, export, editing. Adding through one field: a subscription address, a link, a key, a config or a file; WARP registration. |
-| **Settings** | A screen of tiles, each opening its own page: «Routing» (exit checks, switching between exits, speed test, Detour rules), «DNS», «SOCKS5 proxy», «Notifications» (Telegram, ntfy), «Maintenance» (logs, traffic statistics, backup). |
-| **Components** | The packages Detour uses (sing-box, Xray, TrustTunnel, AmneziaWG, dnsproxy ...): install, update, remove - only these, never the rest of the firmware. Where a page needs one that is missing, it offers to install it. |
+| **Settings** | A screen of tiles, each opening its own page: «Routing» (exit checks, switching between exits, speed test, Detour rules), «DNS», «SOCKS5 proxy», «Notifications» (Telegram, ntfy), «Maintenance» (logs, traffic statistics, backup), «Components» (below). |
+| ↳ **Components** | The packages Detour uses (sing-box, Xray, TrustTunnel, AmneziaWG, dnsproxy ...): install, update, remove - only these, never the rest of the firmware. Where a page needs one that is missing, it offers to install it. |
 
 Access is split into two ACL groups: `luci-app-detour` grants only viewing the state (Overview), `luci-app-detour-admin` grants the settings (including keys and tokens), the DNS log, backups and every action.
 

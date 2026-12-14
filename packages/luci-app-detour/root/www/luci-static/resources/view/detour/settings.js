@@ -390,6 +390,12 @@ return view.extend({
 		const back = E('a', { 'class': 'detour-nav-back', 'href': '#' }, '← ' + _('All settings'));
 		const screens = {};
 		screens_in.forEach(function(it) {
+			// a part on a page of its own (Components): its tile opens that page
+			if (it.href) {
+				home.appendChild(E('a', { 'class': 'detour-tile', 'href': it.href }, [
+					E('div', { 'class': 'detour-tile-title' }, it.title), E('div', { 'class': 'detour-tile-sum' }, it.sum || '') ]));
+				return;
+			}
 			const cards = (it.fields || []).map(cardOf).concat(it.after || []).filter(Boolean);
 			if (!cards.length) return;
 			const box = E('div', { 'class': 'detour-screen' }, [ E('h3', { 'class': 'detour-group first' }, it.title) ]);
@@ -783,7 +789,9 @@ return view.extend({
 					state: function() { return (uci.get('detour', 'notify', 'enabled') || '0') == '1' ? _('Enabled') : _('Disabled'); } },
 				{ id: 'maint', title: _('Maintenance'),
 					fields: [ 'cbid.detour.main._log' ], after: [ bSave, bRestore ],
-					sum: _('Detour logs, traffic statistics, backup of the settings') }
+					sum: _('Detour logs, traffic statistics, backup of the settings') },
+				{ id: 'components', title: _('Components'), href: L.url('admin/services/detour/packages'),
+					sum: _('The packages Detour uses: install, update, remove') }
 			]);
 			return node;
 		});

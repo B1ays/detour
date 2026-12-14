@@ -82,7 +82,7 @@ return view.extend({
 
 	render: function(r) {
 		const self = this;
-		if (!r) return E('div', {}, [ css(), E('h2', {}, _('Components')),
+		if (!r) return E('div', {}, [ css(), E('a', { 'class': 'detour-nav-back', 'href': L.url('admin/services/detour/settings') }, '← ' + _('All settings')), E('h2', {}, _('Components')),
 			E('div', { 'class': 'alert-message warning' }, _('The Detour service is not running.')) ]);
 		const rows = [ E('tr', { 'class': 'tr table-titles' }, [
 			E('th', { 'class': 'th' }, _('Component')), E('th', { 'class': 'th' }, _('Purpose')),
@@ -112,6 +112,7 @@ return view.extend({
 		const space = low ? E('div', { 'class': 'alert-message warning' }, _('Little space is left: %s. Installing or updating a component may fail, and a full flash can stop the router from saving its settings. Remove what is not used, or move the overlay to a USB drive (extroot).').format(pkg.size(sp.free))) : '';
 		const view = E('div', {}, [
 			css(),
+			E('a', { 'class': 'detour-nav-back', 'href': L.url('admin/services/detour/settings') }, '← ' + _('All settings')), 
 			E('h2', {}, _('Components')),
 			E('div', { 'class': 'cbi-map-descr' }, _('The packages Detour uses. Only these are installed, updated or removed here - never the rest of the firmware. An update of Detour itself restarts it: the page reloads after it.')),
 			E('div', { 'class': 'cbi-section' }, [ head, space, E('table', { 'class': 'table' }, rows) ])
