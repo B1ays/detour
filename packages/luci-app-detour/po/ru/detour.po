@@ -399,6 +399,18 @@ msgstr "Логину нужен пароль, паролю — логин"
 msgid "A new exit"
 msgstr "Новый выход"
 
+#: root/www/luci-static/resources/view/detour/exits.js:1355
+msgid "A new group needs two sing-box or Xray exits that are not in a group; none is free now."
+msgstr "Для новой группы нужны два выхода sing-box или Xray, которые не входят в группы; сейчас свободных нет."
+
+#: root/www/luci-static/resources/view/detour/exits.js:1359
+msgid "A new group needs two sing-box or Xray exits that are not in a group; only «%s» is free now."
+msgstr "Для новой группы нужны два выхода sing-box или Xray, которые не входят в группы; сейчас свободен только «%s»."
+
+#: root/www/luci-static/resources/view/detour/exits.js:1358
+msgid "A new group needs two sing-box or Xray exits that are not in a group; only «%s» is free now. It can join a group above: «Add an exit»."
+msgstr "Для новой группы нужны два выхода sing-box или Xray, которые не входят в группы; сейчас свободен только «%s». Его можно добавить в группу выше: «Добавить выход»."
+
 #: root/www/luci-static/resources/view/detour/exits.js:69
 msgid "A packet that looks like another protocol (for example QUIC) sent before the handshake. For WARP Detour makes it itself."
 msgstr "Пакет, похожий на другой протокол (например, QUIC), отправляется перед рукопожатием. Для WARP Detour создаёт его сама."
@@ -427,7 +439,7 @@ msgstr "Запрос только через этот сервер; подпис
 msgid "A site and all its subdomains are taken out of the block lists. For what broke because of the blocking."
 msgstr "Сайт и все его поддомены исключаются из списков блокировок. Для того что сломалось от блокировки."
 
-#: root/www/luci-static/resources/view/detour/exits.js:1361
+#: root/www/luci-static/resources/view/detour/exits.js:1370
 msgid "A subscription is an address from your VPN provider that gives the current list of its servers. All of them form one exit: it picks a working server by itself, or you choose one."
 msgstr "Подписка — это адрес от VPN-провайдера, по которому выдаётся актуальный список его серверов. Все они образуют один выход: он сам выбирает рабочий сервер, или вы выбираете конкретный."
 
@@ -1671,7 +1683,7 @@ msgstr "Франция"
 msgid "France; over HTTPS"
 msgstr "Франция; по HTTPS"
 
-#: root/www/luci-static/resources/view/detour/exits.js:1356
+#: root/www/luci-static/resources/view/detour/exits.js:1365
 msgid "Free Cloudflare tunnels. Each keeps a pool of checked addresses and moves to the next one by itself when its point is wrong (DME by default) or the tunnel stops."
 msgstr "Бесплатные туннели Cloudflare. Каждый держит пул проверенных адресов и сам переходит на следующий, когда точка не подходит (по умолчанию DME) или туннель перестал работать."
 
@@ -1727,7 +1739,7 @@ msgstr "Google — домены"
 msgid "Group"
 msgstr "Группа"
 
-#: root/www/luci-static/resources/view/detour/exits.js:1351
+#: root/www/luci-static/resources/view/detour/exits.js:1353
 msgid "Group exits…"
 msgstr "Объединить выходы…"
 
@@ -2542,7 +2554,7 @@ msgstr "Не выбран ни один сервер подписки — ост
 msgid "No server of the subscription is in the automatic choice - the previous servers are kept. Put at least one in «Auto» (Servers)."
 msgstr "Ни одного сервера подписки нет в автовыборе - оставлены прежние серверы. Переведите хотя бы один в «Авто» (Серверы)."
 
-#: root/www/luci-static/resources/view/detour/exits.js:1364
+#: root/www/luci-static/resources/view/detour/exits.js:1373
 msgid "No subscriptions yet."
 msgstr "Подписок пока нет."
 
@@ -3669,7 +3681,7 @@ msgstr "Адрес подписки, ссылка, ключ или конфиг"
 msgid "Subscription «%s»"
 msgstr "Подписка «%s»"
 
-#: root/www/luci-static/resources/view/detour/ads.js:46 root/www/luci-static/resources/view/detour/exits.js:1360
+#: root/www/luci-static/resources/view/detour/ads.js:46 root/www/luci-static/resources/view/detour/exits.js:1369
 msgid "Subscriptions"
 msgstr "Подписки"
 

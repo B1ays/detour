@@ -379,6 +379,18 @@ msgstr ""
 msgid "A new exit"
 msgstr ""
 
+#: root/www/luci-static/resources/view/detour/exits.js:1355
+msgid "A new group needs two sing-box or Xray exits that are not in a group; none is free now."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:1359
+msgid "A new group needs two sing-box or Xray exits that are not in a group; only «%s» is free now."
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/exits.js:1358
+msgid "A new group needs two sing-box or Xray exits that are not in a group; only «%s» is free now. It can join a group above: «Add an exit»."
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/exits.js:69
 msgid "A packet that looks like another protocol (for example QUIC) sent before the handshake. For WARP Detour makes it itself."
 msgstr ""
@@ -407,7 +419,7 @@ msgstr ""
 msgid "A site and all its subdomains are taken out of the block lists. For what broke because of the blocking."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:1361
+#: root/www/luci-static/resources/view/detour/exits.js:1370
 msgid "A subscription is an address from your VPN provider that gives the current list of its servers. All of them form one exit: it picks a working server by itself, or you choose one."
 msgstr ""
 
@@ -1651,7 +1663,7 @@ msgstr ""
 msgid "France; over HTTPS"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:1356
+#: root/www/luci-static/resources/view/detour/exits.js:1365
 msgid "Free Cloudflare tunnels. Each keeps a pool of checked addresses and moves to the next one by itself when its point is wrong (DME by default) or the tunnel stops."
 msgstr ""
 
@@ -1707,7 +1719,7 @@ msgstr ""
 msgid "Group"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:1351
+#: root/www/luci-static/resources/view/detour/exits.js:1353
 msgid "Group exits…"
 msgstr ""
 
@@ -2521,7 +2533,7 @@ msgstr ""
 msgid "No server of the subscription is in the automatic choice - the previous servers are kept. Put at least one in «Auto» (Servers)."
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/exits.js:1364
+#: root/www/luci-static/resources/view/detour/exits.js:1373
 msgid "No subscriptions yet."
 msgstr ""
 
@@ -3647,7 +3659,7 @@ msgstr ""
 msgid "Subscription «%s»"
 msgstr ""
 
-#: root/www/luci-static/resources/view/detour/ads.js:46 root/www/luci-static/resources/view/detour/exits.js:1360
+#: root/www/luci-static/resources/view/detour/ads.js:46 root/www/luci-static/resources/view/detour/exits.js:1369
 msgid "Subscriptions"
 msgstr ""
 

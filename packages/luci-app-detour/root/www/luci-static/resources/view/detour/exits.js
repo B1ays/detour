@@ -1327,7 +1327,7 @@ return view.extend({
 		this.status = data.status || {};
 		const plain = info.exits.filter(function(x) { return x.kind != 'subscription' && x.kind != 'composite' && !x.warp; });
 		const groups = info.exits.filter(function(x) { return x.kind == 'composite'; });
-		const joinable = plain.filter(function(x) { return !self.joinWhy(x, null, by); }).length;
+		const free = plain.filter(function(x) { return !self.joinWhy(x, null, by); }), joinable = free.length;
 		const warps = info.exits.filter(function(x) { return x.warp; });
 		const subs = info.exits.filter(function(x) { return x.kind == 'subscription'; });
 		const done = function(text) { return self.refresh(text); };
@@ -1348,7 +1348,16 @@ return view.extend({
 				E('div', { 'class': 'cbi-section-descr' }, _('Several sing-box or Xray exits in one engine: one process, the group leaves a member that stops answering at its next check, Xray can share the connections among the members.')),
 				E('div', { 'class': 'cbi-section-node detour-node' }, [
 					groups.length ? E('div', { 'class': 'detour-cards' }, groups.map(function(x) { return self.renderGroup(x, by); })) : '',
-					joinable >= 2 ? E('div', { 'class': 'detour-actions' }, E('button', { 'class': 'btn cbi-button-add', 'click': function() { self.groupDialog(by); } }, _('Group exits…'))) : ''
+					// a new group needs two free sing-box or Xray exits: with fewer the button stays, greyed, and says why
+					E('div', { 'class': 'detour-actions' }, [
+						E('button', { 'class': 'btn cbi-button-add', 'disabled': joinable >= 2 ? null : '', 'click': function() { self.groupDialog(by); } }, _('Group exits…')),
+						joinable < 2 ? E('span', { 'class': 'detour-muted' }, joinable == 0
+							? _('A new group needs two sing-box or Xray exits that are not in a group; none is free now.')
+							// (it can join a group only of its own engine)
+							: groups.some(function(g) { return g.sub_engine == free[0].kind; })
+								? _('A new group needs two sing-box or Xray exits that are not in a group; only «%s» is free now. It can join a group above: «Add an exit».').format(free[0].label || free[0].name)
+								: _('A new group needs two sing-box or Xray exits that are not in a group; only «%s» is free now.').format(free[0].label || free[0].name)) : ''
+					])
 				])
 			]) : '',
 			warps.length ? E('div', { 'class': 'cbi-section' }, [
