@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require detour.menufresh';
 'require ui';
 'require dom';
 'require detour.pkg as pkg';

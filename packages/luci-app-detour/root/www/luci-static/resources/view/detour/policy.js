@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require detour.menufresh';
 'require detour.data as pdata';
 'require rpc';
 'require ui';

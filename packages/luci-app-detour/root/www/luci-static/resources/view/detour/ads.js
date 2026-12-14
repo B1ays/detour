@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require detour.menufresh';
 'require rpc';
 'require ui';
 'require poll';
