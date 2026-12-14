@@ -111,10 +111,32 @@
 			]
 		}
 	},
-	"admin/services/detour/packages": {
+	"admin/services/detour/settings/components": {
 		"action": {
 			"type": "view",
 			"path": "detour/packages"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-detour-admin"
+			]
+		}
+	},
+	"admin/services/detour/settings/*": {
+		"action": {
+			"type": "view",
+			"path": "detour/settings"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-detour-admin"
+			]
+		}
+	},
+	"admin/services/detour/packages": {
+		"action": {
+			"type": "alias",
+			"path": "admin/services/detour/settings/components"
 		},
 		"depends": {
 			"acl": [

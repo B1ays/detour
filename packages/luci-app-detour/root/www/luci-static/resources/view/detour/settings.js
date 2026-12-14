@@ -380,86 +380,55 @@ return view.extend({
 		return E('div', {}, [ sel, state, E('div', { 'style': 'margin-top:.5em' }, [ bGet, ' ', bRep ]), box ]);
 	},
 
-	// the page as screens: the first one has a tile per part; a tile opens its screen - the cards of that part, under
-	// "All settings" and the part's heading. The screen is in the address (#routing): the browser's Back returns, a
-	// link opens it. All the cards stay in the one form: Save & Apply takes the changes of every screen; a screen with
-	// a field that does not pass its check has its tile marked. screens: [ { id, title, sum, fields | cards, state() } ].
-	// A theme that draws no frame around a card (Bootstrap) gets a light one here.
-	nav: function(node, screens_in) {
-		const cardOf = function(f) { const el = node.querySelector('[data-field="' + f + '"]'); return el && el.closest('.cbi-section'); };
-		const home = E('div', { 'class': 'detour-tiles detour-nav-home' });
-		const back = E('a', { 'class': 'detour-nav-back', 'href': '#' }, '← ' + _('All settings'));
-		const screens = {};
-		screens_in.forEach(function(it) {
-			// a part on a page of its own (Components): its tile opens that page
-			if (it.href) {
-				home.appendChild(E('a', { 'class': 'detour-tile', 'href': it.href }, [
-					E('div', { 'class': 'detour-tile-title' }, it.title), E('div', { 'class': 'detour-tile-sum' }, it.sum || '') ]));
-				return;
-			}
-			const cards = (it.fields || []).map(cardOf).concat(it.after || []).filter(Boolean);
-			if (!cards.length) return;
-			const box = E('div', { 'class': 'detour-screen' }, [ E('h3', { 'class': 'detour-group first' }, it.title) ]);
-			cards[0].parentNode.insertBefore(box, cards[0]);
-			cards.forEach(function(c) { box.appendChild(c); });
-			const state = E('div', { 'class': 'detour-tile-state' });
-			const tile = E('a', { 'class': 'detour-tile', 'href': '#' + it.id }, [
-				E('div', { 'class': 'detour-tile-title' }, it.title),
-				E('div', { 'class': 'detour-tile-sum' }, it.sum || ''), state ]);
-			screens[it.id] = { box: box, tile: tile, state: state, get: it.state };
-			home.appendChild(tile);
-		});
-		const first = node.querySelector('.detour-screen');
-		node.insertBefore(home, first);
-		node.insertBefore(back, first);
-		let cur = undefined;   // (a new nav after Save starts again: the screen in the address is shown)
-		const show = function() {
-			const id = screens[location.hash.slice(1)] ? location.hash.slice(1) : null;
-			if (id === cur) return;
-			cur = id;
-			home.style.display = id ? 'none' : '';
-			// Save & Apply belongs to a screen's settings: none on the tiles
-			document.body.classList.toggle('detour-settings-home', !id);
-			back.style.display = id ? '' : 'none';
-			Object.keys(screens).forEach(function(k) {
-				const sc = screens[k];
-				sc.box.style.display = (k == id) ? '' : 'none';
-				const v = sc.get ? sc.get() : '';
-				sc.state.textContent = v || '';
-				sc.state.style.display = v ? '' : 'none';
-			});
-			window.scrollTo(0, 0);
-		};
-		if (this.navShow) window.removeEventListener('hashchange', this.navShow);
-		this.navShow = show;
-		window.addEventListener('hashchange', show);
-		show();
-		// a field that does not pass its check: its screen's tile says so (Save & Apply refuses until it is fixed)
-		const bad = function() {
-			Object.keys(screens).forEach(function(k) {
-				screens[k].tile.classList.toggle('detour-tile-bad', !!screens[k].box.querySelector('.cbi-input-invalid, .cbi-value-error'));
-			});
-		};
-		const mb = new MutationObserver(bad);
-		mb.observe(node, { subtree: true, attributes: true, attributeFilter: [ 'class' ] });
-		(this.observers = this.observers || []).push(mb);
-		bad();
-		// the theme's styles are there only once the page is in the document
-		const frame = function() {
-			if (!node.isConnected) return window.setTimeout(frame, 50);
-			const one = node.querySelector('.cbi-section');
-			if (!one) return;
-			const cs = window.getComputedStyle(one);
-			if (parseFloat(cs.borderTopWidth) == 0 && cs.boxShadow == 'none' && (cs.backgroundColor == 'transparent' || /rgba\(.*, 0\)$/.test(cs.backgroundColor)))
-				node.classList.add('detour-framed');
-		};
-		frame();
+	// the parts of the settings: a page each (admin/services/detour/settings/<id>), like a policy's page under Routing;
+	// the settings' own page has a tile per part. Components is a page of its own view (packages.js) at settings/components.
+	parts: function() {
+		return [
+			{ id: 'routing', title: _('Routing'), sum: _('Exit checks, switching between exits, speed test, Detour rules') },
+			{ id: 'dns', title: _('DNS'), sum: _('The servers of the router and the devices, interception of their DNS'),
+				state: function() { return ({ tunnel: _('Through the tunnel'), encrypted: _('Encrypted') })[uci.get('detour', 'main', 'dns')] || _('Not managed'); } },
+			{ id: 'socks', title: _('SOCKS5 proxy'), sum: _('A proxy for apps in the home network, through a policy'),
+				state: function() { return (uci.get('detour', 'socks', 'enabled') || '0') == '1' ? _('Enabled') : _('Disabled'); } },
+			{ id: 'notify', title: _('Notifications'), sum: _('What to tell about, Telegram and ntfy'),
+				state: function() { return (uci.get('detour', 'notify', 'enabled') || '0') == '1' ? _('Enabled') : _('Disabled'); } },
+			{ id: 'maint', title: _('Maintenance'), sum: _('Detour logs, traffic statistics, backup of the settings') },
+			{ id: 'components', title: _('Components'), sum: _('The packages Detour uses: install, update, remove') }
+		];
+	},
+
+	css: function() {
+		return E('link', { 'rel': 'stylesheet', 'href': L.resource('detour/detour.css') + '?v=' + encodeURIComponent(L.env.resource_version || '') });
+	},
+
+	// the settings' own page: the tiles, nothing to save (no Save & Apply under them)
+	home: function() {
+		this.handleSave = this.handleSaveApply = this.handleReset = null;
+		const parts = this.parts();
+		// an address of the earlier screens (settings#dns): its page now
+		const old = location.hash.slice(1);
+		if (parts.some(function(p) { return p.id == old; })) location.replace(L.url('admin/services/detour/settings', old));
+		return E('div', {}, [ this.css(),
+			E('h2', {}, _('Detour settings')),
+			E('div', { 'class': 'detour-tiles detour-nav-home' }, parts.map(function(p) {
+				const v = p.state ? p.state() : '';
+				return E('a', { 'class': 'detour-tile', 'href': L.url('admin/services/detour/settings', p.id) }, [
+					E('div', { 'class': 'detour-tile-title' }, p.title),
+					E('div', { 'class': 'detour-tile-sum' }, p.sum),
+					v ? E('div', { 'class': 'detour-tile-state' }, v) : '' ]);
+			})) ]);
 	},
 
 	render: function(data) {
 		const self = this;
-		const m = new form.Map('detour', _('Detour settings'));
+		const id = (L.env.requestpath || [])[4] || '';
+		const part = this.parts().filter(function(p) { return p.id == id && p.id != 'components'; })[0];
+		if (!part) return this.home();
+		const m = new form.Map('detour', part.title);
+		// where each part's sections begin: the page keeps those of its part
+		const marks = {};
+		const mark = function(p) { marks[p] = m.children.length; };
 
+		mark('routing');
 		let s = m.section(form.NamedSection, 'main', 'main', _('Exit checks'));
 		// switching Detour on and off: only the switch on the Overview (it asks before switching off)
 		let o = s.option(form.Value, 'probe_period', _('Check exits every (s)'),
@@ -544,6 +513,7 @@ return view.extend({
 		// Router DNS (the DNS page of the design): the mode, the encrypted servers as cards (all asked at once, the first
 		// answer wins; one that does not answer is skipped), the interception of the devices' DNS, and on its own tab
 		// how the servers' own names are found and how long the addresses of policy sites stay
+		mark('dns');
 		s = m.section(form.NamedSection, 'main', 'main', _('Router DNS'),
 			_('Where the router and the devices of the network learn the addresses of sites, and what is done with DNS queries that go past the router.'));
 		o = s.option(form.ListValue, 'dns', _('Mode'),
@@ -632,6 +602,7 @@ return view.extend({
 		// the local SOCKS5 proxy (socks.uc): on the router, for apps and devices that take a proxy
 		if (!uci.get('detour', 'socks')) uci.add('detour', 'socks', 'socks');
 		const sk = (data.status || {}).socks || {};
+		mark('socks');
 		s = m.section(form.NamedSection, 'socks', 'socks', _('SOCKS5 proxy'),
 			_('A proxy on the router for apps and devices that can use one (a browser, Telegram, a torrent client). Its traffic goes by the policies like any device - by addresses, sites, lists and ports; rules by device (MAC, address) do not apply to it, its connections are the router\'s. Or all of it through one policy, with its exits and kill-switch. Only from the home networks.'));
 		o = s.option(form.Flag, 'enabled', _('Enabled'));
@@ -675,6 +646,7 @@ return view.extend({
 		const tg = { enabled: '1', telegram: '1' }, nf = { enabled: '1', ntfy: '1' };
 		// while notifications are on; switched off, what is set stays (retain) for the next time
 		const onlyOn = function(sec) { sec.children.forEach(function(c) { if (!c.deps.length) c.depends('enabled', '1'); c.retain = true; }); };
+		mark('notify');
 		s = m.section(form.NamedSection, 'notify', 'notify', _('Messages'),
 			_('Telegram and ntfy can be on together: each message goes to both. Messages go through a working tunnel first, then directly; undelivered ones wait and are sent later.'));
 		o = s.option(form.Flag, 'enabled', _('Enabled'));
@@ -753,6 +725,7 @@ return view.extend({
 		o.depends(nf);
 		onlyOn(s);
 
+		mark('maint');
 		s = m.section(form.NamedSection, 'main', 'main', _('Detour logs'),
 			_('The verbose level is only for diagnosing the system. It switches itself off after 24 hours.'));
 		o = s.option(form.DummyValue, '_log', _('Detour log level'));
@@ -766,19 +739,34 @@ return view.extend({
 		o.write = function(sid, v) { if (v == '30') uci.unset('detour', sid, 'traffic_save'); else uci.set('detour', sid, 'traffic_save', v); };
 
 		// detour.css: the last field of a card must not touch its bottom (Argon gives the node no padding)
-		// LuCI renders the form again after Save (Map.save -> renderContents): its cards come back plain, without the screens,
-		// the tiles and detour.css - the page fell apart into one long page. The same decoration again after each.
-		const bSave = backupui.renderSave(), bRestore = backupui.renderRestore();
+		const order = [ 'routing', 'dns', 'socks', 'notify', 'maint' ], at = order.indexOf(part.id);
+		m.children = m.children.slice(marks[part.id], at + 1 < order.length ? marks[order[at + 1]] : m.children.length);
+
+		// the backup last on Maintenance: saving and restoring work at once with their own buttons, not with Apply
+		const backup = part.id == 'maint' ? [ backupui.renderSave(), backupui.renderRestore() ] : [];
+		// what LuCI does not draw: detour.css, the way back, the backup cards, a channel's card hidden whole. LuCI draws
+		// the form again after Save (Map.save -> renderContents), so again after each drawing.
 		const decorate = function(node) {
 			(self.observers || []).forEach(function(o) { o.disconnect(); });
 			self.observers = [];
-			node.insertBefore(E('link', { 'rel': 'stylesheet', 'href': L.resource('detour/detour.css') + '?v=' + encodeURIComponent(L.env.resource_version || '') }), node.firstChild);
-			// the backup last: saving and restoring work at once with their own buttons, not with the page's Apply
-			node.appendChild(bSave);
-			node.appendChild(bRestore);
+			node.insertBefore(E('a', { 'class': 'detour-nav-back', 'href': L.url('admin/services/detour/settings') }, '← ' + _('All settings')), node.firstChild);
+			node.insertBefore(self.css(), node.firstChild);
+			backup.forEach(function(b) { node.appendChild(b); });
+			// a theme that draws no frame around a card (Bootstrap) gets a light one here (its styles are there only once
+			// the page is in the document)
+			const frame = function() {
+				if (!node.isConnected) return window.setTimeout(frame, 50);
+				const one = node.querySelector('.cbi-section');
+				if (!one) return;
+				const cs = window.getComputedStyle(one);
+				if (parseFloat(cs.borderTopWidth) == 0 && cs.boxShadow == 'none' && (cs.backgroundColor == 'transparent' || /rgba\(.*, 0\)$/.test(cs.backgroundColor)))
+					node.classList.add('detour-framed');
+			};
+			frame();
 			// the card of a channel goes away whole while notifications are off (LuCI hides only its rows, the title
 			// and the description would stay): it follows the row of the channel's switch
 			const flags = [ 'telegram', 'ntfy' ].map(function(o) { return node.querySelector('[data-field="cbid.detour.notify.' + o + '"]'); }).filter(Boolean);
+			if (!flags.length) return;
 			const cardsUpd = function() {
 				flags.forEach(function(r) { const card = r.closest('.cbi-section'); if (card) card.style.display = r.classList.contains('hidden') ? 'none' : ''; });
 			};
@@ -786,29 +774,7 @@ return view.extend({
 			mo.observe(node, { subtree: true, attributes: true, attributeFilter: [ 'class' ] });
 			self.observers.push(mo);
 			cardsUpd();
-			self.nav(node, [
-				{ id: 'routing', title: _('Routing'),
-					fields: [ 'cbid.detour.main.probe_period', 'cbid.detour.main.fails', 'cbid.detour.main.speed_source', 'cbid.detour.main.fail_closed' ],
-					sum: _('Exit checks, switching between exits, speed test, Detour rules') },
-				{ id: 'dns', title: _('DNS'), fields: [ 'cbid.detour.main.dns' ],
-					sum: _('The servers of the router and the devices, interception of their DNS'),
-					state: function() { return ({ tunnel: _('Through the tunnel'), encrypted: _('Encrypted') })[uci.get('detour', 'main', 'dns')] || _('Not managed'); } },
-				{ id: 'socks', title: _('SOCKS5 proxy'), fields: [ 'cbid.detour.socks.enabled' ],
-					sum: _('A proxy for apps in the home network, through a policy'),
-					state: function() { return (uci.get('detour', 'socks', 'enabled') || '0') == '1' ? _('Enabled') : _('Disabled'); } },
-				{ id: 'notify', title: _('Notifications'),
-					fields: [ 'cbid.detour.notify.enabled', 'cbid.detour.notify.telegram', 'cbid.detour.notify.ntfy' ],
-					sum: _('What to tell about, Telegram and ntfy'),
-					state: function() { return (uci.get('detour', 'notify', 'enabled') || '0') == '1' ? _('Enabled') : _('Disabled'); } },
-				{ id: 'maint', title: _('Maintenance'),
-					fields: [ 'cbid.detour.main._log' ], after: [ bSave, bRestore ],
-					sum: _('Detour logs, traffic statistics, backup of the settings') },
-				{ id: 'components', title: _('Components'), href: L.url('admin/services/detour/packages'),
-					sum: _('The packages Detour uses: install, update, remove') }
-			]);
-			return node;
 		};
-		// (Map.render, Map.save and Map.reset all draw through renderContents)
 		const draw = m.renderContents;
 		m.renderContents = function() {
 			return draw.apply(this, arguments).then(function(r) { decorate(m.root); return r; });

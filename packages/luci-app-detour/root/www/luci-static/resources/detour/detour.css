@@ -547,7 +547,7 @@ textarea.detour-code.detour-json {
 .detour-info-row > .detour-muted { min-width: 8rem; }
 
 /* a page in parts (Settings): the heading of a part, above its tiles - bigger than a card's title, outside the cards */
-.cbi-map > h3.detour-group, .detour-screen > h3.detour-group {
+.cbi-map > h3.detour-group {
 	font-size: 1.5rem;
 	font-weight: 600;
 	margin: 2rem 0 .75rem;
@@ -555,11 +555,11 @@ textarea.detour-code.detour-json {
 	border: 0;
 	background: none;
 }
-.cbi-map > h3.detour-group.first, .detour-screen > h3.detour-group.first {
+.cbi-map > h3.detour-group.first {
 	margin-top: .75rem;
 }
 /* a theme without a frame around a card (Bootstrap): a light one, so the cards under a heading read as cards */
-.cbi-map.detour-framed > .cbi-section, .cbi-map.detour-framed > .detour-screen > .cbi-section {
+.cbi-map.detour-framed > .cbi-section {
 	border: 1px solid rgba(128, 128, 128, .3);
 	border-radius: 6px;
 	padding: .5rem 1rem .75rem;
@@ -574,8 +574,6 @@ textarea.detour-code.detour-json {
 	margin-bottom: .5rem;
 }
 .detour-nav-home { margin-bottom: 1.25rem; }
-/* the tiles of Settings: no Save & Apply under them (it belongs to a screen) */
-.detour-settings-home .cbi-page-actions { display: none; }
 .detour-tile {
 	position: relative;
 	display: flex;
@@ -606,8 +604,6 @@ textarea.detour-code.detour-json {
 .detour-tile-title { font-weight: 600; font-size: 1.05rem; }
 .detour-tile-sum { font-size: .85rem; line-height: 1.4; opacity: .7; }
 .detour-tile-state { font-size: .85rem; color: var(--primary-color-high, #1e88e5); }
-.detour-tile-bad { border-color: #d9534f; }
-.detour-tile-bad .detour-tile-title::after { content: ' ⚠'; color: #d9534f; }
 .detour-nav-back {
 	display: inline-block;
 	margin: .25rem 0 1rem;
