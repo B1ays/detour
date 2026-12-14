@@ -412,12 +412,14 @@ return view.extend({
 		const first = node.querySelector('.detour-screen');
 		node.insertBefore(home, first);
 		node.insertBefore(back, first);
-		let cur = undefined;
+		let cur = undefined;   // (a new nav after Save starts again: the screen in the address is shown)
 		const show = function() {
 			const id = screens[location.hash.slice(1)] ? location.hash.slice(1) : null;
 			if (id === cur) return;
 			cur = id;
 			home.style.display = id ? 'none' : '';
+			// Save & Apply belongs to a screen's settings: none on the tiles
+			document.body.classList.toggle('detour-settings-home', !id);
 			back.style.display = id ? '' : 'none';
 			Object.keys(screens).forEach(function(k) {
 				const sc = screens[k];
@@ -428,6 +430,8 @@ return view.extend({
 			});
 			window.scrollTo(0, 0);
 		};
+		if (this.navShow) window.removeEventListener('hashchange', this.navShow);
+		this.navShow = show;
 		window.addEventListener('hashchange', show);
 		show();
 		// a field that does not pass its check: its screen's tile says so (Save & Apply refuses until it is fixed)
@@ -436,7 +440,9 @@ return view.extend({
 				screens[k].tile.classList.toggle('detour-tile-bad', !!screens[k].box.querySelector('.cbi-input-invalid, .cbi-value-error'));
 			});
 		};
-		new MutationObserver(bad).observe(node, { subtree: true, attributes: true, attributeFilter: [ 'class' ] });
+		const mb = new MutationObserver(bad);
+		mb.observe(node, { subtree: true, attributes: true, attributeFilter: [ 'class' ] });
+		(this.observers = this.observers || []).push(mb);
 		bad();
 		// the theme's styles are there only once the page is in the document
 		const frame = function() {
@@ -760,10 +766,14 @@ return view.extend({
 		o.write = function(sid, v) { if (v == '30') uci.unset('detour', sid, 'traffic_save'); else uci.set('detour', sid, 'traffic_save', v); };
 
 		// detour.css: the last field of a card must not touch its bottom (Argon gives the node no padding)
-		return m.render().then(function(node) {
+		// LuCI renders the form again after Save (Map.save -> renderContents): its cards come back plain, without the screens,
+		// the tiles and detour.css - the page fell apart into one long page. The same decoration again after each.
+		const bSave = backupui.renderSave(), bRestore = backupui.renderRestore();
+		const decorate = function(node) {
+			(self.observers || []).forEach(function(o) { o.disconnect(); });
+			self.observers = [];
 			node.insertBefore(E('link', { 'rel': 'stylesheet', 'href': L.resource('detour/detour.css') + '?v=' + encodeURIComponent(L.env.resource_version || '') }), node.firstChild);
 			// the backup last: saving and restoring work at once with their own buttons, not with the page's Apply
-			const bSave = backupui.renderSave(), bRestore = backupui.renderRestore();
 			node.appendChild(bSave);
 			node.appendChild(bRestore);
 			// the card of a channel goes away whole while notifications are off (LuCI hides only its rows, the title
@@ -772,7 +782,9 @@ return view.extend({
 			const cardsUpd = function() {
 				flags.forEach(function(r) { const card = r.closest('.cbi-section'); if (card) card.style.display = r.classList.contains('hidden') ? 'none' : ''; });
 			};
-			new MutationObserver(cardsUpd).observe(node, { subtree: true, attributes: true, attributeFilter: [ 'class' ] });
+			const mo = new MutationObserver(cardsUpd);
+			mo.observe(node, { subtree: true, attributes: true, attributeFilter: [ 'class' ] });
+			self.observers.push(mo);
 			cardsUpd();
 			self.nav(node, [
 				{ id: 'routing', title: _('Routing'),
@@ -795,7 +807,13 @@ return view.extend({
 					sum: _('The packages Detour uses: install, update, remove') }
 			]);
 			return node;
-		});
+		};
+		// (Map.render, Map.save and Map.reset all draw through renderContents)
+		const draw = m.renderContents;
+		m.renderContents = function() {
+			return draw.apply(this, arguments).then(function(r) { decorate(m.root); return r; });
+		};
+		return m.render();
 	},
 
 	// Save & Apply: Detour's changes alone at once, without LuCI's wait (detour/apply.js)

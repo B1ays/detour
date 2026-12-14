@@ -574,6 +574,8 @@ textarea.detour-code.detour-json {
 	margin-bottom: .5rem;
 }
 .detour-nav-home { margin-bottom: 1.25rem; }
+/* the tiles of Settings: no Save & Apply under them (it belongs to a screen) */
+.detour-settings-home .cbi-page-actions { display: none; }
 .detour-tile {
 	position: relative;
 	display: flex;
