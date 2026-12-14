@@ -573,7 +573,7 @@ textarea.detour-code.detour-json {
 	gap: .75rem;
 	margin-bottom: .5rem;
 }
-.detour-nav-home { margin-bottom: 1.25rem; }
+.detour-nav-home { margin-top: 1.25rem; margin-bottom: 1.25rem; }
 .detour-tile {
 	position: relative;
 	display: flex;
