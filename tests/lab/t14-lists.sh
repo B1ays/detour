@@ -46,7 +46,7 @@ grep -qxE 'localhost|bad_dom' $D && bad "junk domains kept" || ok "domains from 
 waitfor yes "inlist 1 198.51.100.7" 30 && [ "$(inlist 1 8.8.8.8)" = yes ] && ok "lst4_p1 filled" || bad "lst4_p1"
 waitfor yes "inlist $DID 203.0.113.9" 30 && ok "lst4_p$DID (the direct policy) filled" || bad "lst4_p$DID"
 nft list chain inet detour classify | grep -A1 "jump l4_p$DID" | grep -q "return comment .*directly" && ok "its addresses leave classify unmarked" || bad "classify: $(nft list chain inet detour classify | grep -A1 "l4_p$DID")"
-waitfor 0 "ls /tmp/dnsmasq.*.d/detour-list-tl_dom.conf >/dev/null 2>&1; echo \$?" 30 && ok "dnsmasq file for the domain list" || bad "no dnsmasq file"
+waitfor 0 "grep -q '/ifconfig.io/' /tmp/dnsmasq.*.d/detour-list-all-policies.conf 2>/dev/null; echo \$?" 30 && ok "the domain list in the dnsmasq file of the policies" || bad "no dnsmasq file"
 waitfor ok "cl 'nslookup example.org 192.168.1.1' | grep -q '^Address: [0-9]' && echo ok" 30 || true
 echo "== traffic"
 conntrack -D -d 8.8.8.8 >/dev/null 2>&1
@@ -55,7 +55,7 @@ xwatch wgx1 8.8.8.8; xwatch eth1 8.8.8.8
 t0=$(xcnt wgx1 8.8.8.8); w0=$(xcnt eth1 8.8.8.8); r=$(cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://8.8.8.8/"); t1=$(xcnt wgx1 8.8.8.8)
 [ "$r" != 000 ] && [ -n "$r" ] && [ $((t1 - t0)) -gt 0 ] && [ "$(xcnt eth1 8.8.8.8)" = "$w0" ] && ok "8.8.8.8 (from the list) via the vpn policy's exit, nothing via the WAN" || bad "via list: http=$r wgx1+$((t1 - t0)) wan+$(( $(xcnt eth1 8.8.8.8) - w0 ))"
 for i in 1 2 3 4 5; do A=$(cl "nslookup ifconfig.io 192.168.1.1" | awk '/^Address: [0-9.]+$/{print $2}' | head -n1); [ -n "$A" ] && break; sleep 2; done
-[ -n "$A" ] && [ "$(inset dom4_p1 $A)" = yes ] && ok "ifconfig.io ($A) in dom4_p1 via the list" || { bad "dom4_p1 for ifconfig.io ($A)"; cl "nslookup ifconfig.io 192.168.1.1" | tail -5; nft list set inet detour dom4_p1 | head -5; cat /tmp/dnsmasq.*.d/detour-list-tl_dom.conf | head -2 | cut -c1-120; }
+[ -n "$A" ] && [ "$(inset dom4_p1 $A)" = yes ] && ok "ifconfig.io ($A) in dom4_p1 via the list" || { bad "dom4_p1 for ifconfig.io ($A)"; cl "nslookup ifconfig.io 192.168.1.1" | tail -5; nft list set inet detour dom4_p1 | head -5; grep -h ifconfig.io /tmp/dnsmasq.*.d/detour-list-all-policies.conf | head -2 | cut -c1-120; }
 Q=$(cl "nslookup -type=AAAA ifconfig.io 192.168.1.1")
 # the answer is the discard prefix (an empty answer - ssh or DNS failing - is not "suppressed")
 echo "$Q" | grep -q 'Address: 100::$' && [ "$(echo "$Q" | grep 'Address: [0-9a-f]*:' | grep -vcE 'Address: (::|100::)$')" = 0 ] && ok "AAAA suppressed for list domains" || bad "AAAA: $(echo "$Q" | tail -3)"
@@ -131,7 +131,7 @@ commit detour
 U
 reload_config
 waitfor true "st tl_long ok" 60 && ok "long-name list downloaded ($(st tl_long count) names)" || bad "tl_long: $(cat /tmp/detour/lists/tl_long.status 2>/dev/null)"
-LF=$(ls /tmp/dnsmasq*.d/detour-list-tl_long.conf 2>/dev/null | head -1)
+LF=$(ls /tmp/dnsmasq*.d/detour-list-all-policies.conf 2>/dev/null | head -1)
 M=$(awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' $LF 2>/dev/null)
 [ -n "$LF" ] && [ "$M" -gt 0 ] && [ "$M" -lt 1000 ] && ok "longest line $M characters" || bad "longest line: $M ($LF)"
 sleep 3; pidof dnsmasq >/dev/null && ok "dnsmasq running with it" || bad "dnsmasq is down"

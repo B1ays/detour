@@ -1,0 +1,56 @@
+#!/bin/sh
+# A-62: a name in the lists (or the own domains) of several policies - one dnsmasq entry with the sets of every
+# policy that covers it (detour-list-all-policies.conf), so classify, not dnsmasq's choice of one entry, decides.
+# Before: a file per list; dnsmasq took the entry with the longest suffix (a tie: the one read first) and put the
+# address into that policy's sets only - "api.openai.com" in a later policy's list beat "openai.com" in the first's.
+# Local list files, real names (the router's DNS must answer).
+FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
+i=0; while pgrep -f /usr/libexec/detour/lists-update >/dev/null && [ $i -lt 300 ]; do sleep 2; i=$((i+2)); done
+inset() { nft get element inet detour $1 "{ $2 }" >/dev/null 2>&1 && echo y || echo n; }
+addr() { nslookup $1 127.0.0.1 2>/dev/null | awk '/^Address: [0-9.]+$/ { print $2; exit }'; }
+P1=$(uci -q get detour.vpn.id); P2=$(uci -q get detour.px.id)
+cleanup() { uci -q delete detour.t62_a; uci -q delete detour.t62_b; uci -q del_list detour.px.domain=t62-own.example; uci commit detour; rm -f /tmp/t62a.txt /tmp/t62b.txt; }
+cleanup
+printf 'openai.com\nchatgpt.com\n' > /tmp/t62a.txt
+printf 'api.openai.com\nchatgpt.com\nifconfig.me\nexample.org\nwww.example.org\n' > /tmp/t62b.txt
+uci -q batch <<U
+set detour.t62_a=list
+set detour.t62_a.policy=vpn
+set detour.t62_a.kind=domain
+set detour.t62_a.file=/tmp/t62a.txt
+set detour.t62_a.min_lines=1
+set detour.t62_b=list
+set detour.t62_b.policy=px
+set detour.t62_b.kind=domain
+set detour.t62_b.file=/tmp/t62b.txt
+set detour.t62_b.min_lines=1
+commit detour
+U
+reload_config; sleep 2
+/usr/libexec/detour/lists-update t62_a t62_b >/dev/null 2>&1; echo "  lists-update rc=$?"
+F=$(ls /tmp/dnsmasq*.d/detour-list-all-policies.conf 2>/dev/null | head -1)
+[ -n "$F" ] && ! ls /tmp/dnsmasq*.d/detour-list-t62_* >/dev/null 2>&1 && ok "one file for the policies' lists" || bad "files: $(ls /tmp/dnsmasq*.d/detour-list-*)"
+grep -q "^nftset=/.*chatgpt.com.*/4#inet#detour#dom4_p$P1,6#inet#detour#dom6_p$P1,4#inet#detour#dom4_p$P2,6#inet#detour#dom6_p$P2$" $F && ok "chatgpt.com (both lists): the sets of both" || bad "chatgpt.com: $(grep chatgpt.com $F | cut -c1-200)"
+grep -q "^nftset=/.*api.openai.com.*/4#inet#detour#dom4_p$P1,6#inet#detour#dom6_p$P1,4#inet#detour#dom4_p$P2,6#inet#detour#dom6_p$P2$" $F && ok "api.openai.com (px) under openai.com (vpn): the sets of both" || bad "api.openai.com: $(grep api.openai.com $F | cut -c1-200)"
+grep -q '[/=]www.example.org/' $F && bad "www.example.org kept" || ok "www.example.org left out (example.org covers it)"
+grep -h '^nftset=.*ifconfig.me' /tmp/dnsmasq*.d/detour.conf >/dev/null && bad "own domain ifconfig.me still in detour.conf" || ok "the own domain (ifconfig.me) only in the policies' file"
+grep -q "ifconfig.me.*dom4_p$P1.*dom4_p$P2" $F && ok "ifconfig.me: own (vpn) + list (px) in one entry" || bad "ifconfig.me: $(grep ifconfig.me $F | cut -c1-200)"
+M=$(awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' $F); [ "$M" -lt 1000 ] && ok "lines under 1000 bytes ($M)" || bad "line of $M"
+nft flush set inet detour dom4_p$P1; nft flush set inet detour dom4_p$P2
+for n in api.openai.com chatgpt.com ifconfig.me; do
+	a=$(addr $n); [ -n "$a" ] || { bad "$n: no answer"; continue; }
+	[ "$(inset dom4_p$P1 $a)$(inset dom4_p$P2 $a)" = yy ] && ok "$n ($a) in dom4_p$P1 and dom4_p$P2" || bad "$n ($a): p$P1=$(inset dom4_p$P1 $a) p$P2=$(inset dom4_p$P2 $a)"
+done
+a=$(addr www.example.org); [ -n "$a" ] && [ "$(inset dom4_p$P1 $a)$(inset dom4_p$P2 $a)" = ny ] && ok "www.example.org: px only" || bad "www.example.org ($a)"
+echo "== an own domain added while the lists hold them: in their file after the run, looked up then"
+uci add_list detour.px.domain=t62-own.example; uci commit detour; reload_config
+i=0; until grep -q t62-own.example $F 2>/dev/null || [ $i -gt 90 ]; do i=$((i+1)); sleep 1; done
+grep -q t62-own.example $F && ok "in the policies' file after ${i}s" || bad "not in the policies' file"
+grep -h '^nftset=.*t62-own' /tmp/dnsmasq*.d/detour.conf >/dev/null && bad "also in detour.conf" || ok "not in detour.conf"
+echo "== no domain list: the own domains back in detour.conf"
+cleanup; reload_config
+i=0; until [ ! -e /tmp/detour/lists/.dns_own ] || [ $i -gt 90 ]; do i=$((i+1)); sleep 1; done
+i=0; while pgrep -f /usr/libexec/detour/lists-update >/dev/null && [ $i -lt 90 ]; do sleep 1; i=$((i+1)); done
+grep -q '^nftset=/.*ifconfig.me' /tmp/dnsmasq*.d/detour.conf && ! ls /tmp/dnsmasq*.d/detour-list-all-policies.conf >/dev/null 2>&1 && ok "own domains in detour.conf, the policies' file gone" || bad "after: $(ls /tmp/dnsmasq*.d/)"
+pidof dnsmasq >/dev/null && ok "dnsmasq running" || bad "dnsmasq down"
+echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

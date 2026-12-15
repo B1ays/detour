@@ -83,6 +83,19 @@ case 'socks': {
 	for (let p in r?.procs ?? []) print(p.bin, '\t', p.args, '\t', p.file, '\n');
 	exit(0);
 }
+case 'dns-own': {
+	// detour dns-own      "<domain> <policy id>" a line: the own domains of the policies that route or go directly
+	//                     (lists-update puts them into its file with the lists' domains)
+	const cfg = core.load();
+	for (let p in cfg.policies) if (p.enabled && !p.block) for (let d in p.domains ?? []) print(d, ' ', p.id, '\n');
+	exit(0);
+}
+case 'dns-conf': {
+	// detour dns-conf     Detour's dnsmasq file anew (lists-update, when the own domains moved into its file or out of
+	//                     it); exit 0 when it changed - dnsmasq then needs a restart (the caller's)
+	const cfg = core.load();
+	exit(cfg.main.enabled && dns.write_conf(cfg) ? 0 : 1);
+}
 case 'dom-forget': {
 	// detour dom-forget <file>: domains taken off a policy, "<policy id> <domain>" a line (detourd, after a reload,
 	// in the background): their addresses leave the policy's sets unless its lists still cover them; the file goes

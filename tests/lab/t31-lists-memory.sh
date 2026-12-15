@@ -41,7 +41,7 @@ upd ma mb
 [ "$(st mb ok)" = false ] && [ ! -s $R/mb.data ] && echo "$(st mb message)" | grep -q '^not enough memory: needs ~1.2 MB, 1.1 MB left for lists' \
 	&& ok "mb refused in the same run: $(st mb message)" || bad "mb: $(cat $R/mb.status)"
 echo "$(st mb message)" | grep -q '(cap: the lists may take 2.0 MB, they take 0.9 MB)' && ok "the reason names the cap" || bad "cap reason: $(st mb message)"
-grep -q "b1.example" /tmp/dnsmasq.*.d/detour-list-mb.conf 2>/dev/null && bad "mb reached dnsmasq" || ok "nothing of mb in dnsmasq"
+grep -q "b1.example" /tmp/dnsmasq.*.d/detour-list-*.conf 2>/dev/null && bad "mb reached dnsmasq" || ok "nothing of mb in dnsmasq"
 
 echo "== an existing list that grows past the limit keeps its old data"
 uci -q delete detour.mb; uci commit detour

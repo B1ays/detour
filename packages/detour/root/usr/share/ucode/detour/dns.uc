@@ -13,6 +13,8 @@ const CONF = 'detour.conf';
 // conf-dir skips it (it is not a config file)
 const SRV = '.detour.servers';
 const DOH = '/usr/share/detour/doh.txt';
+// written by lists-update while it has the own domains of the policies in its file (detour-list-all-policies.conf)
+export const OWN_IN_LISTS = RUN + '/lists/.dns_own';
 
 // conf-dir of every dnsmasq instance (the service is jailed: files must live there)
 export function confdirs() {
@@ -148,6 +150,10 @@ export function render_conf(cfg, dir) {
 	// the known DoH resolvers: "no such name" - a browser then asks the router (Firefox: no DoH at all)
 	if (cfg.main.doh_block)
 		for (let ch in chunks(doh_list().names, 40)) push(L, sprintf('address=/%s/', join('/', ch)));
+	// a domain list of a policy that routes: lists-update writes the own domains' nftset lines too, together with
+	// the lists' (one entry a name with the sets of every policy that covers it - see lists-update); here only
+	// their AAAA suppression then
+	const own_in_lists = fs.access(OWN_IN_LISTS);
 	for (let p in cfg.policies) {
 		if (!p.enabled || !length(p.domains)) continue;
 		for (let ch in chunks(p.domains, 40)) {
@@ -155,8 +161,8 @@ export function render_conf(cfg, dir) {
 			// "Block": no answer at all ("no such name", A and AAAA) - apps give up at once
 			if (p.block) { push(L, sprintf('address=/%s/', doms)); continue; }
 			// "Directly": the addresses mark the policy's place in classify; no AAAA suppression (not tunnelled)
-			if (p.direct) { push(L, sprintf('nftset=/%s/4#inet#detour#dom4_p%d', doms, p.id)); continue; }
-			push(L, sprintf('nftset=/%s/4#inet#detour#dom4_p%d,6#inet#detour#dom6_p%d', doms, p.id, p.id));
+			if (p.direct) { if (!own_in_lists) push(L, sprintf('nftset=/%s/4#inet#detour#dom4_p%d', doms, p.id)); continue; }
+			if (!own_in_lists) push(L, sprintf('nftset=/%s/4#inet#detour#dom4_p%d,6#inet#detour#dom6_p%d', doms, p.id, p.id));
 			// AAAA suppressed (A-7), A answers unchanged. Not "::": that is the host itself - the router's
 			// own curl (lists, subscriptions, notifications) tried [::]:443, reached uhttpd and failed on its
 			// certificate instead of falling back to IPv4. 100:: is the discard prefix (RFC 6666), routed
@@ -191,6 +197,7 @@ export function remove_conf() {
 		// the big lists' files (lists-update) name sets of the same table; lists-update --restore writes them again
 		for (let f in fs.glob(d + '/detour-list-*.conf') ?? []) { fs.unlink(f); changed = true; }
 	}
+	fs.unlink(OWN_IN_LISTS);
 	return changed;
 };
 

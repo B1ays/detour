@@ -557,7 +557,8 @@ function ads_paused_until() {
 // lists-update --missing (the sets for the current config, lists without data downloaded). Policies a list left
 // (list_drop) have their flows reset when a run that started after that is over: by then their sets no longer have
 // its addresses. One queued while a run was going gets another run.
-let lists_again = false;   // asked for while a run was going: one more when it ends (it may predate the change)
+let lists_again = false;
+let dom_wait = { gone: [], added: [] };   // own domains changed in a reload, looked up after the lists run (load_all)   // asked for while a run was going: one more when it ends (it may predate the change)
 function lists_run() {
 	if (lists_busy) { lists_again = true; return; }
 	lists_busy = true; lists_again = false;
@@ -570,7 +571,12 @@ function lists_run() {
 			delete list_drop[id];
 			if (pol_ids?.[id]) ev(sprintf('a list left policy %s: its flows reset (%d)', d.name, net.flush_policy_all(int(id))));
 		}
-		if (again || lists_again) lists_run();
+		if (again || lists_again) { lists_run(); return; }
+		// the domains a reload took off or added while the own domains were in the lists' file: dnsmasq has them now
+		const w = dom_wait;
+		dom_wait = { gone: [], added: [] };
+		if (length(w.gone)) forget_domains(w.gone);
+		if (length(w.added)) learn_domains(w.added);
 	});
 }
 
@@ -744,8 +750,13 @@ function load_all(reason) {
 	const added = [];
 	if (dom_keys != null) for (let k in dk) if (!dom_keys[k]) push(added, k);
 	dom_keys = dk;
-	if (length(gone)) forget_domains(gone);
-	if (length(added)) learn_domains(added);
+	// the own domains in lists-update's file (a policy with a domain list routes): dnsmasq has them only when the
+	// lists run below is over - the lookups wait for it (lists_run)
+	if (fs.access(dns.OWN_IN_LISTS)) { push(dom_wait.gone, ...gone); push(dom_wait.added, ...added); }
+	else {
+		if (length(gone)) forget_domains(gone);
+		if (length(added)) learn_domains(added);
+	}
 	apply_errors = res.errors;
 	// engines the init script could not start (it only tells its stderr): here they reach the log and LuCI
 	for (let e in engines.list()) {
