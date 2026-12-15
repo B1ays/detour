@@ -18,7 +18,7 @@ const callJob = rpc.declare({ object: 'detour', method: 'pkg_job' });
 const callRun = rpc.declare({ object: 'detour', method: 'pkg_run', params: [ 'action', 'packages' ] });
 
 const TITLES = { detour: 'Detour', singbox: 'sing-box', xray: 'Xray', trusttunnel: 'TrustTunnel', awg: 'AmneziaWG', dnsproxy: 'dnsproxy',
-	zlib: 'ucode-mod-zlib', qrencode: 'qrencode', tcpdump: 'tcpdump', nlbwmon: 'nlbwmon' };
+	socks: 'hev-socks5-server', zlib: 'ucode-mod-zlib', qrencode: 'qrencode', tcpdump: 'tcpdump', nlbwmon: 'nlbwmon' };
 
 let cached = null;    // the last pkg_list answer of this page
 const RESERVE = 2 * 1048576;   // left free after an install: configs, logs, the next update
@@ -67,6 +67,7 @@ return baseclass.extend({
 			trusttunnel: _('TrustTunnel exits (tt:// links, AdGuard\'s protocol over HTTP/2 and HTTP/3)'),
 			awg: _('AmneziaWG exits and the masking of WARP (a kernel module and its tools)'),
 			dnsproxy: _('Encrypted DNS of the router (DoH, DoT, DoQ)'),
+			socks: _('A light server for the SOCKS5 proxy of the router: a few MB of memory instead of sing-box or Xray'),
 			zlib: _('Amnezia vpn:// keys (they are compressed)'),
 			qrencode: _('QR codes of exits in «Share»'),
 			tcpdump: _('The DNS log of a device («what it asks for»)'),

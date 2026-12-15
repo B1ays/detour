@@ -66,8 +66,13 @@ U
 waitfor 1 listening 15 && ok "listening on :1080" || bad "not listening: $(netstat -ltn | grep 1080)"
 L=$(netstat -ltn 2>/dev/null | awk '{print $4}' | grep ':1080$' | tr '\n' ' ')
 [ "$L" = "192.168.1.1:1080 " ] && ok "only the home network's address ($L)" || bad "listens on: $L"
-[ "$(ps w | grep -v grep | grep -c 'run -c /tmp/detour/socks.json')" = 1 ] && ps | grep -v grep | grep 'socks.json' | grep -q dtsocks && ok "one process, as dtsocks" || bad "process: $(ps w | grep socks.json | grep -v grep)"
-ls -l /tmp/detour/socks.json | grep -q '^-rw------- .* dtsocks ' && ok "its config mode 600, dtsocks's" || bad "config: $(ls -l /tmp/detour/socks.json)"
+# the server: hev-socks5-server when installed (a config per home address), else sing-box or Xray (socks.json)
+ENG=$(ubus call detour status | jsonfilter -e '@.socks.engine')
+CF=/tmp/detour/socks.json; [ "$ENG" = hev ] && CF=/tmp/detour/socks-0.yml
+echo "  ..   the server: $ENG ($CF)"
+if [ -x /usr/bin/hev-socks5-server ]; then [ "$ENG" = hev ] && ok "hev-socks5-server installed: it runs the proxy" || bad "hev installed, the engine is $ENG"; fi
+[ "$(ps w | grep -v grep | grep -c "$CF")" = 1 ] && ps | grep -v grep | grep "$CF" | grep -q dtsocks && ok "one process, as dtsocks" || bad "process: $(ps w | grep "$CF" | grep -v grep)"
+ls -l $CF | grep -q '^-rw------- .* dtsocks ' && ok "its config mode 600, dtsocks's" || bad "config: $(ls -l $CF)"
 [ "$(ubus call detour status | jsonfilter -e '@.socks.addrs[0]')" = 192.168.1.1 ] && ! ubus call detour status | grep -q "$PW" && ok "status: the address, no password" || bad "status: $(ubus call detour status | jsonfilter -e '@.socks')"
 mwant https://1.1.1.1/ d1111 "1 0 0" && ok "1.1.1.1 (the vpn policy): exit 1" || bad "1.1.1.1: $M1 (exit1 exit2 wan)"
 mwant https://$FREE/ d8888 "0 0 1" && ok "$FREE (no policy): the WAN" || bad "$FREE: $M1"
@@ -109,7 +114,7 @@ i=0; until [ "$(ubus call detour status | jsonfilter -e "@.policies[@.name='vpn'
 echo "== the password: not on a command line, not in the log"
 ps w | grep -v grep | grep -qF "$PW" && bad "on a command line" || ok "no command line has it"
 logread | grep -qF "$PW" && bad "in the system log" || ok "not in the system log"
-grep -qF "$PW" /etc/config/detour && grep -qF "$PW" /tmp/detour/socks.json && ok "in UCI and the config (mode 600) only" || bad "where it should be"
+grep -qF "$PW" /etc/config/detour && grep -qF "$PW" $CF && ok "in UCI and the config (mode 600) only" || bad "where it should be"
 
 echo "== checks: a bad port, a login without a password, a block policy"
 uci set detour.socks.port=5354; uci commit detour
@@ -124,7 +129,7 @@ uci set detour.socks.enabled=0; uci -q delete detour.socks.policy; uci commit de
 /etc/init.d/detour reload >/dev/null 2>&1; reload
 waitfor 0 listening 15 && ok "nothing on :1080" || bad "still listening"
 nft list chain inet detour output | grep -q "skuid $SU" && bad "rules left" || ok "no rules for dtsocks"
-[ ! -e /tmp/detour/socks.json ] && ok "no config" || bad "config left"
+[ ! -e /tmp/detour/socks.json ] && [ -z "$(ls /tmp/detour/socks-*.yml 2>/dev/null)" ] && ok "no config" || bad "config left"
 
 cleanup
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

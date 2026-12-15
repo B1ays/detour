@@ -16,7 +16,7 @@ const D = RUN + '/pkg';
 // first (action install-deps of /usr/libexec/detour/pkg). main.deps_feed: another site.
 export const DEPS_SITE = 'https://b1ays.github.io/detour-dependencies-feed';
 export const DEPS_LIST = '/etc/apk/repositories.d/detour-deps.list';
-export const DEPS_PKGS = [ 'sing-box', 'xray-core', 'dnsproxy', 'trusttunnel-client', 'amneziawg-tools' ];
+export const DEPS_PKGS = [ 'sing-box', 'xray-core', 'dnsproxy', 'trusttunnel-client', 'amneziawg-tools', 'hev-socks5-server' ];
 
 // id: what LuCI names; pkgs: installed together; any: one of them is enough (tcpdump or tcpdump-mini);
 // core: never removed from here; uses(c): what in the configuration needs it (shown before a removal)
@@ -27,6 +27,7 @@ export const COMPONENTS = [
 	{ id: 'trusttunnel', pkgs: [ 'trusttunnel-client' ] },
 	{ id: 'awg', pkgs: [ 'kmod-amneziawg', 'amneziawg-tools' ] },
 	{ id: 'dnsproxy', pkgs: [ 'dnsproxy' ] },
+	{ id: 'socks', pkgs: [ 'hev-socks5-server' ] },
 	{ id: 'zlib', pkgs: [ 'ucode-mod-zlib' ] },
 	{ id: 'qrencode', pkgs: [ 'qrencode' ] },
 	{ id: 'tcpdump', pkgs: [ 'tcpdump-mini', 'tcpdump' ], any: true },
@@ -54,6 +55,8 @@ function used_by(id) {
 		});
 	if (id == 'awg')
 		c.foreach('network', 'interface', (s) => { if (s.proto == 'amneziawg') push(out, { kind: 'exit', name: exit_of(s['.name']) ?? s['.name'] }); });
+	// without it the proxy runs on sing-box or Xray (more memory), so it is "used" only while that is possible
+	if (id == 'socks' && c.get('detour', 'socks', 'enabled') == '1') push(out, { kind: 'socks', name: 'socks' });
 	if (id == 'dnsproxy') {
 		const m = c.get('detour', 'main', 'dns');
 		if (m == 'encrypted' || m == 'tunnel') push(out, { kind: 'dns', name: m });

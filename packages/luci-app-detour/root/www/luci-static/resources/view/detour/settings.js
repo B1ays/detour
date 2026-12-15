@@ -606,8 +606,9 @@ return view.extend({
 		s = m.section(form.NamedSection, 'socks', 'socks', _('SOCKS5 proxy'),
 			_('A proxy on the router for apps and devices that can use one (a browser, Telegram, a torrent client). Its traffic goes by the policies like any device - by addresses, sites, lists and ports; rules by device (MAC, address) do not apply to it, its connections are the router\'s. Or all of it through one policy, with its exits and kill-switch. Only from the home networks.'));
 		o = s.option(form.Flag, 'enabled', _('Enabled'));
-		if (!sk.engine) o.description = _('Needs sing-box or Xray: install one on the Components page.');
-		o.validate = function(section_id, v) { return (v != '1' || sk.engine || sk.engine === undefined) ? true : _('Install sing-box or Xray first'); };
+		if (!sk.engine) o.description = _('Needs hev-socks5-server, sing-box or Xray: install one on the Components page.');
+		else if (sk.engine != 'hev') o.description = _('It runs on %s. hev-socks5-server (Components page) takes a few MB of memory instead.').format(sk.engine == 'xray' ? 'Xray' : 'sing-box');
+		o.validate = function(section_id, v) { return (v != '1' || sk.engine || sk.engine === undefined) ? true : _('Install hev-socks5-server, sing-box or Xray first'); };
 		o = s.option(form.Value, 'port', _('Port'));
 		o.datatype = 'range(1024,65535)';
 		o.placeholder = '1080';

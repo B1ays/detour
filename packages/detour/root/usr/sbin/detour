@@ -76,10 +76,11 @@ case 'engines': {
 	exit(0);
 }
 case 'socks': {
-	// the local SOCKS5 proxy for the init script: "<binary>\t<args>" (its config written, mode 600), nothing when off
+	// the local SOCKS5 proxy for the init script: "<binary>\t<args>\t<config file>" a process (its config written,
+	// mode 600), nothing when off
 	const r = socks.prepare(core.load());
 	if (r?.error) { warn('detour: ' + r.error + '\n'); exit(0); }
-	if (r) print(r.bin, '\t', r.args, '\n');
+	for (let p in r?.procs ?? []) print(p.bin, '\t', p.args, '\t', p.file, '\n');
 	exit(0);
 }
 case 'dom-forget': {

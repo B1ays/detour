@@ -19,6 +19,7 @@ function td(title, content) { return E('td', { 'class': 'td', 'data-title': titl
 function usedText(u) {
 	return u.map(function(x) {
 		if (x.kind == 'exit') return _('exit «%s»').format(x.name);
+		if (x.kind == 'socks') return _('the SOCKS5 proxy (it then runs on sing-box or Xray)');
 		if (x.kind == 'dns') return x.name == 'encrypted' ? _('the router\'s encrypted DNS') : _('the fallback of the router\'s DNS');
 		return x.name;
 	}).join(', ');
