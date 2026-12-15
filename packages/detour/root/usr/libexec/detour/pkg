@@ -1,6 +1,6 @@
 #!/bin/sh
 # One package action of LuCI "Components", started detached by the daemon (detour.pkgs):
-#   pkg <update|install|upgrade|remove> [package...]
+#   pkg <update|install|install-deps|install-awg|upgrade|remove> [package...]
 # The log and the state are in /tmp/detour/pkg: state.json { action, packages, pid, started, running, code, finished }.
 # install / upgrade read the index first (apk update); only the named packages are upgraded, never the system.
 # out of the daemon's cgroup first: procd ends every process of a service's cgroup when it stops the service,
@@ -28,7 +28,8 @@ refresh() {
 	out=$(apk update 2>&1); r=$?
 	printf '%s\n' "$out"
 	[ "$r" = 0 ] && return 0
-	down=$(printf '%s\n' "$out" | sed -n 's/^WARNING: updating and opening \([^ ]*\): .*/\1/p')
+	# "updating and opening <url>: ..." or "updating <url>: ..." (apk-tools 3 says either)
+	down=$(printf '%s\n' "$out" | sed -nE 's/^WARNING: updating (and opening )?([^ ]*): .*/\2/p')
 	n=$(printf '%s\n' "$out" | sed -n 's/.*; \([0-9]*\) distinct packages available.*/\1/p')
 	[ -n "$down" ] && [ "${n:-0}" -gt 0 ] || return "$r"
 	miss=--force-missing-repositories
@@ -64,8 +65,30 @@ deps_feed() {
 	echo "Detour's feed added: $site/$feed ($arch)"
 }
 
+# The AmneziaWG feed of awg-openwrt (detour.pkgs AWG_SITE): kmod-amneziawg built for this release, target and
+# subtarget. Its address names them all, so it is written anew for the firmware now (after an upgrade too); its key
+# under its own name. Checked first: a release or target it does not build (a snapshot, a vendor firmware) stops here.
+awg_feed() {
+	. /etc/openwrt_release
+	ver=$DISTRIB_RELEASE; tgt=$DISTRIB_TARGET
+	case "$ver" in [0-9]*.[0-9]*.[0-9]*) ;; *) echo "the AmneziaWG feed serves official OpenWrt releases only; this firmware is $ver"; return 1 ;; esac
+	site=$(uci -q get detour.main.awg_feed); site=${site:-https://slava-shchipunov.github.io/awg-openwrt}; site=${site%/}
+	url="$site/$ver/$tgt/packages.adb"
+	wget -q -O /dev/null "$url" || { echo "the AmneziaWG feed has no packages for OpenWrt $ver $tgt ($url)"; return 1; }
+	wget -qO /tmp/awg-openwrt-feed.pem.new "$site/keys/awg-openwrt-feed.pem" && grep -q 'BEGIN PUBLIC KEY' /tmp/awg-openwrt-feed.pem.new \
+		|| { rm -f /tmp/awg-openwrt-feed.pem.new; echo "cannot download the key of $site"; return 1; }
+	mkdir -p /etc/apk/keys /etc/apk/repositories.d
+	mv /tmp/awg-openwrt-feed.pem.new /etc/apk/keys/awg-openwrt-feed.pem
+	echo "$url" > /etc/apk/repositories.d/awg-openwrt.list
+	echo "the AmneziaWG feed added: $site/$ver/$tgt"
+}
+
 rc=0; some=; miss=
 case "$act" in
+install-awg)
+	if ! awg_feed || ! refresh; then rc=1
+	else apk add $miss $pkgs || rc=$?
+	fi ;;
 install-deps)
 	if ! deps_feed || ! refresh; then rc=1
 	else apk add $miss $pkgs || rc=$?

@@ -38,6 +38,8 @@ return view.extend({
 		if (c.installed) return E('div', {}, [ E('div', { 'class': 'detour-pkg-state' }, [ E('span', { 'class': 'detour-badge ok' }, _('installed')), E('span', {}, v || '') ]), fromDeps, this.service(c) ]);
 		if (c.available) return E('div', {}, [ E('div', { 'class': 'detour-pkg-state' }, E('span', { 'class': 'detour-badge off' }, _('not installed'))),
 			(c.from_deps && c.from_deps.length) ? E('div', { 'class': 'detour-muted' }, _('Only Detour\'s feed has it: %s').format(c.from_deps.join(', '))) : '' ]);
+		if (c.awg_offer) return E('div', {}, [ E('span', { 'class': 'detour-muted' }, _('not in the repositories of this firmware')),
+			E('div', { 'class': 'detour-muted' }, _('The AmneziaWG feed for OpenWrt may have it (built for each official release).')) ]);
 		if (c.deps_offer) return E('div', {}, [ E('span', { 'class': 'detour-muted' }, _('not in the repositories of this firmware')),
 			E('div', { 'class': 'detour-muted' }, _('Detour\'s own feed has it.')) ]);
 		return E('span', { 'class': 'detour-muted' }, _('not in the repositories of this firmware'));
@@ -60,14 +62,26 @@ return view.extend({
 		const noRoom = function(add) {
 			return E('div', { 'class': 'detour-bad' }, _('Not enough space: it needs %s, %s is free.').format(pkg.size(add), pkg.size(space.free)));
 		};
-		if (!c.installed && c.available && c.need && pkg.fits(c.need.add, space) === false) out.push(noRoom(c.need.add));
+		// the AmneziaWG feed of another release (a firmware upgrade since): its kernel module does not fit this kernel
+		// (apk refuses it); the feed moves to this release first
+		const stale = c.id == 'awg' && pkg.awgStale(r);
+		if (stale) {
+			out.push(E('div', { 'class': 'detour-bad' }, _('The AmneziaWG feed is set for %s, the firmware is %s.').format(r.awg_feed.listed, r.awg_feed.release + ' ' + r.awg_feed.target)));
+			if (r.awg_feed.official)
+				out.push(E('button', { 'class': 'btn cbi-button-action', 'click': function() { return pkg.runAwg(c, r.awg_feed, true); } }, _('Move the feed to this firmware…')));
+		}
+		if (stale) ;
+		else if (!c.installed && c.available && c.need && pkg.fits(c.need.add, space) === false) out.push(noRoom(c.need.add));
 		else if (!c.installed && c.available)
 			out.push(E('button', { 'class': 'btn cbi-button-action', 'click': function() {
 				if (c.from_deps && c.from_deps.length) return pkg.runDeps(c, r.deps_site, 'install');
 				return pkg.run('install', pkg.installSet(c), _('Installing %s').format(name)); } }, _('Install')));
+		else if (!c.installed && c.awg_offer && r.index_ts)
+			out.push(E('button', { 'class': 'btn cbi-button-action', 'click': function() { return pkg.runAwg(c, r.awg_feed, pkg.awgStale(r)); } }, _('Install from the AmneziaWG feed…')));
 		else if (!c.installed && c.deps_offer && r.index_ts)
 			out.push(E('button', { 'class': 'btn cbi-button-action', 'click': function() { return pkg.runDeps(c, r.deps_site); } }, _('Install from Detour\'s feed…')));
-		if (c.installed && c.upgradable && c.upgrade_need && pkg.fits(c.upgrade_need.add, space) === false) out.push(noRoom(c.upgrade_need.add));
+		if (stale) ;
+		else if (c.installed && c.upgradable && c.upgrade_need && pkg.fits(c.upgrade_need.add, space) === false) out.push(noRoom(c.upgrade_need.add));
 		else if (c.installed && c.upgradable)
 			out.push(E('button', { 'class': 'btn cbi-button-action', 'click': function() {
 				const p = c.packages.filter(function(x) { return x.upgrade; }).map(function(x) { return x.name; });

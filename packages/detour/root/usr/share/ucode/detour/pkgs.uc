@@ -16,6 +16,35 @@ const D = RUN + '/pkg';
 // first (action install-deps of /usr/libexec/detour/pkg). main.deps_feed: another site.
 export const DEPS_SITE = 'https://b1ays.github.io/detour-dependencies-feed';
 export const DEPS_LIST = '/etc/apk/repositories.d/detour-deps.list';
+// The AmneziaWG feed of the awg-openwrt project (github.com/Slava-Shchipunov/awg-openwrt): kmod-amneziawg and its tools
+// built with the official SDK for every OpenWrt release, target and subtarget - a kernel module must match the
+// firmware's kernel, which Detour's feed (one build per CPU family) cannot. For official releases only (apk: 25.12 and
+// newer); its address names the release, so after a firmware upgrade it is changed (offered in LuCI). A third-party
+// key: added only when someone installs from it in LuCI, warned first (action install-awg). main.awg_feed: another site.
+export const AWG_SITE = 'https://slava-shchipunov.github.io/awg-openwrt';
+export const AWG_LIST = '/etc/apk/repositories.d/awg-openwrt.list';
+const AWG_PKGS = [ 'kmod-amneziawg', 'amneziawg-tools' ];
+
+// the firmware: { release, target ("x86/64"), official: a numbered release the feed may serve (25 and newer) }
+function firmware() {
+	const t = fs.readfile('/etc/openwrt_release') ?? '';
+	const get = (k) => match(t, regexp(k + "='([^']*)'"))?.[1] ?? '';
+	const release = get('DISTRIB_RELEASE'), target = get('DISTRIB_TARGET');
+	const m = match(release, /^([0-9]+)\.[0-9]+\.[0-9]+$/);
+	return { release, target, official: !!m && int(m[1]) >= 25 && length(target) > 0 };
+}
+
+// the AmneziaWG feed: { site, path: what this firmware needs ("25.12.6/x86/64"), listed: the path in the list file
+// (null: not added), official }
+function awg_feed() {
+	const fw = firmware();
+	const site = rtrim(cursor().get('detour', 'main', 'awg_feed') ?? AWG_SITE, '/');
+	const l = trim(fs.readfile(AWG_LIST) ?? '');
+	const m = match(l, /\/([^\/]+\/[^\/]+\/[^\/]+)\/packages\.adb$/);
+	return { site, path: fw.official ? fw.release + '/' + fw.target : null, listed: length(l) ? (m?.[1] ?? l) : null,
+		official: fw.official, release: fw.release, target: fw.target };
+}
+
 export const DEPS_PKGS = [ 'sing-box', 'xray-core', 'dnsproxy', 'trusttunnel-client', 'amneziawg-tools', 'hev-socks5-server' ];
 
 // id: what LuCI names; pkgs: installed together; any: one of them is enough (tcpdump or tcpdump-mini);
@@ -219,6 +248,7 @@ function nlbw_service() {
 function list_now() {
 	const st = apk_state(names());
 	const origin = deps_origin(filter(names(), (n) => index(DEPS_PKGS, n) >= 0));
+	const awg = awg_feed();
 	// the sizes: of what is installed, and of the repositories' versions (for an update)
 	const isz = {}, rsz = {};
 	for (let q in apk_query('--installed', names())) isz[q.name] = q;
@@ -259,14 +289,18 @@ function list_now() {
 		// not in the firmware's repositories, but every missing package is one Detour's feed has: offered from there
 		const lack = filter(pk, (p) => !p.installed && !p.available && !p.upgrade);
 		const deps_offer = !installed && !can && length(lack) > 0 && length(filter(lack, (p) => index(DEPS_PKGS, p.name) < 0)) == 0;
+		// AmneziaWG without its kernel module in the firmware's repositories: the AmneziaWG feed may have it (an official
+		// release; whether it has this target is checked when it is added)
+		const awg_offer = c.id == 'awg' && !installed && awg.official && length(filter(lack, (p) => p.name == 'kmod-amneziawg')) > 0
+			&& length(filter(lack, (p) => index(AWG_PKGS, p.name) < 0)) == 0;
 		// with the feed added: what would come (install, update) or came from it alone
 		const from_deps = map(filter(pk, (p) => origin[p.name]?.deps && (!p.installed || p.upgrade)), (p) => p.name);
 		const installed_deps = map(filter(pk, (p) => p.installed && origin[p.name]?.installed_deps), (p) => p.name);
-		push(out, { id: c.id, core: !!c.core, installed, available: can, upgradable, deps_offer, from_deps, installed_deps,
+		push(out, { id: c.id, core: !!c.core, installed, available: can, upgradable, deps_offer, awg_offer, from_deps, installed_deps,
 			packages: pk, used: installed ? used_by(c.id) : [], size, need, upgrade_need: up,
 			service: (c.id == 'nlbwmon' && installed) ? nlbw_service() : null });
 	}
-	return { components: out, index_ts: index_time(), space: space(), deps_feed: !!fs.access(DEPS_LIST),
+	return { components: out, index_ts: index_time(), space: space(), deps_feed: !!fs.access(DEPS_LIST), awg_feed: awg,
 		deps_site: cursor().get('detour', 'main', 'deps_feed') ?? DEPS_SITE };
 }
 
@@ -285,9 +319,11 @@ export function list() {
 	return r;
 };
 
-// action: update | install | install-deps (adds Detour's feed first) | upgrade | remove; pkgs: names from COMPONENTS
+// action: update | install | install-deps (adds Detour's feed first) | install-awg (adds the AmneziaWG feed of this
+// firmware first, or moves it to this firmware) | upgrade | remove; pkgs: names from COMPONENTS
 export function start(action, pkgs) {
-	if (index([ 'update', 'install', 'install-deps', 'upgrade', 'remove' ], action) < 0) return { error: 'unknown action' };
+	if (index([ 'update', 'install', 'install-deps', 'install-awg', 'upgrade', 'remove' ], action) < 0) return { error: 'unknown action' };
+	if (action == 'install-awg' && !firmware().official) return { error: 'the AmneziaWG feed serves official OpenWrt releases (25.12 and newer) only' };
 	pkgs = (type(pkgs) == 'array') ? pkgs : split(pkgs ?? '', /[ ,]+/);
 	pkgs = filter(pkgs, (p) => length(p));
 	const known = names();
