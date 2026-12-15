@@ -61,5 +61,15 @@ cleanup; reload_config
 i=0; until [ ! -e /tmp/detour/lists/.dns_own ] || [ $i -gt 90 ]; do i=$((i+1)); sleep 1; done
 i=0; while pgrep -f /usr/libexec/detour/lists-update >/dev/null && [ $i -lt 90 ]; do sleep 1; i=$((i+1)); done
 grep -q '^nftset=/.*ifconfig.me' /tmp/dnsmasq*.d/detour.conf && ! ls /tmp/dnsmasq*.d/detour-list-all-policies.conf >/dev/null 2>&1 && ok "own domains in detour.conf, the policies' file gone" || bad "after: $(ls /tmp/dnsmasq*.d/)"
+echo "== own domains only: example.com (vpn) above www.example.com (px)"
+uci add_list detour.vpn.domain=example.com; uci add_list detour.px.domain=www.example.com; uci commit detour; reload_config
+i=0; until grep -q '^nftset=/.*www.example.com' /tmp/dnsmasq*.d/detour.conf 2>/dev/null || [ $i -gt 60 ]; do i=$((i+1)); sleep 1; done
+grep -h '^nftset=/.*www.example.com' /tmp/dnsmasq*.d/detour.conf | grep -q "dom4_p$P1,6#inet#detour#dom6_p$P1,4#inet#detour#dom4_p$P2" && ok "www.example.com: the sets of vpn and px" || bad "www.example.com: $(grep -h www.example.com /tmp/dnsmasq*.d/detour.conf | cut -c1-200)"
+i=0; until [ -n "$(addr example.net)" ] || [ $i -gt 30 ]; do i=$((i+1)); sleep 1; done
+nft flush set inet detour dom4_p$P1; nft flush set inet detour dom4_p$P2
+a=$(addr www.example.com); [ -n "$a" ] && [ "$(inset dom4_p$P1 $a)$(inset dom4_p$P2 $a)" = yy ] && ok "www.example.com ($a) in dom4_p$P1 and dom4_p$P2" || bad "www.example.com ($a): p$P1=$(inset dom4_p$P1 $a) p$P2=$(inset dom4_p$P2 $a)"
+R=$(ubus -t 60 call detour site_explain '{"target":"www.example.com"}')
+[ "$(echo "$R" | jsonfilter -e @.now.goes.policy)" = vpn ] && [ -z "$(echo "$R" | jsonfilter -e @.mismatch.reason)" ] && ok "www.example.com: vpn now, no mismatch" || bad "www.example.com: $(echo "$R" | head -c 400)"
+uci -q del_list detour.vpn.domain=example.com; uci -q del_list detour.px.domain=www.example.com; uci commit detour; reload_config
 pidof dnsmasq >/dev/null && ok "dnsmasq running" || bad "dnsmasq down"
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
