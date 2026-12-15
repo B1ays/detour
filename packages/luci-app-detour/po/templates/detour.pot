@@ -452,7 +452,7 @@ msgid "A packet that looks like another protocol (for example QUIC) sent before 
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policies.js:206
-msgid "A policy says where devices, sites, addresses, ports and lists go: through VPN exits, directly (never through a tunnel) or nowhere (blocked). Policies are checked from top to bottom, the first that matches takes the traffic; what matches none goes directly through your provider."
+msgid "A policy says where devices, sites, addresses, ports and lists go: through VPN exits, directly (through your provider) or nowhere (blocked). Policies are checked from top to bottom, the first that matches takes the traffic; what matches none goes directly through your provider."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/settings.js:390
@@ -619,6 +619,10 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#: root/www/luci-static/resources/view/detour/policy.js:283
+msgid "All at once: the traffic is split among the working exits by their weights - what decides the exit is set below; when one fails only its share moves to the others (its connections are reset) and it takes the same share back when it works. A pinned exit takes everything."
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/connections.js:147 root/www/luci-static/resources/view/detour/connections.js:228
 msgid "All devices"
 msgstr ""
@@ -764,7 +768,7 @@ msgid "An exit above the one in use that works again gets the traffic back only 
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:1338
-msgid "An exit is a way out to the internet other than your provider: a VPN server, WARP, a proxy. Policies send chosen traffic into exits. If an exit stops, its traffic is blocked or goes to the next exit of the policy - never directly."
+msgid "An exit is a way out to the internet other than your provider: a VPN tunnel, WARP, a proxy. Policies send chosen traffic into exits. If an exit stops, its traffic is blocked or goes to the next exit of the policy."
 msgstr ""
 
 #: root/www/luci-static/resources/detour/wizard.js:184
@@ -860,7 +864,7 @@ msgid "Available"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/overview.js:263
-msgid "Average for the window"
+msgid "Average speed"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/ads.js:399 root/www/luci-static/resources/detour/wizard.js:152
@@ -896,7 +900,7 @@ msgid "Big lists take a while to download - their services go through VPN as soo
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:401
-msgid "Big sets of sites or addresses from the internet. They are updated every night; if a source does not answer, the previous list stays in use."
+msgid "Big sets of sites or addresses from the internet. They are updated once a day; if a source does not answer, the previous list stays in use."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policies.js:53 root/www/luci-static/resources/view/detour/policies.js:86 root/www/luci-static/resources/detour/msg.js:75 root/www/luci-static/resources/detour/sitecheckui.js:113
@@ -1091,6 +1095,10 @@ msgstr ""
 msgid "Checks of the exits"
 msgstr ""
 
+#: root/www/luci-static/resources/detour/sitecheckui.js:177
+msgid "Checks where a site or an address goes by the policies, and whether it opens through the VPN or directly (optional)."
+msgstr ""
+
 #: root/www/luci-static/resources/detour/probeui.js:113
 msgid "Checks: %d, failed: %d"
 msgstr ""
@@ -1173,10 +1181,6 @@ msgstr ""
 
 #: root/www/luci-static/resources/view/detour/settings.js:344
 msgid "Collecting the logs…"
-msgstr ""
-
-#: root/www/luci-static/resources/detour/sitecheckui.js:181
-msgid "Compare through"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/packages.js:104 root/www/luci-static/resources/view/detour/packages.js:108
@@ -1544,15 +1548,15 @@ msgid "Drag to reorder"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:366
-msgid "Each condition works on its own: a checked device or network gets no internet at all, a site or an address is blocked for every device. Bigger sets (advertising, a service) are lists, below."
+msgid "Each condition works on its own: a checked device or network gets no internet at all, a site or an address is blocked for every device."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:367
-msgid "Each condition works on its own: all traffic of a checked device or network goes directly, a site or an address goes directly for every device. Bigger sets (all Russian sites, a service) are lists, below."
+msgid "Each condition works on its own: all traffic of a checked device or network goes directly, a site or an address goes directly for every device."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:368
-msgid "Each condition works on its own: all traffic of a checked device or network goes through the policy, a site or an address goes through it for every device. Bigger sets (all blocked sites, a service) are lists, below."
+msgid "Each condition works on its own: all traffic of a checked device or network goes through the policy, a site or an address goes through it for every device."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:286
@@ -1832,7 +1836,7 @@ msgid "Give the zones of %s"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:288
-msgid "Go back: once it has answered every check for the time set in Settings (1 minute by default), so an exit that keeps failing and coming back does not drag the traffic back and forth. Going back resets the connections through the current exit. Stay: the policy moves only when the current exit fails or another one is pinned."
+msgid "Go back: once it has answered every check for the time set, so an unstable exit does not switch the traffic back and forth often. Going back resets the connections through the current exit."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/devices.js:174 root/www/luci-static/resources/view/detour/devices.js:176 root/www/luci-static/resources/view/detour/devices.js:184 root/www/luci-static/resources/view/detour/devices.js:185 root/www/luci-static/resources/detour/listsui.js:202
@@ -2000,11 +2004,11 @@ msgid "Imitation packet (I1)"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:283
-msgid "In order: everything goes through the first working exit, the others take over when it fails. All at once: the traffic is split among the working exits by their weights - what decides the exit is set below; when one fails only its share moves to the others (its connections are reset) and it takes the same share back when it works. A pinned exit takes everything."
+msgid "In order: everything goes through the first working exit, the others take over when it fails."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:282
-msgid "In order: the traffic goes through the first working exit; when it fails, through the next one, and back when it works again. A pinned exit is used while it works; when it fails, the others take over in this order."
+msgid "In order: the traffic goes through the first working exit; when it does not answer, the traffic moves to the next ones as the settings say. A pinned exit is used while it works; when it fails, the others take over in this order."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:1127
@@ -2326,7 +2330,7 @@ msgid "Lists"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:400
-msgid "Lists of this policy"
+msgid "Lists of the policy"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/overview.js:160
@@ -2934,7 +2938,7 @@ msgid "Off in the settings (conn_failed)."
 msgstr ""
 
 #: root/www/luci-static/resources/detour/sitecheckui.js:183
-msgid "Off: the site is opened only through the exit. On: also directly - your provider then sees which site it is (its name and address), as with any visit."
+msgid "Off: the site is opened only through a VPN exit. On: also directly - your provider then sees this request."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:682
@@ -3536,7 +3540,7 @@ msgid "Routing"
 msgstr ""
 
 #: root/www/luci-static/resources/detour/sitecheckui.js:180
-msgid "Rules for devices count only for the chosen one."
+msgid "Rules for devices count only when a device is chosen."
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/exits.js:1236
@@ -3849,6 +3853,10 @@ msgstr ""
 
 #: root/www/luci-static/resources/view/detour/settings.js:572
 msgid "Stay without DNS"
+msgstr ""
+
+#: root/www/luci-static/resources/view/detour/policy.js:288
+msgid "Stay: the policy moves only when the current exit fails or another one is pinned."
 msgstr ""
 
 #: root/www/luci-static/resources/detour/wizard.js:101
@@ -4723,6 +4731,10 @@ msgstr ""
 msgid "Through server %d of %d"
 msgstr ""
 
+#: root/www/luci-static/resources/detour/sitecheckui.js:181
+msgid "Through the exit"
+msgstr ""
+
 #: root/www/luci-static/resources/view/detour/settings.js:586
 msgid "Through the plain servers of each provider"
 msgstr ""
@@ -5185,10 +5197,6 @@ msgstr ""
 msgid "Where VPN comes from"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:177
-msgid "Where a site or an address goes by your rules, and why; does it open through the VPN (and directly, if you ask). The router opens it itself, the same way a device would."
-msgstr ""
-
 #: root/www/luci-static/resources/detour/sitecheckui.js:144
 msgid "Where it goes:"
 msgstr ""
@@ -5433,10 +5441,6 @@ msgstr ""
 msgid "already there"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:182
-msgid "also open it through the provider"
-msgstr ""
-
 #: root/www/luci-static/resources/view/detour/devices.js:101
 msgid "always directly"
 msgstr ""
@@ -5583,6 +5587,10 @@ msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:250
 msgid "by site: a site goes through one exit for everyone"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/sitecheckui.js:182
+msgid "check through the provider too"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/settings.js:202
@@ -5890,7 +5898,7 @@ msgid "in %d lists, as rules of dnsmasq"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/policy.js:262
-msgid "in order: the next ones are spares"
+msgid "in order"
 msgstr ""
 
 #: root/www/luci-static/resources/view/detour/ads.js:412
@@ -6633,12 +6641,12 @@ msgstr ""
 msgid "the nearest point of its network; over HTTPS"
 msgstr ""
 
-#: root/www/luci-static/resources/detour/sitecheckui.js:129
-msgid "the one the rules choose"
-msgstr ""
-
 #: root/www/luci-static/resources/detour/msg.js:204
 msgid "the packet mark bits %s are also used by %s - set other bits in Settings → Packet mark bits"
+msgstr ""
+
+#: root/www/luci-static/resources/detour/sitecheckui.js:129
+msgid "the policy's own"
 msgstr ""
 
 #: root/www/luci-static/resources/detour/sitecheckui.js:47

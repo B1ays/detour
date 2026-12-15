@@ -259,7 +259,7 @@ return view.extend({
 				const ex = document.getElementById('pol-exits');
 				if (ex) ex.classList.toggle('balance', mode.value == 'balance');
 				self.changed();
-			} }, [ E('option', { 'value': 'order', 'selected': p.balance != '1' ? '' : null }, _('in order: the next ones are spares')),
+			} }, [ E('option', { 'value': 'order', 'selected': p.balance != '1' ? '' : null }, _('in order')),
 				E('option', { 'value': 'balance', 'selected': p.balance == '1' ? '' : null }, _('all at once: the sites are shared among them')) ]);
 			const back = E('select', { 'class': 'cbi-input-select', 'id': 'pol-back', 'change': function() {
 				if (back.value == 'stay') uci.set('detour', name, 'failback', 'stay'); else uci.unset('detour', name, 'failback');
@@ -279,13 +279,13 @@ return view.extend({
 			const v6 = E('input', { 'type': 'checkbox', 'id': 'pol-v6', 'checked': p.ipv6_block == '1' ? '' : null, 'change': function() {
 				if (v6.checked) uci.set('detour', name, 'ipv6_block', '1'); else uci.unset('detour', name, 'ipv6_block'); self.changed(); } });
 			body.push(
-				field(_('Exits'), this.exitRows(), _('In order: the traffic goes through the first working exit; when it fails, through the next one, and back when it works again. A pinned exit is used while it works; when it fails, the others take over in this order.')),
-				field(_('How the exits are used'), mode, _('In order: everything goes through the first working exit, the others take over when it fails. All at once: the traffic is split among the working exits by their weights - what decides the exit is set below; when one fails only its share moves to the others (its connections are reset) and it takes the same share back when it works. A pinned exit takes everything.'), 'pol-mode'),
+				field(_('Exits'), this.exitRows(), _('In order: the traffic goes through the first working exit; when it does not answer, the traffic moves to the next ones as the settings say. A pinned exit is used while it works; when it fails, the others take over in this order.')),
+				field(_('How the exits are used'), mode, [ E('div', {}, _('In order: everything goes through the first working exit, the others take over when it fails.')), E('div', {}, _('All at once: the traffic is split among the working exits by their weights - what decides the exit is set below; when one fails only its share moves to the others (its connections are reset) and it takes the same share back when it works. A pinned exit takes everything.')) ], 'pol-mode'),
 				keyField = field(_('Split by'), key, _('What decides the exit of a connection. By device and site: a device sees a site always from one address, and the sites of all devices are spread. By connection: even one big download is spread, but sites that tie a login to the address may ask to log in again. The share of each exit is its weight (next to the exits).'), 'pol-key'),
 				adaptField = field(_('Follow the speed'), E('label', {}, [ adapt, ' ', _('the faster exit takes a bigger share') ]),
 					_('Each exit\'s share is the most it has been seen to carry lately (its traffic, the speed tests) times its weight. The shares move at most every 5 minutes and only by 10 points or more; open connections stay where they are. Each exit keeps at least a tenth, so a slow one can show it got faster.'), 'pol-adapt'),
 				testField = field(_('Speed tests'), test, _('Through each exit 4 downloads at once for 10 s (up to 1 GB through a fast exit). Without them an exit shows only the speed its traffic needed: a fast exit that carried little looks slow until it gets a big download.'), 'pol-test'),
-				backField = field(_('When an exit above works again'), back, _('Go back: once it has answered every check for the time set in Settings (1 minute by default), so an exit that keeps failing and coming back does not drag the traffic back and forth. Going back resets the connections through the current exit. Stay: the policy moves only when the current exit fails or another one is pinned.'), 'pol-back'),
+				backField = field(_('When an exit above works again'), back, [ E('div', {}, _('Go back: once it has answered every check for the time set, so an unstable exit does not switch the traffic back and forth often. Going back resets the connections through the current exit.')), E('div', {}, _('Stay: the policy moves only when the current exit fails or another one is pinned.')) ], 'pol-back'),
 				field(_('If no exit works'), onDown, _('Blocked is safer: nothing goes past the tunnel. Directly keeps things working without the VPN, but the provider sees this traffic.'), 'pol-down'),
 				field(_('IPv6'), E('label', {}, [ v6, ' ', _('refuse all IPv6 of the network') ]),
 					_('IPv6 does not go through the tunnel. Sites of the policy lose their IPv6 addresses anyway; addresses and lists do not know the IPv6 addresses of a service, so a device could reach it directly over IPv6. With this on, devices use IPv4 for everything (the policies below this one too).')));
@@ -363,9 +363,9 @@ return view.extend({
 		this.what.replaceChildren(E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, block ? _('What is blocked') : (direct ? _('What goes directly') : _('What goes through'))),
 			// each condition on its own (OR): a device and sites in one policy do not mean "these sites for this device" (UP-08)
-			E('div', { 'class': 'cbi-section-descr' }, block ? _('Each condition works on its own: a checked device or network gets no internet at all, a site or an address is blocked for every device. Bigger sets (advertising, a service) are lists, below.')
-				: direct ? _('Each condition works on its own: all traffic of a checked device or network goes directly, a site or an address goes directly for every device. Bigger sets (all Russian sites, a service) are lists, below.')
-				: _('Each condition works on its own: all traffic of a checked device or network goes through the policy, a site or an address goes through it for every device. Bigger sets (all blocked sites, a service) are lists, below.')),
+			E('div', { 'class': 'cbi-section-descr' }, block ? _('Each condition works on its own: a checked device or network gets no internet at all, a site or an address is blocked for every device.')
+				: direct ? _('Each condition works on its own: all traffic of a checked device or network goes directly, a site or an address goes directly for every device.')
+				: _('Each condition works on its own: all traffic of a checked device or network goes through the policy, a site or an address goes through it for every device.')),
 			E('div', { 'class': 'cbi-section-node' }, [
 				field(_('Sites'), tagField({ values: pu.arr(p.domain), placeholder: _('add a site, for example example.com'), bad: _('Not a site: %s'),
 					check: function(x) { const d = pu.asciiDomain(x.replace(/^https?:\/\//, '').replace(/\/.*$/, '')); return pu.isDomain(d) ? d : null; },
@@ -397,8 +397,8 @@ return view.extend({
 			onRefresh: function() { return L.resolveDefault(callStatus(), null).then(function(s) { if (s) self.st = s; self.drawLists(); }); }
 		};
 		this.lists.replaceChildren(E('div', { 'class': 'cbi-section' }, [
-			E('h3', {}, _('Lists of this policy')),
-			E('div', { 'class': 'cbi-section-descr' }, _('Big sets of sites or addresses from the internet. They are updated every night; if a source does not answer, the previous list stays in use.')),
+			E('h3', {}, _('Lists of the policy')),
+			E('div', { 'class': 'cbi-section-descr' }, _('Big sets of sites or addresses from the internet. They are updated once a day; if a source does not answer, the previous list stays in use.')),
 			E('div', { 'class': 'cbi-section-node detour-node' }, [
 				E('div', { 'class': 'detour-actions' }, [
 					E('button', { 'class': 'btn cbi-button-add', 'click': function() { lists.edit(null, null, opts); } }, _('Add list')),

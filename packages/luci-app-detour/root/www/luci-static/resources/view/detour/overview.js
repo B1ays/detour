@@ -260,7 +260,7 @@ return view.extend({
 		dom.content(this.rateFoot, [
 			chartStat(_('Received'), cnt ? bytes(cnt[0]) : '—'),
 			chartStat(_('Sent'), cnt ? bytes(cnt[1]) : '—'),
-			chartStat(_('Average for the window'), seen.length ? '↓ ' + mbit(avg(0)) + '  ↑ ' + mbit(avg(1)) : '—') ]);
+			chartStat(_('Average speed'), seen.length ? '↓ ' + mbit(avg(0)) + '  ↑ ' + mbit(avg(1)) : '—') ]);
 		const hv = this.chart.hover;
 		const show = hv != null ? vals[hv] : vals[vals.length - 1];
 		dom.content(this.rateNow, [ chartPill('mute', '↓', _('Downloading'), show ? mbit(show[0]) : '—'), chartPill('acc', '↑', _('Uploading'), show ? mbit(show[1]) : '—') ]);

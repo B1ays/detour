@@ -126,7 +126,7 @@ return baseclass.extend({
 		const dev = E('select', { 'class': 'cbi-input-select' }, [ E('option', { 'value': '' }, _('any device')) ].concat(leases.map(function(l) {
 			return E('option', { 'value': l.macaddr }, (l.hostname ? l.hostname + ' ' : '') + '(' + l.ipaddr + ')');
 		})));
-		const via = E('select', { 'class': 'cbi-input-select' }, [ E('option', { 'value': '' }, _('the one the rules choose')) ].concat(
+		const via = E('select', { 'class': 'cbi-input-select' }, [ E('option', { 'value': '' }, _('the policy\'s own')) ].concat(
 			(st.exits || []).filter(function(e) { return e.healthy; }).map(function(e) { return E('option', { 'value': e.name }, uci.get('detour', e.name, 'label') || e.name); })));
 		// directly too: off unless chosen - the router then opens the site through the provider, who sees it
 		const direct = E('input', { 'type': 'checkbox' });
@@ -174,13 +174,13 @@ return baseclass.extend({
 
 		return E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('Check a site')),
-			E('div', { 'class': 'cbi-section-descr' }, _('Where a site or an address goes by your rules, and why; does it open through the VPN (and directly, if you ask). The router opens it itself, the same way a device would.')),
+			E('div', { 'class': 'cbi-section-descr' }, _('Checks where a site or an address goes by the policies, and whether it opens through the VPN or directly (optional).')),
 			E('div', { 'class': 'cbi-section-node detour-node' }, [
 				row(_('Site or address'), target),
-				row(_('From the device'), dev, _('Rules for devices count only for the chosen one.')),
-				row(_('Compare through'), via),
-				row(_('Directly too'), E('label', {}, [ direct, ' ', _('also open it through the provider') ]),
-					_('Off: the site is opened only through the exit. On: also directly - your provider then sees which site it is (its name and address), as with any visit.')),
+				row(_('From the device'), dev, _('Rules for devices count only when a device is chosen.')),
+				row(_('Through the exit'), via),
+				row(_('Directly too'), E('label', {}, [ direct, ' ', _('check through the provider too') ]),
+					_('Off: the site is opened only through a VPN exit. On: also directly - your provider then sees this request.')),
 				E('div', { 'class': 'detour-actions' }, [ btn ]),
 				E('div', { 'class': 'detour-result detour-lines' }, [ where, opens, acts ])
 			])
