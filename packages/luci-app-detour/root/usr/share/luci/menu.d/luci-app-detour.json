@@ -122,6 +122,17 @@
 			]
 		}
 	},
+	"admin/services/detour/settings/system": {
+		"action": {
+			"type": "view",
+			"path": "detour/system"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-detour-admin"
+			]
+		}
+	},
 	"admin/services/detour/settings/*": {
 		"action": {
 			"type": "view",

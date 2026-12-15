@@ -304,6 +304,20 @@ function list_now() {
 		deps_site: cursor().get('detour', 'main', 'deps_feed') ?? DEPS_SITE };
 }
 
+// for the System page: each installed component's packages with their sizes (apk's local database), what uses it,
+// and the space where packages go. No network, no repositories: one "apk list" and one "apk query".
+export function sizes() {
+	const st = apk_state(names()), isz = {};
+	for (let q in apk_query('--installed', names())) isz[q.name] = q['installed-size'] ?? 0;
+	const out = [];
+	for (let c in COMPONENTS) {
+		const pk = map(filter(c.pkgs, (n) => st[n]?.installed), (n) => ({ name: n, size: isz[n] ?? 0 }));
+		if (!length(pk)) continue;
+		push(out, { id: c.id, core: !!c.core, packages: pk, used: used_by(c.id) });
+	}
+	return { components: out, space: space() };
+};
+
 export function list() {
 	// while an action runs apk's index is being replaced: "apk list" then misses packages - the last state read
 	// before it is shown instead, with the job

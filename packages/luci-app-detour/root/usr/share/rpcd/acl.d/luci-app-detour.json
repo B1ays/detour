@@ -46,6 +46,7 @@
 					"report",
 					"dns_log",
 					"pkg_list",
+					"sysdiag",
 					"pkg_job"
 				]
 			},

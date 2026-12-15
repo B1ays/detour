@@ -1070,3 +1070,57 @@ textarea.detour-code.detour-json {
 	.detour-ads-auto { grid-template-columns: minmax(0, 1fr); }
 	.detour-ads-auto dd { margin-bottom: .3rem; }
 }
+
+/* ---- Settings → System (system.js) ---- */
+.detour-sys { --dt-line: rgba(128, 128, 128, .3); --dt-soft: rgba(128, 128, 128, .12); }
+.detour-sys-top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; justify-content: space-between; margin-bottom: .75rem; }
+.detour-sys-top p { margin: 0; }
+.detour-sys-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.detour-sys-tile { display: flex; flex-direction: column; gap: .1rem; padding: .75rem 1rem; border: 1px solid var(--dt-line); border-radius: 6px; }
+.detour-sys-tile .k { font-size: .85rem; opacity: .75; }
+.detour-sys-tile .v { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.detour-sys-section { display: flex; flex-direction: column; gap: .6rem; }
+.detour-sys-section > p.detour-muted { margin: 0; }
+.detour-sys-bar { display: flex; gap: 2px; height: 1.6rem; }
+.detour-sys-seg { min-width: 3px; flex-basis: 0; }
+.detour-sys-seg:first-child { border-radius: 6px 0 0 6px; }
+.detour-sys-seg:last-child { border-radius: 0 6px 6px 0; }
+.detour-sys-seg:hover { filter: brightness(1.15); }
+.detour-sys-seg.free, .detour-sys-legend i.free { background: repeating-linear-gradient(135deg, var(--dt-soft) 0 6px, transparent 6px 12px); border: 1px solid var(--dt-line); box-sizing: border-box; }
+.detour-sys-ticks { display: flex; justify-content: space-between; font-size: .75rem; opacity: .6; font-variant-numeric: tabular-nums; }
+.detour-sys-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .9rem; }
+.detour-sys-legend > span { display: inline-flex; align-items: center; gap: .4rem; }
+.detour-sys-legend i, .detour-sys-row i, .detour-sys-procs i { display: inline-block; flex: none; width: .65rem; height: .65rem; border-radius: 3px; }
+.detour-sys-legend b { font-weight: 400; opacity: .75; font-variant-numeric: tabular-nums; }
+.detour-sys-rows { display: flex; flex-direction: column; border-top: 1px solid var(--dt-line); padding-top: .3rem; }
+.detour-sys-row { display: grid; grid-template-columns: minmax(0, 1.3fr) 6rem minmax(0, 1fr) minmax(0, 1.2fr); gap: .75rem; align-items: center; padding: .25rem .5rem; border-radius: 6px; }
+.detour-sys-row.head { background: var(--dt-soft); margin-top: .35rem; font-weight: 600; }
+.detour-sys-row .n { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.detour-sys-row:not(.head) .n { padding-inline-start: 1.15rem; }
+.detour-sys-row .n > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detour-sys-row .v { text-align: right; font-variant-numeric: tabular-nums; }
+.detour-sys-row .track { display: block; height: .6rem; }
+.detour-sys-row .track > span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
+.detour-sys-row .note { font-size: .85rem; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detour-sys-row .detour-badge { flex: none; }
+.detour-sys-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0 1.5rem; }
+.detour-sys-fact { display: flex; flex-direction: column; gap: .25rem; padding: .4rem 0; border-bottom: 1px solid var(--dt-line); }
+.detour-sys-fact > div { display: flex; justify-content: space-between; gap: 1rem; }
+.detour-sys-fact b { font-variant-numeric: tabular-nums; }
+.detour-sys-meter { display: block; height: .4rem; background: var(--dt-soft); border-radius: 3px; }
+.detour-sys-meter > span { display: block; height: 100%; min-width: 3px; background: var(--primary-color-high, #1e88e5); border-radius: 3px; }
+.detour-sys-procs { display: flex; flex-direction: column; font-size: .92rem; overflow-x: auto; }
+.detour-sys-procs > div { display: grid; grid-template-columns: minmax(10rem, 1fr) 6rem 5rem 4rem; gap: .5rem; padding: .3rem .25rem; border-top: 1px solid var(--dt-line); font-variant-numeric: tabular-nums; }
+.detour-sys-procs > div > span:not(:first-child) { text-align: right; }
+.detour-sys-procs > .h { border-top: 0; font-size: .8rem; opacity: .65; }
+.detour-sys-procs .n { display: flex; align-items: center; gap: .5rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detour-sys-advice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem 0; border-bottom: 1px solid var(--dt-line); }
+.detour-sys-advice .ic { flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; color: #fff; background: #757575; }
+.detour-sys-advice.ok .ic { background: #2e7d32; }
+.detour-sys-advice.warn .ic { background: #ef6c00; }
+.detour-sys-advice.bad .ic { background: #c62828; }
+.detour-sys-advice .tx { flex: 1 1 20rem; display: flex; flex-direction: column; min-width: 0; }
+@media (max-width: 720px) {
+	.detour-sys-row { grid-template-columns: minmax(0, 1fr) 5.5rem; }
+	.detour-sys-row .track, .detour-sys-row .note { display: none; }
+}

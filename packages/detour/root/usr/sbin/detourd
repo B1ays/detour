@@ -35,6 +35,7 @@ import * as adstats from 'detour.adstats';
 import * as failed from 'detour.failed';
 import * as syscheck from 'detour.syscheck';
 import * as diag from 'detour.diag';
+import * as sysdiag from 'detour.sysdiag';
 
 const t0 = time();
 let cfg, active, pins;
@@ -1840,7 +1841,7 @@ rate_timer = uloop.timer(RATE_STEP * 1000, function() {
 const S = { ubus_rpc_session: '' };
 // every call into the verbose log (status and the other read-only polls of the pages too: a page left open
 // would fill the log with them, so those are left out)
-const QUIET = { connections: true, conn_failed: true, ads_state: true, ads_brief: true, syscheck: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
+const QUIET = { connections: true, conn_failed: true, ads_state: true, ads_brief: true, syscheck: true, sysdiag: true, exit_history: true, dns_state: true, logs_state: true, status: true, exits_info: true, traffic: true, rates: true, rates_history: true, devices: true, dns_log: true, sub_state: true, pkg_job: true, catalog_names: true, dns_providers: true, warp_pool: true };
 // (a function of its own per method: a closure made in the loop would see the loop's last name)
 function logged_call(name, call) {
 	return function(req) {
@@ -2238,6 +2239,7 @@ conn.publish('detour', logged({
 	exit_set_via:    { call: (req) => cli_job(req, [ 'exit-set-via', req.args.name, length(req.args.via ?? '') ? req.args.via : '-' ], true), args: { name: '', via: '', ...S } },
 	// LuCI "Components": the packages Detour uses; an action runs detached (see pkgs.uc), LuCI follows pkg_job
 	pkg_list:        { call: () => pkgs.list(), args: { ...S } },
+	sysdiag:         { call: () => sysdiag.state(), args: { ...S } },
 	pkg_job:         { call: () => ({ job: pkgs.job() }), args: { ...S } },
 	pkg_run:         { call: (req) => pkgs.start(req.args.action, req.args.packages), args: { action: '', packages: '', ...S } },
 	lists_update:    { call: (req) => cli_job(req, [ 'lists-update', ...(length(req.args.name ?? '') ? split(trim(req.args.name), /[ ]+/) : []) ]), args: { name: '', ...S } },

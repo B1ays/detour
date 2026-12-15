@@ -392,6 +392,7 @@ return view.extend({
 			{ id: 'notify', title: _('Notifications'), sum: _('What to tell about, Telegram and ntfy'),
 				state: function() { return (uci.get('detour', 'notify', 'enabled') || '0') == '1' ? _('Enabled') : _('Disabled'); } },
 			{ id: 'maint', title: _('Maintenance'), sum: _('Detour logs, traffic statistics, backup of the settings') },
+			{ id: 'system', title: _('System'), sum: _('What Detour and its programs take: memory, flash, the processor') },
 			{ id: 'components', title: _('Components'), sum: _('The packages Detour uses: install, update, remove') }
 		];
 	},
@@ -421,7 +422,7 @@ return view.extend({
 	render: function(data) {
 		const self = this;
 		const id = (L.env.requestpath || [])[4] || '';
-		const part = this.parts().filter(function(p) { return p.id == id && p.id != 'components'; })[0];
+		const part = this.parts().filter(function(p) { return p.id == id && p.id != 'components' && p.id != 'system'; })[0];
 		if (!part) return this.home();
 		const m = new form.Map('detour', part.title);
 		// where each part's sections begin: the page keeps those of its part
