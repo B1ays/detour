@@ -1124,3 +1124,4 @@ textarea.detour-code.detour-json {
 	.detour-sys-row { grid-template-columns: minmax(0, 1fr) 5.5rem; }
 	.detour-sys-row .track, .detour-sys-row .note { display: none; }
 }
+#detour-checks .detour-check-more { margin-top: .5rem; }

@@ -179,7 +179,9 @@ return view.extend({
 		return E('div', { 'id': 'detour-checks' }, [
 			E('h3', {}, bad.length ? _('System check · %d to look at').format(bad.length) : _('System check')),
 			r ? (items.length ? E('div', {}, items) : E('div', { 'class': 'detour-muted' }, _('Nothing to look at.'))) : E('em', {}, _('Checking…')),
-			more ]);
+			more,
+			// what Detour and its programs take (Settings → System)
+			E('div', { 'class': 'detour-check-more' }, E('a', { 'href': L.url('admin/services/detour/settings/system') }, _('System statistics: memory, flash, processes →'))) ]);
 	},
 
 	// the speed of the last 5 minutes of one source (all the traffic, or an exit): download and upload as two
