@@ -45,6 +45,7 @@ function matchText(m) {
 	case 'domain_list': return (m.lists && m.lists.length) ? _('the list %s of the policy %s').format(listsText(m.lists), plab(m.policy)) : _('a site of the policy %s').format(plab(m.policy));
 	case 'address_list': return _('the list %s of the policy %s').format(listsText(m.lists), plab(m.policy));
 	case 'port': return _('the port %s is in the policy %s').format(m.value, plab(m.policy));
+	case 'domain_set': return _('the address %s is in the policy %s: a site of it has this address').format(m.ip, plab(m.policy));
 	}
 	return m.why;
 }
@@ -57,6 +58,14 @@ function goesText(r) {
 	if (g.to == 'exit') return g.exit ? _('Through the policy %s, now via the exit «%s».').format(plab(g.policy), g.exit.label || g.exit.name)
 		: _('Through the policy %s; no exit works now - blocked.').format(plab(g.policy));
 	return r.matches.length ? _('Directly through your provider.') : _('Directly through your provider: no rule matches it.');
+}
+
+// the rules and the sets in force now disagree: why
+function mismatchText(r) {
+	const x = r.mismatch;
+	if (x.reason == 'shared') return _('The address %s is shared with a site of the policy %s (a CDN often gives one address to many sites). The router routes by the address, so this site goes there too, though by the rules it belongs elsewhere.').format(x.ip, plab(x.policy));
+	if (x.reason == 'not_in_set') return _('The policy %s has this site, but its address is not in the policy\'s set: dnsmasq did not put it there (the lists may still be loading). Check again in a minute.').format(plab(x.policy));
+	return _('The rules and the addresses in force now give different ways.');
 }
 
 const ST = {
@@ -130,21 +139,27 @@ return baseclass.extend({
 			opens.replaceChildren(); acts.replaceChildren();
 			return callExplain(q, dev.value).then(function(r) {
 				if (!r || r.error) { where.replaceChildren(note(r && r.error == 'bad target' ? _('This is not a site name, an address or a link.') : ((r && r.error) || _('No answer from the router')), 'warning')); return; }
-				const items = [ E('div', {}, [ E('strong', {}, _('Where it goes:') + ' '), goesText(r) ]) ];
+				// what the kernel does now (the sets); the rules alone, when they say otherwise
+				const rn = r.now || { goes: r.goes, matches: r.matches };
+				const items = [ E('div', {}, [ E('strong', {}, _('Where it goes:') + ' '), goesText(rn) ]) ];
+				if (r.mismatch) {
+					items.push(E('div', {}, [ E('strong', {}, _('By the rules:') + ' '), goesText(r) ]));
+					items.push(note(mismatchText(r), 'warning'));
+				}
 				if (!r.ip) items.push(E('div', { 'class': 'detour-muted' }, r.ips.length ? _('The name gives: %s').format(r.ips.join(', '))
-					: (r.goes.to == 'block' ? _('The name gets «no such name» - the blocking does that.') : _('The name is not found.'))));
-				if (r.matches.length) {
-					items.push(E('div', {}, [ E('strong', {}, _('Why:') + ' '), matchText(r.matches[0]) ]));
-					if (r.matches.length > 1) items.push(E('div', {}, [ E('div', {}, _('Also matched, but checked later - so they lose:')),
-						E('ul', {}, r.matches.slice(1).map(function(m) { return E('li', {}, matchText(m)); })) ]));
+					: (rn.goes.to == 'block' ? _('The name gets «no such name» - the blocking does that.') : _('The name is not found.'))));
+				if (rn.matches.length) {
+					items.push(E('div', {}, [ E('strong', {}, _('Why:') + ' '), matchText(rn.matches[0]) ]));
+					if (rn.matches.length > 1) items.push(E('div', {}, [ E('div', {}, _('Also matched, but checked later - so they lose:')),
+						E('ul', {}, rn.matches.slice(1).map(function(m) { return E('li', {}, matchText(m)); })) ]));
 				}
 				where.replaceChildren.apply(where, items);
 				acts.replaceChildren(E('h4', {}, _('Change it')), self.actions(r));
 				// does it open: a few seconds, both ways at once
-				if (r.goes.to == 'block') return;
+				if (rn.goes.to == 'block') return;
 				const both = direct.checked;
 				opens.replaceChildren(E('em', {}, both ? _('Opening it directly and through an exit (up to 15 s)…') : _('Opening it through an exit (up to 15 s)…')));
-				const ex = via.value || (r.goes.to == 'exit' && r.goes.exit ? r.goes.exit.name : '');
+				const ex = via.value || (rn.goes.to == 'exit' && rn.goes.exit ? rn.goes.exit.name : '');
 				return callCheck(q, ex, both).then(function(c) {
 					if (!c || c.error) { opens.replaceChildren(note((c && c.error) || _('No answer from the router'), 'warning')); return; }
 					const v = VERDICT[c.verdict] ? VERDICT[c.verdict]() : [ c.verdict, 'notice' ];

@@ -135,6 +135,20 @@ function dom_hit(doms, host) {
 	return null;
 }
 
+// where a match leads: through a policy's exit, directly, blocked
+function goes_of(win, state) {
+	if (!win || win.to == 'direct') return { to: 'direct' };
+	if (win.direct) return { to: 'direct', policy: win.policy, label: win.label };   // a "Directly" policy
+	if (win.block) return { to: 'block', policy: win.policy, label: win.label };
+	if (state.direct?.[win.policy]) return { to: 'direct_down', policy: win.policy, label: win.label };
+	return { to: 'exit', policy: win.policy, label: win.label, exit: state.active?.[win.policy] };
+}
+
+// Two answers. "matches": by the rules - the policies whose devices, addresses, ports, domains or lists have the
+// site, in the order classify checks them (what the settings say). "now.matches": by the sets as they are now - a
+// domain counts there only when its address is in the policy's domain set (dnsmasq put it there), for an address
+// too. The kernel goes by the second; they differ when the address is shared with a domain of another policy (a
+// CDN), or the policy's set did not get it. mismatch: { reason: shared | not_in_set | other } then.
 // cfg: core.load(); state: { active: { pid: exit name }, direct: { policy: true } }
 export function explain(cfg, state, q, mac) {
 	const t = target(q);
@@ -142,43 +156,47 @@ export function explain(cfg, state, q, mac) {
 	mac = length(mac ?? '') ? lc(mac) : null;
 	const ips = t.ip ? [ t.ip ] : resolve(t.host);
 	const host = t.ip ? null : t.host;
-	const m = [];      // matches in the order nft checks them
-	const add = (o) => push(m, o);
+	const m = [], n = [];      // by the rules; by the sets now - each in the order nft checks them
+	const both = (o) => { push(m, o); push(n, o); };
 	for (let ip in ips) {
 		// local and private addresses, the same as nft bypass4 / bypass6
-		if (index(ip, ':') >= 0 ? is_private6(ip) : length(filter(PRIVATE4, (c) => in_cidr(ip, c)))) add({ to: 'direct', why: 'local', ip });
+		if (index(ip, ':') >= 0 ? is_private6(ip) : length(filter(PRIVATE4, (c) => in_cidr(ip, c)))) both({ to: 'direct', why: 'local', ip });
 	}
 	for (let p in cfg.policies) {
 		if (!p.enabled) continue;
 		const P = { to: 'policy', policy: p.name, label: p.label, block: p.block, direct: p.direct };
-		if (mac && index(p.devices, mac) >= 0) add({ ...P, why: 'device', value: mac });
-		for (let ip in ips) { let hit = null; for (let c in p.dst4) if (in_cidr(ip, c)) hit = c; if (hit) { add({ ...P, why: 'address', value: hit, ip }); break; } }
+		if (mac && index(p.devices, mac) >= 0) both({ ...P, why: 'device', value: mac });
+		for (let ip in ips) { let hit = null; for (let c in p.dst4) if (in_cidr(ip, c)) hit = c; if (hit) { both({ ...P, why: 'address', value: hit, ip }); break; } }
+		// the domain set (filled by dnsmasq - just now, by the lookup above; "Block" has none: no answer at all)
+		let inset = null;
+		if (!p.block) for (let ip in ips) if (!inset && in_set(sprintf('dom4_p%d', p.id), ip)) inset = ip;
 		const ph = dom_hit(p.domains, host);
-		if (ph) add({ ...P, why: 'domain', value: ph });
-		else if (host) {
-			// a domain list: the set (filled by dnsmasq just now) or, for "Block", the list itself (no set)
-			const l = lists_of(p.name, 'domain', host);
-			let inset = false;
-			for (let ip in ips) if (in_set(sprintf('dom4_p%d', p.id), ip)) inset = true;
-			if (length(l) || inset) add({ ...P, why: 'domain_list', lists: l });
-		}
+		const l = (!ph && host) ? lists_of(p.name, 'domain', host) : [];
+		if (ph) push(m, { ...P, why: 'domain', value: ph });
+		else if (length(l)) push(m, { ...P, why: 'domain_list', lists: l });
+		if (inset) push(n, ph ? { ...P, why: 'domain', value: ph, ip: inset } : length(l) ? { ...P, why: 'domain_list', lists: l, ip: inset } : { ...P, why: 'domain_set', ip: inset });
+		// "Block": no set - the name gets no address at all
+		else if (p.block && (ph || length(l))) push(n, ph ? { ...P, why: 'domain', value: ph } : { ...P, why: 'domain_list', lists: l });
 		const lip = lists4_hit(p.id, ips);
-		if (lip) add({ ...P, why: 'address_list', lists: lists_of(p.name, 'cidr', null, lip), ip: lip });
+		if (lip) both({ ...P, why: 'address_list', lists: lists_of(p.name, 'cidr', null, lip), ip: lip });
 		for (let pr in [ 'tcp', 'udp' ])
 			for (let r in p.ports?.[pr] ?? []) {
 				const a = split(r, '-'), lo = int(a[0]), hi = int(a[1] ?? a[0]);
-				if (t.port >= lo && t.port <= hi) { add({ ...P, why: 'port', value: pr + '/' + r }); break; }
+				if (t.port >= lo && t.port <= hi) { both({ ...P, why: 'port', value: pr + '/' + r }); break; }
 			}
 	}
 	// a name that resolves to nothing: dnsmasq answered "no such name" - "Block" does that to its domains
-	const win = length(m) ? m[0] : null;
-	let goes;
-	if (!win || win.to == 'direct') goes = { to: 'direct' };
-	else if (win.direct) goes = { to: 'direct', policy: win.policy, label: win.label };   // a "Directly" policy
-	else if (win.block) goes = { to: 'block', policy: win.policy, label: win.label };
-	else if (state.direct?.[win.policy]) goes = { to: 'direct_down', policy: win.policy, label: win.label };
-	else goes = { to: 'exit', policy: win.policy, label: win.label, exit: state.active?.[win.policy] };
-	return { host: t.host, ip: t.ip, port: t.port, url: t.url, ips, goes, matches: m };
+	const goes = goes_of(length(m) ? m[0] : null, state), now = goes_of(length(n) ? n[0] : null, state);
+	let mismatch = null;
+	if (goes.to != now.to || goes.policy != now.policy) {
+		const wr = length(m) ? m[0] : null, wn = length(n) ? n[0] : null;
+		// the policy that wins now has none of the site's rules: the address came with another domain of it
+		if (wn?.why == 'domain_set') mismatch = { reason: 'shared', policy: wn.policy, label: wn.label, ip: wn.ip };
+		// the rules' policy has the name, its set not the address
+		else if (wr && (wr.why == 'domain' || wr.why == 'domain_list')) mismatch = { reason: 'not_in_set', policy: wr.policy, label: wr.label };
+		else mismatch = { reason: 'other' };
+	}
+	return { host: t.host, ip: t.ip, port: t.port, url: t.url, ips, goes, matches: m, now: { goes: now, matches: n }, mismatch };
 };
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';

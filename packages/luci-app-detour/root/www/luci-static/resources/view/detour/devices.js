@@ -76,7 +76,8 @@ function setName(mac, name) {
 function goesText(r) {
 	if (!r) return '…';
 	if (r.error) return '—';
-	const g = r.goes;
+	// what the kernel does now (by the sets); the rules may say otherwise for a shared address
+	const g = (r.now || r).goes;
 	if (g.to == 'block') return E('span', { 'class': 'detour-warn' }, _('blocked'));
 	if (g.to == 'exit') return g.exit ? _('VPN «%s»').format(g.exit.label || g.exit.name) : _('VPN (no exit works)');
 	if (g.to == 'direct_down') return _('directly (exits down)');

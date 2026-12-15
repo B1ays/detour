@@ -42,6 +42,15 @@ for n in api.openai.com chatgpt.com ifconfig.me; do
 	[ "$(inset dom4_p$P1 $a)$(inset dom4_p$P2 $a)" = yy ] && ok "$n ($a) in dom4_p$P1 and dom4_p$P2" || bad "$n ($a): p$P1=$(inset dom4_p$P1 $a) p$P2=$(inset dom4_p$P2 $a)"
 done
 a=$(addr www.example.org); [ -n "$a" ] && [ "$(inset dom4_p$P1 $a)$(inset dom4_p$P2 $a)" = ny ] && ok "www.example.org: px only" || bad "www.example.org ($a)"
+echo "== the site check: by the rules and by the sets now"
+R=$(ubus -t 60 call detour site_explain '{"target":"api.openai.com"}')
+[ "$(echo "$R" | jsonfilter -e @.goes.policy)" = vpn ] && [ "$(echo "$R" | jsonfilter -e @.now.goes.policy)" = vpn ] && [ -z "$(echo "$R" | jsonfilter -e @.mismatch.reason)" ] \
+	&& ok "api.openai.com: vpn both ways, no mismatch" || bad "api.openai.com: $(echo "$R" | head -c 400)"
+# an address of www.example.org (px's list) asked as an address: no rule has it, px's domain set does
+a=$(addr www.example.org)
+R=$(ubus -t 60 call detour site_explain "{\"target\":\"$a\"}")
+[ "$(echo "$R" | jsonfilter -e @.goes.to)" = direct ] && [ "$(echo "$R" | jsonfilter -e @.now.goes.policy)" = px ] && [ "$(echo "$R" | jsonfilter -e @.mismatch.reason)" = shared ] \
+	&& ok "$a: directly by the rules, px by its domain set - a shared address" || bad "$a: $(echo "$R" | head -c 500)"
 echo "== an own domain added while the lists hold them: in their file after the run, looked up then"
 uci add_list detour.px.domain=t62-own.example; uci commit detour; reload_config
 i=0; until grep -q t62-own.example $F 2>/dev/null || [ $i -gt 90 ]; do i=$((i+1)); sleep 1; done
