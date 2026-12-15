@@ -48,7 +48,7 @@
 	},
 	"admin/services/detour/ads": {
 		"title": "Ads",
-		"order": 3,
+		"order": 4,
 		"action": {
 			"type": "view",
 			"path": "detour/ads"
@@ -61,7 +61,7 @@
 	},
 	"admin/services/detour/exits": {
 		"title": "Exits",
-		"order": 6,
+		"order": 3,
 		"action": {
 			"type": "view",
 			"path": "detour/exits"
@@ -87,7 +87,7 @@
 	},
 	"admin/services/detour/devices": {
 		"title": "Devices",
-		"order": 4,
+		"order": 5,
 		"action": {
 			"type": "view",
 			"path": "detour/devices"
@@ -100,7 +100,7 @@
 	},
 	"admin/services/detour/connections": {
 		"title": "Connections",
-		"order": 5,
+		"order": 6,
 		"action": {
 			"type": "view",
 			"path": "detour/connections"
