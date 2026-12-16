@@ -190,9 +190,9 @@ return view.extend({
 		const self = this;
 		this.hist = [];       // [ { t (router uptime, ms), at (browser clock), wan: [rx, tx], exits: { name: [rx, tx] } } ] - bits per second
 		this.last = null;     // the last answer: the counters (bytes) for the totals
-		this.src = '';        // '' all the traffic (the provider's line), else an exit's name
+		this.src = '';        // '' all the traffic (the provider's line), '@direct' what goes past the exits, else an exit's name
 		this.srcSel = E('select', { 'class': 'cbi-input-select', 'change': function() { self.src = self.srcSel.value; self.drawRates(); } },
-			[ E('option', { 'value': '' }, _('All the traffic')) ]);
+			[ E('option', { 'value': '' }, _('All the traffic')), E('option', { 'value': '@direct' }, _('Directly')) ]);
 		this.rateNow = E('div', { 'class': 'detour-chart-now' });
 		this.rateSub = E('div', { 'class': 'detour-chart-sub' }, _('the last 10 minutes, every %d s').format(RATE_EVERY));
 		this.rateFoot = E('div', { 'class': 'detour-chart-foot' });
@@ -214,6 +214,13 @@ return view.extend({
 			const d = function(a, b) { return (a && b && a[0] >= b[0] && a[1] >= b[1]) ? [ (a[0] - b[0]) * 8 / dt, (a[1] - b[1]) * 8 / dt ] : null; };
 			const p = { t: r.t, at: at, wan: r.wan && last.wan ? d([ r.wan.rx, r.wan.tx ], [ last.wan.rx, last.wan.tx ]) : null, exits: {} };
 			for (const n in r.exits) { const v = d(r.exits[n], (last.exits || {})[n]); if (v) p.exits[n] = v; }
+			// directly: the provider's line less what the exits carry (an exit riding through another is in that one's
+			// already); the tunnels' own overhead stays in it, so it is a little high
+			if (p.wan) {
+				const x = [ 0, 0 ];
+				for (const n in p.exits) if (!uci.get('detour', n + '_eng', 'via')) { x[0] += p.exits[n][0]; x[1] += p.exits[n][1]; }
+				p.direct = [ Math.max(0, p.wan[0] - x[0]), Math.max(0, p.wan[1] - x[1]) ];
+			}
 			this.hist.push(p);
 			if (this.hist.length > RATE_POINTS) { this.hist.shift(); if (this.chart.hover != null) this.chart.hover = Math.max(0, this.chart.hover - 1); }
 		}
@@ -243,7 +250,7 @@ return view.extend({
 		Array.prototype.forEach.call(sel.options, function(o) { have[o.value] = o; });
 		const names = Object.keys((this.last && this.last.exits) || {}).sort();
 		names.forEach(function(n) { if (!have[n]) sel.appendChild(E('option', { 'value': n }, _('Exit «%s»').format(this.lab(n)))); }, this);
-		Array.prototype.slice.call(sel.options).forEach(function(o) { if (o.value && names.indexOf(o.value) < 0) o.remove(); });
+		Array.prototype.slice.call(sel.options).forEach(function(o) { if (o.value && o.value != '@direct' && names.indexOf(o.value) < 0) o.remove(); });
 		this.src = sel.value;
 	},
 
@@ -252,9 +259,11 @@ return view.extend({
 		if (!this.chart.el.offsetParent) return;
 		const self = this, h = this.hist, src = this.src;
 		this.rateSources();
-		const vals = h.map(function(p) { return src ? (p.exits[src] || null) : p.wan; });
-		// the totals: the counters of the source, since its interface came up
-		const cnt = this.last ? (src ? (this.last.exits || {})[src] : (this.last.wan ? [ this.last.wan.rx, this.last.wan.tx ] : null)) : null;
+		const direct = src == '@direct';
+		const vals = h.map(function(p) { return direct ? (p.direct || null) : src ? (p.exits[src] || null) : p.wan; });
+		// the totals: the counters of the source, since its interface came up (none for directly: the line and the
+		// tunnels came up at different times - the Traffic tab counts it)
+		const cnt = this.last && !direct ? (src ? (this.last.exits || {})[src] : (this.last.wan ? [ this.last.wan.rx, this.last.wan.tx ] : null)) : null;
 		const seen = vals.filter(function(v) { return v; });
 		const avg = function(k) { return seen.reduce(function(a, v) { return a + v[k]; }, 0) / seen.length; };
 		dom.content(this.rateFoot, [
