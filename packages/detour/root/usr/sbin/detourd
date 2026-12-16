@@ -2021,18 +2021,22 @@ function ads_sources(names, lists) {
 	}
 	return out;
 }
-// which of these names the ad lists block now (the DNS log of a device): name -> true. The merged list of the ads
-// policy (.block_p<id>.list: a name is blocked when it or a parent is there) and its exceptions (.allow_p<id>: the
-// allowed sites, the lists' @@, Detour's hosts - a name under one of them is not). Asked once per name while
-// neither file changes.
+// which of these names the ad lists block now (the DNS log of a device): name -> true. The lists of the ads policy
+// (their data in RAM, .targets: a name is blocked when it or a parent is in one) and its exceptions (.allow_p<id>:
+// the allowed sites, the lists' @@, Detour's hosts - a name under one of them is not). Asked once per name while
+// none of the files changes.
 let adsb = {}, adsb_key = null, adsb_n = 0;
 function ads_blocked(names) {
 	const ap = ads_policy(), out = {};
 	if (!ap || ap.enabled == '0' || ads_paused_until()) return out;
-	const tgt = 'p' + int(ap.id), lf = ads_lists_dir() + '/.block_' + tgt + '.list', af = ads_lists_dir() + '/.allow_' + tgt;
-	const st = fs.stat(lf);
-	if (!st) return out;
-	const key = sprintf('%d %d', st.mtime, fs.stat(af)?.mtime ?? 0);
+	const tgt = 'p' + int(ap.id), af = ads_lists_dir() + '/.allow_' + tgt, lfs = [];
+	if (!fs.access(ads_lists_dir() + '/.block_' + tgt + '.stat')) return out;   // not in force (paused, no list)
+	for (let l in split(fs.readfile(ads_lists_dir() + '/.targets') ?? '', '\n')) {
+		const f = split(l, ' ');
+		if (f[1] == tgt && f[2] == 'domain' && fs.access(ads_lists_dir() + '/' + f[0] + '.data')) push(lfs, ads_lists_dir() + '/' + f[0] + '.data');
+	}
+	if (!length(lfs)) return out;
+	const key = join(' ', map(lfs, (f) => f + ':' + (fs.stat(f)?.mtime ?? 0))) + ' ' + (fs.stat(af)?.mtime ?? 0);
 	if (key != adsb_key || adsb_n > 5000) { adsb = {}; adsb_key = key; adsb_n = 0; }
 	const sfx = (n) => { const r = []; let d = n; while (true) { push(r, d); const i = index(d, '.'); if (i < 0) break; d = substr(d, i + 1); } return r; };
 	const ask = filter(names, (n) => adsb[n] == null), pats = {};
@@ -2045,7 +2049,8 @@ function ads_blocked(names) {
 			if (p) { for (let l in split(p.read('all') ?? '', '\n')) if (length(l)) h[l] = true; p.close(); }
 			return h;
 		};
-		const B = hits(lf), A = hits(af);
+		const B = {}, A = hits(af);
+		for (let f in lfs) for (let k in keys(hits(f))) B[k] = true;
 		fs.unlink(pf);
 		for (let n in ask) {
 			let b = false, a = false;

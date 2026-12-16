@@ -77,7 +77,7 @@ has "/example.com/" && has "/example.org/" && has "/hosts-t49.example/" && has "
 ! grep "^address=" $F | grep -q "/fsn1-speed.hetzner.com/" && ok "the speed test host (Detour needs it): never blocked" || bad "fsn1-speed.hetzner.com blocked"
 has "^server=/www.example.com/#" && ok "the allowed site (and the hosts Detour needs): asked of the servers" || bad "no server line for www.example.com: $(grep server= $F)"
 has "^server=/www.example.org/#" && [ "$(cat $L/t49a.allow)" = www.example.org ] && ok "the list's own exception (@@): asked of the servers" || bad "exception: $(cat $L/t49a.allow 2>&1)"
-[ "$(cut -d' ' -f2 $L/.block_p49.stat)" = 5 ] && ok "after merging: 5 names ($(cat $L/.block_p49.stat))" || bad "stat: $(cat $L/.block_p49.stat); $(cat $L/.block_p49.list | tr '\n' ' ')"
+[ "$(cut -d' ' -f2 $L/.block_p49.stat)" = 5 ] && ok "after merging: 5 names ($(cat $L/.block_p49.stat))" || bad "stat: $(cat $L/.block_p49.stat)"
 ls /tmp/dnsmasq*.d/detour-list-t49* >/dev/null 2>&1 && bad "per-list files written for a block policy" || ok "no per-list files for the block policy"
 
 echo "== the devices, in every DNS mode"

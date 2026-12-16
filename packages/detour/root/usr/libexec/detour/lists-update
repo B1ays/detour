@@ -552,7 +552,8 @@ build_block() {
 	} | awk 'FNR == NR { P[$1] = $2 " " $3; if ($4 == 1) { d = $1; while ((i = index(d, ".")) > 0) { d = substr(d, i + 1); if (index(d, ".") && !(d in Q)) Q[d] = $1 } } next }
 		($1 in P) { print $1, P[$1], $1; if (++n >= 500) exit; next }
 		($1 in Q) { c = Q[$1]; print c, P[c], $1; if (++n >= 500) exit }' - "$RUN/.block_$tgt.list" > "$RUN/.block_$tgt.conflicts"
-	rm -f "$RUN/.uallow_$tgt"
+	# the merged list served only the file and the conflicts above: not kept (the ads' lists hold the names already)
+	rm -f "$RUN/.uallow_$tgt" "$RUN/.block_$tgt.list"
 }
 BTGTS=" "
 for tgt in $BLOCKP; do
@@ -657,10 +658,13 @@ for dir in $dirs; do
 		case "$BTGTS" in *" $t "*) ;; *) rm -f "$f"; bchanged=1 ;; esac
 	done
 done
-for f in "$RUN"/.block_p*.conf; do
+# the files dnsmasq reads are the copies: the ones built here are not kept (a second copy in RAM - 7 MB with a big ad
+# list and 75 000 routed names); the next run compares what it builds with dnsmasq's
+rm -f "$RUN/.merged" "$RUN"/.block_p*.conf "$RUN"/.block_p*.list
+for f in "$RUN"/.block_p*.stat; do
 	[ -e "$f" ] || continue
-	t=${f##*/.block_}; t=${t%.conf}
-	case "$BTGTS" in *" $t "*) ;; *) rm -f "$f" "$RUN/.block_$t.list" "$RUN/.block_$t.stat" "$RUN/.block_$t.conflicts" "$RUN/.allow_$t" ;; esac
+	t=${f##*/.block_}; t=${t%.stat}
+	case "$BTGTS" in *" $t "*) ;; *) rm -f "$f" "$RUN/.block_$t.conflicts" "$RUN/.allow_$t" ;; esac
 done
 # at boot (--restore, before dnsmasq has started) dnsmasq reads the files itself; otherwise one restart at a time,
 # never left stopped (dnsmasq-restart)
