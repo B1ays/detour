@@ -9,6 +9,8 @@ Policy-based routing for a home OpenWrt router: which traffic goes through a VPN
 ![Language](https://img.shields.io/badge/language-ucode-yellow)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
+<img src="docs/promo/en/hero.png" alt="Detour: the Overview page in LuCI" width="800">
+
 Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web interface (**Services → Detour**). It is written in ucode, OpenWrt's built-in scripting language, so the packages are architecture-independent (`noarch`) and need no compilation.
 
 📖 **Full documentation: [the Detour wiki](https://github.com/B1ays/detour/wiki)** (in Russian) — every page and option of the interface, the configuration file, the command line and troubleshooting.
@@ -31,6 +33,9 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 ## Features
 
 **Policies**
+
+<img src="docs/promo/en/policies.png" alt="Routing: policies in LuCI" width="640">
+
 - Three kinds of policies: through VPN exits, **direct** (never through a tunnel) and **block**.
 - What a policy matches: addresses and subnets, domains with subdomains, devices (by MAC), ports, large lists.
 - Policies are checked in order; the first match wins.
@@ -40,6 +45,9 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - When Detour's rules fail to load (a broken configuration, a fault at boot), the last working ones are loaded; when those fail too, optionally (`fail_closed`) the devices' internet is closed so that nothing leaves past the VPN, while the router itself stays reachable.
 
 **Exits**
+
+<img src="docs/promo/en/exits.png" alt="Exits in LuCI" width="640">
+
 - WireGuard, AmneziaWG (including obfuscation) and VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC proxies on the **sing-box** or **Xray** engine (XHTTP and VLESS encryption are Xray-only).
 - **TrustTunnel** (AdGuard, HTTP/2 or HTTP/3) on the official `trusttunnel_client`: `tt://` links, `.toml` configs, the server's own subscription. The `trusttunnel-client` package comes from [Detour's dependencies feed](#detours-dependencies-feed).
 - Add from anything: share links, base64 lists, `wireguard://`, Amnezia `vpn://` keys, `.conf` files, sing-box/Xray JSON, Clash/Mihomo YAML.
@@ -58,6 +66,9 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - Memory limits: after loading, a reserve stays free (12 % of RAM, 32 to 96 MB), and all lists together take at most half of what the reserve leaves; both can be set by hand (`lists_mem_reserve`, `lists_mem_max`). A list that does not fit is not loaded, and LuCI shows why.
 
 **Ad blocking**
+
+<img src="docs/promo/en/ads.png" alt="Ad blocking in LuCI" width="640">
+
 - For every device of the network, through the router's DNS: the names of the chosen lists answer "no such name" (HaGeZi Light, Normal, Pro, AdGuard DNS filter, AdGuard Russian filter, or any list by its address: plain, hosts, dnsmasq or adblock syntax - adblock rules only as whole domains, `||x^`).
 - The lists are merged into one dnsmasq file: each name once, a subdomain of a name already there left out (~76 B of dnsmasq memory a name). The lists' own exceptions (`@@||x^`), the sites allowed on the page and the hosts Detour itself needs (the exits' servers, the sources of the lists and subscriptions, the speed test, NTP, notifications, the package feeds) are never blocked, in any DNS mode.
 - Updated by their own interval (every 12 h, once a day, every 3 days; checked hourly); a failed download keeps the previous version, a big list keeps a gzip snapshot on flash (the blocking works after a reboot without internet). The same memory limits as the other lists.
@@ -66,6 +77,9 @@ Detour ships as regular OpenWrt packages (`apk`) plus a section in the LuCI web 
 - Not blocked: ads inside YouTube and Twitch videos and ads from the site's own domain; apps with their own encrypted DNS (the known DoH servers are closed by `doh_block`); devices that go past the router.
 
 **Tools**
+
+<img src="docs/promo/en/site-check.png" alt="Site check in LuCI" width="640">
+
 - **Site check:** where an address goes and why (which rule won, which also matched and lost), and whether it opens directly and through an exit.
 - **Connections:** what the devices have open right now, with the policy and the exit of each, its traffic; close one or all of a device's (they open anew by the current rules). The "Failed" tab: the sites whose connections did not work - no answer (a blocked address, a server down) or cut off at the start (the server took the connection but sent nothing to the request: DPI by the site's name) - by the way they went, with the connections that worked counted too; one click puts a site into a policy. The kernel tells every TCP connection that ends (`conntrack -E`), read every 15 s into memory: the last day (`conn_failed '0'`: off).
 - **System check:** the rules in the kernel, the home networks, br_netfilter, the exits' firewall zones and NAT, DNS servers of dnsmasq past Detour's, other proxies and DNS services running, the clock, IPv6, the router's DNS, failed lists, devices asking other DNS servers - each with what to do.
