@@ -20,7 +20,7 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { run, shq, log, RUN, clean_label } from 'detour.core';
+import { run, shq, log, RUN, PERSIST, clean_label } from 'detour.core';
 import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 import * as autorules from 'detour.autorules';
@@ -279,6 +279,50 @@ function read_all(xn) {
 }
 function as_list(v) { return type(v) == 'array' ? v : (v == null ? [] : [ '' + v ]); }
 
+// A panel can hand out another of a server's Reality short ids (and spiderX) on each fetch: the server takes any of
+// its short ids, so a new one alone is no reason to restart the engine (it cut the exit's connections and moved the
+// policies to their spare exits for a few seconds - a user's report: 8 short ids on the server, a restart at every
+// update). A server equal but for those keeps the ones running - while the exit works: one that fails takes the
+// provider's (the old short id may be gone from the server). -> the servers kept so
+function ephemeral(o) {
+	const t = o?.tls?.reality, x = o?.streamSettings?.realitySettings;
+	return { sid: t ? t.short_id : x?.shortId, spx: x ? x.spiderX : o?._x?.spx };
+}
+function set_ephemeral(o, v) {
+	if (o?.tls?.reality) o.tls.reality.short_id = v.sid;
+	else if (o?.streamSettings?.realitySettings) { o.streamSettings.realitySettings.shortId = v.sid; o.streamSettings.realitySettings.spiderX = v.spx; }
+	if (o?._x && !o?.streamSettings) o._x.spx = v.spx;
+}
+function exit_works(xn) {
+	const r = run('ubus -t 10 call detour status');
+	let st = null;
+	try { st = json(r.out ?? 'null'); } catch (e) {}
+	for (let e in st?.exits ?? []) if (e.name == xn) return !!e.healthy;
+	return false;
+}
+function keep_running(xn, outs, names) {
+	let old = null, oldnames = null;
+	try { old = json(fs.readfile(sprintf('%s/engines/%s.json', PERSIST, xn)) ?? 'null'); oldnames = json(fs.readfile(engines.names_file(xn)) ?? 'null'); } catch (e) {}
+	if (type(old) == 'object') old = [ old ];
+	if (type(old) != 'array' || type(oldnames) != 'array') return 0;
+	const by = {};
+	for (let i = 0; i < length(old); i++) by[engines.server_key(old[i], oldnames[i])] = old[i];
+	let kept = 0, works = null;
+	for (let i = 0; i < length(outs); i++) {
+		const o = by[engines.server_key(outs[i], names[i])];
+		if (!o) continue;
+		const a = ephemeral(o), b = ephemeral(outs[i]);
+		if (a.sid == b.sid && a.spx == b.spx) continue;
+		const n = json(sprintf('%J', outs[i]));
+		set_ephemeral(n, a);
+		if (sprintf('%J', n) != sprintf('%J', o)) continue;
+		works ??= exit_works(xn);
+		if (!works) return 0;
+		outs[i] = n; kept++;
+	}
+	return kept;
+}
+
 // the servers chosen in LuCI (list skip: the keys of the servers turned off - a new server of the provider comes in
 // chosen; one renamed is a new one), then the limit; the engine's file, the exit, the status
 function apply(c, name, s, etype, all, allnames, meta) {
@@ -307,6 +351,8 @@ function apply(c, name, s, etype, all, allnames, meta) {
 	const outs = slice(outs0, 0, max), over = length(outs0) - length(outs);
 	// the exit is "<name>_sub" (exits and subscriptions share the UCI namespace), its tun "<name>tun"
 	const xn = name + '_sub';
+	const kept = keep_running(xn, outs, slice(names0, 0, max));
+	if (kept) log(sprintf('subscription %s: %d servers changed only their Reality short id (spiderX), the running ones kept', name, kept));
 	// the file and the engine type change together: the file is in the engine's own form
 	const f = engines.write_outbound(xn, outs);
 	// the servers' names for LuCI (and for a chosen server's key): not in the outbounds, sing-box takes no unknown fields
