@@ -325,7 +325,7 @@ function tend_locked(t, s, opts) {
 			persist(t, x.host, x.port);
 			write_colo(name, r.colo, r.country);
 			log(sprintf('WARP %s: %s -> %s:%d (colo %s)', name, cur.colo ?? 'no answer', x.host, x.port, r.colo));
-			out.moved = true; out.from = cur.colo; out.endpoint = P.key(x); out.colo = r.colo; out.country = r.country;
+			out.moved = P.key(x) != current; out.from = cur.colo; out.endpoint = P.key(x); out.colo = r.colo; out.country = r.country;
 			return true;
 		}
 		return false;
@@ -355,7 +355,13 @@ function tend_locked(t, s, opts) {
 			const tu = tune(t, s, st, out.results ?? [], max(t_end, time()) + s.tune_budget);
 			out.mask = { from: tu.from, to: tu.to, tried: tu.tried, error: tu.error };
 			out.mask_results = tu.results;
-			if (tu.to) { out.outage = false; done = move_to(P.usable(st.entries, current), 'failover', false, time() + 30); }
+			// the variant may have passed on the live tunnel's own address: that one first (usable() leaves it out,
+			// the failover branch below would then report a working tunnel as "no endpoint answered")
+			if (tu.to) {
+				out.outage = false;
+				const here = filter(tu.passes, (x) => P.key(x) == current);
+				done = move_to([ ...here, ...P.usable(st.entries, current) ], 'failover', false, time() + 30);
+			}
 		}
 		// nothing passes the filters and the live tunnel is dead: a point the filters exclude that works beats it
 		// (the addresses the scan found leading there, in the order found); the next checks keep looking for a
