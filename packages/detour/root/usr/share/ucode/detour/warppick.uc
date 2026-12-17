@@ -236,7 +236,10 @@ function tune(t, s, st, results, until) {
 	for (let c in candidates(t, s, st, null, false, false)) add(c);
 	if (!length(sample)) return res;
 	const prev = st.tune;
-	const tried = (prev?.from == res.from && time() - (prev.at ?? 0) < 86400) ? [ ...(prev.tried ?? []) ] : [];
+	// the variants that failed are skipped for a day from the first failure (at is not moved by the next ones: else
+	// the window never ended while the checks kept failing); --tune starts over (tend: st.tune = null)
+	const cont = (prev?.from == res.from && time() - (prev.at ?? 0) < 86400);
+	const tried = cont ? [ ...(prev.tried ?? []) ] : [];
 	const up = side_up(t);
 	if (up.error) { res.error = up.error; return res; }
 	const packets = {};
@@ -265,7 +268,7 @@ function tune(t, s, st, results, until) {
 	catch (x) { res.error = '' + x; }
 	side_down(up.dev);
 	if (!wanted()) { res.stopped = true; return res; }
-	if (!win) { st.tune = { from: res.from, tried, at: time(), failed: time() }; return res; }
+	if (!win) { st.tune = { from: res.from, tried, at: cont ? prev.at : time(), failed: time() }; return res; }
 	// into the live device (the next handshake uses it: the move re-creates its peer) and UCI (the next ifup)
 	run(sprintf('awg set %s jc %d jmin %d jmax %d i1 %s', shq(t.dev), win.jc, win.jmin, win.jmax, shq(packets[win.i1])));
 	const c = cursor();
@@ -296,6 +299,19 @@ function lock(wait) {
 }
 function unlock() { fs.rmdir(LOCK); }
 
+// the same lock for what changes a WARP exit under a check (detour warp-proto, warp-unregister): a check running then
+// would write its endpoint into the peer section the change removed, or save the pool of an exit gone. fn() runs
+// holding it; a check still running after <wait> s: { error }
+export function exclusive(wait, fn) {
+	if (!lock(wait)) return { error: 'a WARP check is running: try again in a few minutes' };
+	// ucode has no finally
+	let r;
+	try { r = fn(); }
+	catch (e) { unlock(); die(e); }
+	unlock();
+	return r;
+};
+
 function tend_locked(t, s, opts) {
 	const name = t.name, now = time();
 	const st = P.load(name);
@@ -321,9 +337,12 @@ function tend_locked(t, s, opts) {
 	else push(live, { host: t.host, port: t.port, verdict: handshake(t, t.dev) > now - 180 ? 'hs' : 'none' });
 
 	// into the live tunnel, checked: the pool's best first. excluded: a point the filters exclude is taken too
+	let touched = false;   // move_to set the live device on another address (back(): its own again)
+	const back = () => { if (touched) set_endpoint(t, t.dev, t.host, t.port); touched = false; };
 	const move_to = function(list, why, excluded, until) {
 		for (let x in list) {
 			if (time() >= (until ?? t_end)) break;
+			touched = true;
 			const r = try_one(t, t.dev, s, x.host, x.port, false);
 			r.src = x.src;
 			push(live, r);
@@ -349,6 +368,9 @@ function tend_locked(t, s, opts) {
 	}
 	else if (!fine || opts.force) {
 		let done = move_to(P.usable(st.entries, current), 'failover');
+		// none of them took: the live tunnel back on its own address (move_to left it on the last one tried) for the
+		// minutes the scan and the masking take - it may still carry traffic, a dead address of the pool does not
+		if (!done) back();
 		if (!done) {
 			// the pool had nothing: scan (the live tunnel stays as it is meanwhile), then the new ones
 			const sc = scan(t, s, st, current, s.size, t_end);
@@ -356,8 +378,10 @@ function tend_locked(t, s, opts) {
 			if (sc.error) out.note = sc.error;
 			if (sc.outage) out.outage = true;
 			done = move_to(P.usable(st.entries, current), 'failover');
+			if (!done) back();
 		}
 		// nothing passed: perhaps the masking - its variants on the scanner, with their own time
+		if (opts.tune) st.tune = null;   // by hand: every variant again
 		if (!done && s.mask_auto && t.tool == 'awg' && out.scan_ran
 				&& (opts.tune || !st.tune?.failed || time() - st.tune.failed >= s.tune_every)) {
 			const tu = tune(t, s, st, out.results ?? [], max(t_end, time()) + s.tune_budget);

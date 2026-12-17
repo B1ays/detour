@@ -192,6 +192,8 @@ export function register(opts) {
 };
 
 export function unregister(name) {
+	// a UCI section name only: the name becomes a path below
+	if (!match(name ?? '', /^[A-Za-z0-9_]{1,32}$/)) return { error: 'no WARP exit ' + name };
 	const f = DIR + '/' + name + '.json';
 	let reg;
 	// a WARP exit without a registration file (imported from stock: config only, no token) is removed

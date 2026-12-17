@@ -9,8 +9,12 @@
 import * as fs from 'fs';
 import * as uloop from 'uloop';
 import { cursor } from 'uci';
-import { log, vlog, RUN } from 'detour.core';
+import { log, vlog, RUN, safe } from 'detour.core';
 import { _ } from 'detour.i18n';
+
+// callbacks through core.safe: an exception in one must not end the daemon
+const loop = { process: (c, a, e, cb) => uloop.process(c, a, e, safe('notify', cb)), timer: (ms, cb) => uloop.timer(ms, safe('notify', cb)) };
+
 
 const OLDQ = RUN + '/outbox.json';   // the one queue of before (moved into the channels' queues)
 const ND = RUN + '/notify';      // owned by the "dtnotify" user, mode 700
@@ -80,8 +84,8 @@ export function event(ev, key, text) {
 	return true;
 };
 
-// a value inside "..." of a curl config: \ and " escaped
-function cq(s) { return replace(replace('' + s, /\\/g, '\\\\'), /"/g, '\\"'); }
+// a value inside "..." of a curl config: \ and " escaped, line breaks dropped (a new line would be another option)
+function cq(s) { return replace(replace(replace('' + s, /[\r\n]/g, ''), /\\/g, '\\\\'), /"/g, '\\"'); }
 
 // what curl is given for one message: the config (URL, secret headers) and the JSON body
 function request(c, ch, text) {
@@ -140,7 +144,7 @@ function flush_one(c, ch, paths, done_cb) {
 		const dev = tries[i++];
 		const cmd = sprintf("%s -s -m 10 %s -K %s.cfg -H 'Content-Type: application/json' --data-binary @%s.json -o %s.out -w '%%{http_code}' > %s 2>/dev/null",
 			run_as, dev ? "--interface '" + dev + "'" : '', F, F, F, code_f);
-		uloop.process('/bin/sh', [ '-c', cmd ], {}, function(code) {
+		loop.process('/bin/sh', [ '-c', cmd ], {}, function(code) {
 			const http = trim(fs.readfile(code_f) ?? '');
 			const out = fs.readfile(F + '.out') ?? '';
 			let resp = null;

@@ -336,7 +336,10 @@ export function apply(o, pwfile) {
 	// with a restored config nft refuses would otherwise have no rules at all (fw.apply writes them anew)
 	run(sprintf('rm -f %s/dom.save', PERSIST));
 	// not the traffic history (merged below), not the panel tunnel's key of an older backup (no longer Detour's)
-	run(sprintf('cd %s/files && for f in * .[!.]*; do [ -e "$f" ] && [ "$f" != traffic ] && [ "$f" != sshtun ] && cp -a "$f" %s/; done', src, PERSIST));
+	// nor the files that are this router's own state (SKIP_FILES: the 2FA ACL backup, the last working rules, the
+	// restore snapshot): an archive could carry them, they would be taken as the router's
+	const skip = join('|', [ 'traffic', 'sshtun', ...SKIP_FILES ]);
+	run(sprintf('cd %s/files && for f in * .[!.]*; do [ -e "$f" ] || continue; case "$f" in %s) continue ;; esac; cp -a "$f" %s/; done', src, skip, PERSIST));
 	merge_traffic(src + '/files/traffic');
 	run(sprintf('chmod -R go-rwx %s/engines %s/warp 2>/dev/null', PERSIST, PERSIST));
 

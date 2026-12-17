@@ -37,6 +37,50 @@ import * as syscheck from 'detour.syscheck';
 import * as diag from 'detour.diag';
 import * as sysdiag from 'detour.sysdiag';
 
+// An exception in a callback ends uloop.run() and with it the daemon (ucode does so for uloop and ubus callbacks
+// alike), and procd stops restarting it after 5 in an hour: every callback the daemon gives uloop and ubus goes
+// through safe() - the error is logged (the same one at most every 10 min), the daemon goes on
+const err_told = {};
+function err_log(what, x) {
+	const k = what + ': ' + x;
+	if (time() - (err_told[k] ?? 0) < 600) return;
+	err_told[k] = time();
+	core.log(sprintf('error in %s: %s%s', what, x, x?.stacktrace?.[0] ? sprintf(' (line %d)', x.stacktrace[0].line ?? 0) : ''));
+}
+function safe(what, cb) {
+	return function(...a) {
+		try { return cb(...a); } catch (x) { err_log(what, x); return null; }
+	};
+}
+// one step of a timer: its error does not keep the steps after it (and the timer's next run) from happening
+function step(what, fn) { try { fn(); } catch (x) { err_log(what, x); } }
+// A child process always ends for the daemon: one that could not start (fork failed) ends at once with code -1, one
+// that hangs (apk, curl, a scan) is killed after PROC_MAX s - else the flag a callback clears (job_busy, warp_busy,
+// lists_busy ...) would stay set until the daemon restarts, and with it the function it guards
+const PROC_MAX = 1800;
+const loop = {
+	process: function(cmd, args, env, cb) {
+		const what = 'the end of ' + (cmd == '/bin/sh' ? substr(args[1] ?? '', 0, 48) : cmd);
+		let kill = null;
+		const p = uloop.process(cmd, args, env, safe(what, function(code) {
+			if (kill) { kill.cancel(); kill = null; }
+			return cb(code);
+		}));
+		if (!p) {
+			err_log(what, 'could not start');
+			uloop.timer(1, safe(what, () => cb(-1)));
+			return null;
+		}
+		kill = uloop.timer(PROC_MAX * 1000, function() {
+			kill = null;
+			err_log(what, sprintf('still running after %d s - stopped', PROC_MAX));
+			core.run(sprintf('kill -9 %d 2>/dev/null', p.pid()));
+		});
+		return p;
+	},
+	timer: (ms, cb) => uloop.timer(ms, safe('a timer', cb)),
+};
+
 const t0 = time();
 let cfg, active, pins;
 let health = {};          // exit name -> { ok, fails, seen, last_ok, down_at, told, good_since, failed }
@@ -221,7 +265,7 @@ function dns_probe() {
 	dnsp.busy = true; dnsp.at = time();
 	const f = core.RUN + '/dns-probe';
 	const name = sprintf('detour-%d-%d.example.com', time(), clock(true)[1] % 1000000);
-	uloop.process('/bin/sh', [ '-c', sprintf('nslookup -timeout=4 -retry=1 -port=%d %s 127.0.0.1 > %s 2>&1', cfg.main.dns_fallback_port, name, f) ], {}, function() {
+	loop.process('/bin/sh', [ '-c', sprintf('nslookup -timeout=4 -retry=1 -port=%d %s 127.0.0.1 > %s 2>&1', cfg.main.dns_fallback_port, name, f) ], {}, function() {
 		dnsp.busy = false;
 		try {
 			const o = fs.readfile(f) ?? '';
@@ -264,9 +308,10 @@ function spread_apply(p, cur) {
 	if (had && bkey['' + p.id] == key && !opened[p.name]) return false;
 	const owners = nft.buckets(ws);
 	const was_open = !!opened[p.name];
-	if (was_open) { delete opened[p.name]; ev(sprintf('policy %s: an exit works again - through it', p.name)); }
 	const r = nft.set_policy_balance(p.id, owners, ids[0], p.balance_key);
+	// failed: still "directly" (opened stays), the next tick tries again
 	if (r.code != 0) { ev(sprintf('policy %s: switch failed: %s', p.name, trim(r.out))); return false; }
+	if (was_open) { delete opened[p.name]; ev(sprintf('policy %s: an exit works again - through it', p.name)); }
 	if (was_open) net.flush_conntrack_policy(p.id, 0);
 	const before = had ?? (cur ? [ cur ] : []);
 	const gone = filter(before, (id) => index(ids, id) < 0), came = filter(ids, (id) => index(before, id) < 0);
@@ -326,9 +371,10 @@ function evaluate() {
 		// back from "directly": the exit is set again even when it is the same one
 		if (want == cur && !opened[p.name]) continue;
 		const was_open = !!opened[p.name];
-		if (was_open) { delete opened[p.name]; ev(sprintf('policy %s: an exit works again - through it', p.name)); }
 		const r = nft.set_policy_exit(p.id, want);
+		// failed: a policy that went directly stays so in the state too (opened), the next tick tries again
 		if (r.code != 0) { ev(sprintf('policy %s: switch failed: %s', p.name, trim(r.out))); continue; }
+		if (was_open) { delete opened[p.name]; ev(sprintf('policy %s: an exit works again - through it', p.name)); }
 		// the flows it opened directly (podirect: the policy mark, no exit) go through the exit from now on
 		if (was_open) net.flush_conntrack_policy(p.id, 0);
 		// flows of this policy pinned to the old exit are dropped, the next packet re-classifies
@@ -440,8 +486,9 @@ function probe(e) {
 	if (!cmd || !e.enabled || e.idle || probing[e.name]) return;
 	probing[e.name] = true;
 	const t_start = clock(true);
-	const proc = uloop.process(cmd[0], slice(cmd, 1), {}, function(code) {
+	const proc = loop.process(cmd[0], slice(cmd, 1), {}, function(code) {
 		delete probing[e.name];
+		if (code == -1) return;   // it did not start (fork failed): no answer about the exit
 		if (core.verbose()) {
 			const t = clock(true);
 			core.vlog('probe', sprintf('%s via %s: %s -> %s (%d ms)', e.name, e.device, e.probe, code == 0 ? 'ok' : 'failed, code ' + code,
@@ -464,7 +511,7 @@ let forget_seq = 0;
 function forget_domains(gone) {
 	const f = sprintf('%s/forget-%d-%d', core.RUN, time(), ++forget_seq);
 	fs.writefile(f, join('\n', gone) + '\n');
-	uloop.process('/bin/sh', [ '-c', sprintf('/usr/sbin/detour dom-forget %s > %s.out 2>/dev/null', core.shq(f), core.shq(f)) ], {}, function() {
+	loop.process('/bin/sh', [ '-c', sprintf('/usr/sbin/detour dom-forget %s > %s.out 2>/dev/null', core.shq(f), core.shq(f)) ], {}, function() {
 		let r = null;
 		try { r = json(fs.readfile(f + '.out') ?? 'null'); } catch (e) { }
 		fs.unlink(f); fs.unlink(f + '.out');
@@ -554,6 +601,19 @@ function ads_paused_until() {
 	return t > time() ? t : 0;
 }
 
+// domains new in a policy ("<policy id> <domain>"): detour dom-learn in the background (an nslookup per name)
+function learn_domains(added) {
+	const f = sprintf('%s/learn-%d-%d', core.RUN, time(), ++forget_seq);
+	fs.writefile(f, join('\n', added) + '\n');
+	loop.process('/bin/sh', [ '-c', sprintf('/usr/sbin/detour dom-learn %s > %s.out 2>/dev/null', core.shq(f), core.shq(f)) ], {}, function() {
+		let r = null;
+		try { r = json(fs.readfile(f + '.out') ?? 'null'); } catch (e) { }
+		fs.unlink(f); fs.unlink(f + '.out');
+		if (type(r) != 'object') return ev(sprintf('domains new in a policy: %d, looking them up failed', length(added)));
+		ev(sprintf('domains new in a policy: %d, %d addresses, their direct flows reset (%d)', length(added), r.addrs, r.flows));
+	});
+}
+
 // lists-update --missing (the sets for the current config, lists without data downloaded). Policies a list left
 // (list_drop) have their flows reset when a run that started after that is over: by then their sets no longer have
 // its addresses. One queued while a run was going gets another run.
@@ -563,7 +623,7 @@ function lists_run() {
 	if (lists_busy) { lists_again = true; return; }
 	lists_busy = true; lists_again = false;
 	const seen = list_seq;   // the drops queued so far: this run rebuilds their sets
-	uloop.process('/usr/libexec/detour/lists-update', [ '--missing' ], {}, function(code) {
+	loop.process('/usr/libexec/detour/lists-update', [ '--missing' ], {}, function(code) {
 		lists_busy = false;
 		let again = false;
 		for (let id, d in list_drop) {
@@ -591,7 +651,7 @@ function ads_pause_arm() {
 	const t = ads_paused_until();
 	if (ads_pause_timer) { ads_pause_timer.cancel(); ads_pause_timer = null; }
 	if (!t) { if (fs.access(ADS_PAUSE)) ads_pause_end(); return; }
-	ads_pause_timer = uloop.timer((t - time()) * 1000 + 500, () => { ads_pause_timer = null; ads_pause_end(); });
+	ads_pause_timer = loop.timer((t - time()) * 1000 + 500, () => { ads_pause_timer = null; ads_pause_end(); });
 }
 // minutes: 5, 30, 60 - paused that long; 0 - blocking again now
 function ads_pause(minutes) {
@@ -607,18 +667,6 @@ function ads_pause(minutes) {
 	return { ok: true, paused_until: ads_paused_until() };
 }
 
-// domains new in a policy ("<policy id> <domain>"): detour dom-learn in the background (an nslookup per name)
-function learn_domains(added) {
-	const f = sprintf('%s/learn-%d-%d', core.RUN, time(), ++forget_seq);
-	fs.writefile(f, join('\n', added) + '\n');
-	uloop.process('/bin/sh', [ '-c', sprintf('/usr/sbin/detour dom-learn %s > %s.out 2>/dev/null', core.shq(f), core.shq(f)) ], {}, function() {
-		let r = null;
-		try { r = json(fs.readfile(f + '.out') ?? 'null'); } catch (e) { }
-		fs.unlink(f); fs.unlink(f + '.out');
-		if (type(r) != 'object') return ev(sprintf('domains new in a policy: %d, looking them up failed', length(added)));
-		ev(sprintf('domains new in a policy: %d, %d addresses, their direct flows reset (%d)', length(added), r.addrs, r.flows));
-	});
-}
 
 function load_all(reason) {
 	log_sync();
@@ -785,7 +833,7 @@ function load_all(reason) {
 		});
 		if (length(todo)) {
 			subs_busy = true;
-			uloop.process('/bin/sh', [ '-c', join('; ', map(todo, (n) => '/usr/sbin/detour sub-update ' + core.shq(n) + ' >/dev/null 2>&1')) ], {},
+			loop.process('/bin/sh', [ '-c', join('; ', map(todo, (n) => '/usr/sbin/detour sub-update ' + core.shq(n) + ' >/dev/null 2>&1')) ], {},
 				function() { subs_busy = false; });
 		}
 	}
@@ -830,6 +878,7 @@ function status() {
 			// each exit's share, percent of the buckets
 			shares: (p.balance && bshare['' + p.id] && !opened[p.name]) ? (function() { const o = {}; for (let id, k in bshare['' + p.id]) o[exit_name(int(id))] = int(k * 100 / nft.BUCKETS + 0.5); return o; })() : null });
 	return { version: core.VERSION, uptime: time() - t0, exits: ex, policies: pol, blocked: nft.counter_blocked(), dns: dns_mode ?? cfg.main.dns, dns_plain,
+		dns_refused: dns.refused(),
 		dnsproxy: !!core.dnsproxy_bin(), socks: socks.info(cfg),
 		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, fw: fw.state(), events, extip, log: log_state() };
 }
@@ -874,7 +923,7 @@ function cli_job(req, argv, reload_after) {
 	req.defer();
 	const out = core.RUN + '/job.out';
 	const cmd = '/usr/sbin/detour ' + join(' ', map(argv, (a) => core.shq(a))) + ' > ' + out + ' 2>&1';
-	uloop.process('/bin/sh', [ '-c', cmd ], {}, function(code) {
+	loop.process('/bin/sh', [ '-c', cmd ], {}, function(code) {
 		job_busy = false;
 		const text = fs.readfile(out) ?? '';
 		let res;
@@ -884,8 +933,11 @@ function cli_job(req, argv, reload_after) {
 		if (code != 0 && !res.error) res.error = trim(text) || ('exit code ' + code);
 		ev(sprintf('LuCI: %s -> %s', argv[0], code == 0 ? 'ok' : 'error'));
 		if (reload_after && code == 0) {
-			if (argv[0] == 'restore') traffic.reset();   // the history on flash was merged with the backup's
-			load_all(argv[0]); evaluate();
+			try {
+				if (argv[0] == 'restore') traffic.reset();   // the history on flash was merged with the backup's
+				load_all(argv[0]); evaluate();
+			}
+			catch (x) { err_log('the reload after ' + argv[0], x); res.error ??= 'done, but the reload after it failed: ' + x; }
 		}
 		req.reply(res);
 	});
@@ -898,7 +950,7 @@ function dns_check_start() {
 	if (dns_job) return { running: true };
 	const out = core.RUN + '/dns-check.out';
 	dns_job = true;
-	uloop.process('/bin/sh', [ '-c', '/usr/libexec/detour/dns-check > ' + out + ' 2>/dev/null' ], {}, function(code) {
+	loop.process('/bin/sh', [ '-c', '/usr/libexec/detour/dns-check > ' + out + ' 2>/dev/null' ], {}, function(code) {
 		dns_job = null;
 		let r = null;
 		try { r = json(fs.readfile(out) ?? 'null'); } catch (e) { }
@@ -925,7 +977,7 @@ function logs_start() {
 	if (logs_job?.running) return logs_job;
 	const out = core.RUN + '/logs-job.out';
 	logs_job = { running: true, started: time() };
-	uloop.process('/bin/sh', [ '-c', '/usr/sbin/detour logs-archive > ' + out + ' 2>&1' ], {}, function(code) {
+	loop.process('/bin/sh', [ '-c', '/usr/sbin/detour logs-archive > ' + out + ' 2>&1' ], {}, function(code) {
 		const text = fs.readfile(out) ?? '';
 		fs.unlink(out);
 		let res;
@@ -971,7 +1023,7 @@ function exit_check(req) {
 	const f = sprintf('%s/check-%s', core.RUN, e.name);
 	const cmd = sprintf("curl -s -m 12 --interface %s -o %s.body -w '%%{http_code} %%{time_total}' https://1.1.1.1/cdn-cgi/trace > %s.code 2>/dev/null",
 		core.shq(e.device), f, f);
-	uloop.process('/bin/sh', [ '-c', cmd ], {}, function(code) {
+	loop.process('/bin/sh', [ '-c', cmd ], {}, function(code) {
 		delete check_busy[e.name];
 		const w = split(trim(fs.readfile(f + '.code') ?? ''), ' ');
 		const body = fs.readfile(f + '.body') ?? '';
@@ -995,7 +1047,7 @@ const TRY_S = 45, TRY_F = core.PERSIST + '/try.json';
 let try_state = {}, try_running = null;
 function try_cli(argv, done) {
 	const out = core.RUN + '/try.out';
-	uloop.process('/bin/sh', [ '-c', '/usr/sbin/detour ' + join(' ', map(argv, (a) => core.shq(a))) + ' > ' + out + ' 2>&1' ], {}, function(code) {
+	loop.process('/bin/sh', [ '-c', '/usr/sbin/detour ' + join(' ', map(argv, (a) => core.shq(a))) + ' > ' + out + ' 2>&1' ], {}, function(code) {
 		let r = null;
 		try { r = json(fs.readfile(out) ?? 'null'); } catch (e) { }
 		fs.unlink(out);
@@ -1045,7 +1097,7 @@ function exit_try(req) {
 			const ex = cfg.by_name[name];
 			const cmd = sprintf("curl -s -m 8 --interface %s -o /dev/null -w '%%{http_code} %%{time_total}' https://1.1.1.1/cdn-cgi/trace > %s 2>/dev/null",
 				core.shq(ex?.device ?? e.device), f);
-			uloop.process('/bin/sh', [ '-c', cmd ], {}, function() {
+			loop.process('/bin/sh', [ '-c', cmd ], {}, function() {
 				const w = split(trim(fs.readfile(f) ?? ''), ' ');
 				fs.unlink(f);
 				if (w[0] == '200') {
@@ -1055,7 +1107,7 @@ function exit_try(req) {
 					ev(sprintf('exit %s: %s works, kept', name, act));
 					return finish({ state: 'kept', ms });
 				}
-				if (time() - t0 < TRY_S) return uloop.timer(3000, check);
+				if (time() - t0 < TRY_S) return loop.timer(3000, check);
 				try_cli(back, function() {
 					fs.unlink(TRY_F);
 					load_all('try put back'); evaluate();
@@ -1064,7 +1116,7 @@ function exit_try(req) {
 				});
 			});
 		};
-		uloop.timer(2000, check);
+		loop.timer(2000, check);
 	});
 	return { ok: true, state: 'running' };
 }
@@ -1073,7 +1125,7 @@ function exit_try(req) {
 // WAKE_S seconds (core.WARM), checked and measured like any exit, then stops again (warm_expire, on the tick). The
 // init script starts what engines.prepare says - the daemon's own instance stays as it is.
 const WAKE_S = 600;
-function engines_refresh() { uloop.process('/etc/init.d/detour', [ 'start' ], {}, function() {}); }
+function engines_refresh() { loop.process('/etc/init.d/detour', [ 'start' ], {}, function() {}); }
 function exit_wake(req) {
 	const e = filter(cfg.exits, (x) => x.name == req.args.name)[0];
 	if (!e) return { error: 'no exit ' + (req.args.name ?? '') };
@@ -1106,7 +1158,7 @@ function sub_group(req) {
 }
 function sub_run(req, cmd, done) {
 	req.defer();
-	uloop.process('/bin/sh', [ '-c', cmd ], {}, function() { req.reply(done()); });
+	loop.process('/bin/sh', [ '-c', cmd ], {}, function() { req.reply(done()); });
 }
 function sub_api(req, a, path, timeout, done) {
 	const f = sprintf('%s/api-%s-%d', core.RUN, req.args.name, ++api_seq);   // answers of parallel checks never share a file
@@ -1271,7 +1323,7 @@ function speed_run(dev, direct, name, done) {
 	const f = core.RUN + '/speed';
 	fs.unlink(f);
 	const curl = (direct ? direct_curl() : 'curl') + ' --interface ' + core.shq(dev);
-	uloop.process('/bin/sh', [ '-c', speed_sh(curl, speed_urls(), f, '/sys/class/net/' + dev + '/statistics/rx_bytes') ], {}, function() {
+	loop.process('/bin/sh', [ '-c', speed_sh(curl, speed_urls(), f, '/sys/class/net/' + dev + '/statistics/rx_bytes') ], {}, function() {
 		speed_busy = false;
 		const r = speed_result(f);
 		if (r.ok && !direct && name) cap[name] = { mbps: r.mbps, at: time(), src: 'test' };
@@ -1303,7 +1355,7 @@ function sub_speed(req) {
 	fs.unlink(f);
 	fs.writefile(f + '.k', ''); fs.chmod(f + '.k', 0600);
 	fs.writefile(f + '.k', sprintf('proxy = "socks5h://127.0.0.1:%d"\nproxy-user = "s%d:%s"\n', a.socks, i + 1, a.secret));
-	uloop.process('/bin/sh', [ '-c', speed_sh('curl -K ' + core.shq(f + '.k'), speed_urls(), f, null) ], {}, function() {
+	loop.process('/bin/sh', [ '-c', speed_sh('curl -K ' + core.shq(f + '.k'), speed_urls(), f, null) ], {}, function() {
 		speed_busy = false;
 		fs.unlink(f + '.k');
 		req.reply(speed_result(f));
@@ -1382,7 +1434,7 @@ function diag_group(name, x, cb) {
 		fs.writefile(k + '.k', sprintf('proxy = "socks5h://127.0.0.1:%d"\nproxy-user = "s%d:%s"\nurl = "%s"\n', a.socks, i + 1, a.secret, replace(url, '"', '%22')));
 		push(jobs, sprintf("( curl -s -m 6 -K %s -o /dev/null -w '%%{http_code} %%{time_total}' > %s; echo \" $?\" >> %s )", core.shq(k + '.k'), core.shq(k), core.shq(k)));
 	}
-	uloop.process('/bin/sh', [ '-c', join(' & ', jobs) + ' & wait' ], {}, function() {
+	loop.process('/bin/sh', [ '-c', join(' & ', jobs) + ' & wait' ], {}, function() {
 		const res = [];
 		for (let i, m in ms) {
 			const k = sprintf('%s.%d', f, i);
@@ -1499,7 +1551,7 @@ function diag_exit(name, cb) {
 	if (own_dev) push(jobs, t(own_dev, 'curl', false, f + '.k'));
 	const ks0 = own_dev ? ks_counts() : null;
 	const extra_ks = {};
-	uloop.process('/bin/sh', [ '-c', join(' & ', jobs) + ' & wait' ], {}, function() {
+	loop.process('/bin/sh', [ '-c', join(' & ', jobs) + ' & wait' ], {}, function() {
 		const rd = (k) => { const v = trim(fs.readfile(f + '.' + k) ?? ''); fs.unlink(f + '.' + k); fs.unlink(f + '.' + k + '.e'); return v; };
 		const L = { a: rd('a'), b: rd('b'), w: rd('w'), r: rd('r'), n: rd('n'), k: rd('k') };
 		const own = own_dev ? diag.probe_parse(L.k, false) : null;
@@ -1550,7 +1602,7 @@ function catalog_refresh(req) {
 	if (cat_busy) return { error: 'already running' };
 	cat_busy = true;
 	req.defer();
-	uloop.process('/usr/libexec/detour/lists-update', [ '--catalog' ], {}, function(code) {
+	loop.process('/usr/libexec/detour/lists-update', [ '--catalog' ], {}, function(code) {
 		cat_busy = false;
 		const r = catalog_names();
 		r.ok = code == 0;
@@ -1571,7 +1623,7 @@ function explain_next() {
 		fs.writefile(f + '.json', sprintf('%J', j.st));
 		const cmd = sprintf('/usr/libexec/detour/site-explain %s %s %s > %s 2>/dev/null', core.shq(f + '.json'),
 			core.shq(j.target), core.shq(j.mac), core.shq(f + '.out'));
-		uloop.process('/bin/sh', [ '-c', cmd ], {}, function(code) {
+		loop.process('/bin/sh', [ '-c', cmd ], {}, function(code) {
 			explain_run--;
 			let r = null;
 			try { r = json(fs.readfile(f + '.out') ?? 'null'); } catch (e) { }
@@ -1620,7 +1672,7 @@ function site_check(req) {
 	// the paths at once (each "( curl ...; echo $? )" in the background), then wait for them
 	const cmd = (direct ? '( ' + sitecheck.probe_cmd(t.url, wan, direct_curl(), fd) + ' ) & ' : '') +
 		(e ? '( ' + sitecheck.probe_cmd(t.url, e.device, null, fv) + ' ) & ' : '') + 'wait';
-	uloop.process('/bin/sh', [ '-c', cmd ], {}, function() {
+	loop.process('/bin/sh', [ '-c', cmd ], {}, function() {
 		site_busy = false;
 		const d = direct ? sitecheck.probe_read(fd) : null, v = e ? sitecheck.probe_read(fv) : null;
 		req.reply({ url: t.url, host: t.host, direct: d, vpn: v, exit: e?.name, exit_label: e?.label, verdict: sitecheck.verdict(d, v) });
@@ -1700,7 +1752,7 @@ function ip_probe(dev, direct, done) {
 	// the shell writes the file: curl may run as dtnotify, which cannot write into /tmp/detour
 	const c = (h) => sprintf('%s -sf -m 8 --interface %s https://%s/cdn-cgi/trace', direct ? direct_curl() : 'curl', core.shq(dev), h);
 	const cmd = sprintf('{ %s || %s; } > %s 2>/dev/null', c('1.1.1.1'), c('1.0.0.1'), f);
-	uloop.process('/bin/sh', [ '-c', cmd ], {}, function() {
+	loop.process('/bin/sh', [ '-c', cmd ], {}, function() {
 		ip_busy = false;
 		const kv = {};
 		for (let l in split(fs.readfile(f) ?? '', '\n')) { const m = match(l, /^([a-z]+)=(.*)$/); if (m) kv[m[1]] = m[2]; }
@@ -1843,7 +1895,7 @@ function adapt_check() {
 		}
 	}
 }
-rate_timer = uloop.timer(RATE_STEP * 1000, function() {
+rate_timer = loop.timer(RATE_STEP * 1000, function() {
 	try { push(rate_hist, rates()); cap_sample(); } catch (e) { }
 	while (length(rate_hist) > RATE_KEEP) shift(rate_hist);
 	rate_timer.set(RATE_STEP * 1000);
@@ -1868,9 +1920,17 @@ function logged_call(name, call) {
 		return r;
 	};
 }
+// a method that throws answers with the error (an exception in a ubus call would end the daemon)
+function guarded_call(name, call) {
+	return function(req) {
+		try { return call(req); } catch (x) { err_log('ubus ' + name, x); return { error: 'internal error: ' + x }; }
+	};
+}
 function logged(methods) {
-	for (let name, m in methods)
+	for (let name, m in methods) {
 		if (!QUIET[name]) m.call = logged_call(name, m.call);
+		m.call = guarded_call(name, m.call);
+	}
 	return methods;
 }
 // WARP exits (warppick.uc): every warp_check seconds of the exit (default 15 min) the point is checked through the
@@ -1929,7 +1989,7 @@ function warp_check() {
 		warp_last[e.name] = time();
 		// its answer is the file below; what it prints would go to the syslog through procd
 		const cmd = 'exec /usr/sbin/detour warp-pick ' + join(' ', map([ e.name, '--now', ...args ], (a) => core.shq(a))) + ' >/dev/null 2>&1';
-		uloop.process('/bin/sh', [ '-c', cmd ], {}, (code) => warp_done(e, code));
+		loop.process('/bin/sh', [ '-c', cmd ], {}, (code) => warp_done(e, code));
 		return;   // one at a time
 	}
 }
@@ -2296,11 +2356,11 @@ function net_up_check(n) {
 	ev(sprintf('network %s up on %s: the rules anew', n, dev));
 	// several networks come up together at boot: one reload for them
 	if (net_up_timer) net_up_timer.cancel();
-	net_up_timer = uloop.timer(1000, () => { net_up_timer = null; if (!off) { load_all('network ' + n); evaluate(); } });
+	net_up_timer = loop.timer(1000, () => { net_up_timer = null; if (!off) { load_all('network ' + n); evaluate(); } });
 }
 
 // netifd: put the exit route back on ifup (netifd does not restore routes in our tables)
-conn.listener('network.interface', function(t, data) {
+conn.listener('network.interface', safe('a network event', function(t, data) {
 	if (off) return;
 	for (let e in cfg.exits) {
 		if (data?.interface != e.iface) continue;
@@ -2311,7 +2371,7 @@ conn.listener('network.interface', function(t, data) {
 	// a network a policy names came up on a device the rules do not have (it was down, or renamed): the rules anew -
 	// until then its traffic would go unmarked, directly
 	if (data?.action == 'ifup' && data.interface) net_up_check(data.interface);
-});
+}));
 
 
 // A probe costs traffic (an HTTPS request through the exit, about 5 KB: every 2 s that is ~200 MB a day per exit),
@@ -2340,35 +2400,37 @@ function probe_due(e) {
 
 let tick;
 let n = 0;
-tick = uloop.timer(500, function() {
+tick = loop.timer(500, function() {
 	if (off) {
 		fs.writefile(core.RUN + '/heartbeat', sprintf('%d\n', time()));
 		tick.set(cfg.main.probe_period * 1000);
 		return;
 	}
-	for (let e in cfg.exits) {
+	// each step on its own (step): one that fails does not stop the others, nor the next tick
+	for (let e in cfg.exits) step('the probe of ' + e.name, function() {
 		if (!e.probe) health[e.name] ??= { seen: true, ok: true, fails: 0 };
 		if (probe_due(e)) probe(e);
 		// devices can appear late (tun of a proxy engine): keep the route in place
 		if (e.enabled && net.dev_up(e.device)) net.ensure_route(e);
-	}
-	engines.devices_up();
-	warm_expire();
-	evaluate();
-	alerts();
-	try { watch.tick(cfg.exits, healthy, ready()); } catch (x) { core.log('watch: ' + x); }
-	if (notify.queued()) {
+	});
+	step('devices', () => engines.devices_up());
+	step('warm exits', warm_expire);
+	step('the choice of exits', evaluate);
+	step('alerts', alerts);
+	step('watch', () => watch.tick(cfg.exits, healthy, ready()));
+	step('notifications', function() {
+		if (!notify.queued()) return;
 		const devs = [];
 		for (let e in cfg.exits) if (healthy(e)) push(devs, e.device);
 		notify.flush(devs);
-	}
+	});
 	fs.writefile(core.RUN + '/heartbeat', sprintf('%d\n', time()));
 	if (n++ % 30 == 0) {
 		const a = guard();
 		if (a != 'ok') ev('2FA guard: ' + a);
 		auth_state = a;
 	}
-	warp_check();
+	step('WARP', warp_check);
 	tick.set(cfg.main.probe_period * 1000);
 });
 
@@ -2383,7 +2445,7 @@ function update_check() {
 	if (pkgs.job()?.running) return;   // an install from LuCI holds apk
 	upd_at = time(); upd_busy = true;
 	const f = core.RUN + '/update-check';
-	uloop.process('/bin/sh', [ '-c', 'apk update -q >/dev/null 2>&1; apk list -u detour > ' + f + ' 2>/dev/null' ], {}, function() {
+	loop.process('/bin/sh', [ '-c', 'apk update -q >/dev/null 2>&1; apk list -u detour > ' + f + ' 2>/dev/null' ], {}, function() {
 		upd_busy = false;
 		try {
 			const t = fs.readfile(f) ?? '';
@@ -2401,18 +2463,26 @@ function update_check() {
 
 // IPv6 to the internet came or went (wan6 up after Detour started, the provider's IPv6 lost): the AAAA answers
 // (dns.uc aaaa_filter) are written anew - Detour's file and lists-update's (the reload runs it)
+// Only DNS changes: lists-update writes both files (detour dns-conf decides, its merged file follows) with one dnsmasq
+// restart, and resets no flows for it (only AAAA lines changed). Not on a blip: the new state must hold AAAA_HOLD
+// checks in a row (iptick: 30 s) - a PPPoE reconnect or a late RA must not restart DNS twice.
+const AAAA_HOLD = 3;
+let aaaa_seen = { state: null, n: 0 };
 function aaaa_watch() {
 	if (off || !cfg?.main?.enabled) return;
 	const was = trim(fs.readfile(dns.AAAA_STATE) ?? '');
 	if (!length(was)) return;
 	const now = dns.aaaa_filter() ? 'filter' : 'discard';
-	if (now == was) return;
-	load_all(now == 'filter' ? 'no IPv6 to the internet: DNS answers without AAAA' : 'IPv6 to the internet: AAAA of the policies\' names is 100::');
-	evaluate();
+	if (now == was) { aaaa_seen = { state: null, n: 0 }; return; }
+	if (aaaa_seen.state != now) aaaa_seen = { state: now, n: 0 };
+	if (++aaaa_seen.n < AAAA_HOLD) return;
+	aaaa_seen = { state: null, n: 0 };
+	ev(now == 'filter' ? 'no IPv6 to the internet: DNS answers without AAAA' : 'IPv6 to the internet: AAAA of the policies\' names is 100::');
+	lists_run();
 }
 
 let iptick;
-iptick = uloop.timer(20000, function() {
+iptick = loop.timer(20000, function() {
 	try { ip_watch(); } catch (x) { core.log('ip watch: ' + x); }
 	try { update_check(); } catch (x) { core.log('update check: ' + x); }
 	try { dns_probe(); } catch (x) { core.log('dns probe: ' + x); }
@@ -2424,7 +2494,7 @@ iptick = uloop.timer(20000, function() {
 
 // traffic by device and exit (traffic.uc): every 5 min, the first step soon after start takes the starting point
 let ttick;
-ttick = uloop.timer(15000, function() {
+ttick = loop.timer(15000, function() {
 	try { traffic.tick(cfg, (n) => exitui.via_of(cursor(), n)); } catch (x) { core.log('traffic: ' + x); }
 	try { adstats.tick(); } catch (x) { core.log('ad stats: ' + x); }
 	if (time() - hist_saved >= 3600) hist_save(true);   // the probes' hours (the week and the month) to flash
@@ -2432,7 +2502,7 @@ ttick = uloop.timer(15000, function() {
 });
 
 // a try of a diag action the daemon did not finish (exit_try): put back once the rules are up
-uloop.timer(5000, function() { try { try_undo_at_start(); } catch (x) { core.log('try undo: ' + x); } });
+loop.timer(5000, function() { try { try_undo_at_start(); } catch (x) { core.log('try undo: ' + x); } });
 
 uloop.run();
 // SIGTERM (stop, reboot, upgrade) ends the loop: today's traffic so far goes to flash

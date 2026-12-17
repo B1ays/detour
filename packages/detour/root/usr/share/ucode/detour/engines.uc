@@ -194,7 +194,8 @@ export function api_info(engine) {
 };
 
 function read_outbound(e) {
-	if (e.given) return { o: e.given, all: [ e.given ] };   // test(): an outbound not written anywhere yet
+	// test(): an outbound not written anywhere yet, or a list of them (a subscription's servers)
+	if (e.given) return (type(e.given) == 'array') ? (length(e.given) ? { o: e.given[0], all: e.given } : { error: 'no server' }) : { o: e.given, all: [ e.given ] };
 	// a composite exit: the first (only) server of each member, in their order
 	if (type(e.members) == 'array') {
 		if (!length(e.members)) return { error: 'a composite exit without members' };
@@ -453,6 +454,7 @@ export function test(etype, outbound) {
 	fs.writefile(f, sprintf('%J', r.config));
 	const t = run(etype == 'xray' ? sprintf("xray run -test -c '%s' 2>&1", f) : sprintf("sing-box check -c '%s' 2>&1", f));
 	fs.unlink(f);
+	fs.unlink(api_file('test'));   // a group of several servers got an API file of its own
 	if (t.code == 0) return null;
 	// the reason, without the engine's prefixes and colours
 	let why = trim(replace(t.out, /\x1b\[[0-9;]*m/g, ''));

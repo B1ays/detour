@@ -22,6 +22,10 @@ import * as conns from 'detour.conns';
 import * as dnsnames from 'detour.dnsnames';
 import { cursor } from 'uci';
 
+// callbacks through core.safe: an exception in one must not end the daemon
+const loop = { process: (c, a, e, cb) => uloop.process(c, a, e, core.safe('failed', cb)), timer: (ms, cb) => uloop.timer(ms, core.safe('failed', cb)) };
+
+
 const DIR = core.RUN + '/failed', F = DIR + '/destroy.txt';
 const MAXK = 1000, KEEP = 86400, MAXFILE = 4 * 1048576;
 
@@ -120,14 +124,14 @@ function start() {
 	fs.writefile(F, '');
 	const mine = cap = { off: 0 };
 	// conntrack ended by itself (killed, out of memory): what it wrote is read, it starts again in 30 s
-	cap.proc = uloop.process('/bin/sh', [ '-c', sprintf('echo $ > %s.pid; exec conntrack -E -e DESTROY -p tcp >> %s 2>/dev/null', F, F) ], {}, function() {
+	cap.proc = loop.process('/bin/sh', [ '-c', sprintf('echo $$ > %s.pid; exec conntrack -E -e DESTROY -p tcp >> %s 2>/dev/null', F, F) ], {}, function() {
 		if (cap !== mine) return;
 		read();
 		stop();
-		uloop.timer(30000, function() { if (!cap) start(); });
+		loop.timer(30000, function() { if (!cap) start(); });
 	});
 	if (!cap.proc) { cap = null; return; }
-	cap.timer = uloop.timer(15000, function() {
+	cap.timer = loop.timer(15000, function() {
 		if (!cap) return;
 		if (read()) { stop(); start(); return; }
 		if (cap) cap.timer.set(15000);

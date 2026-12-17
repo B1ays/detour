@@ -156,7 +156,7 @@ export function info() {
 				x.sub_engine = (e.type == 'xray') ? 'xray' : 'singbox';
 				x.strategy = e.strategy ?? 'best';
 				x.check_interval = int(e.check_interval ?? 30);
-				x.interrupt = e.interrupt !== false;
+				x.interrupt = e.interrupt != '0';   // UCI: a string
 				x.pick = e.pick ?? null;
 				x.members = members_of(c, n);
 				x.servers = map(x.members, (m) => ({ key: m.name, name: m.label, proto: m.proto, server: m.server, port: m.port, chain: m.chain, manual: false }));

@@ -706,3 +706,48 @@ export function write_json(path, v) {
 	fs.writefile(tmp, sprintf('%J', v));
 	fs.rename(tmp, path);
 };
+
+// the SSRF guard of the addresses the router fetches for others (subscriptions): the URL must not point into the router's own networks (unless allowed - lab).
+// -> { private, host, port, addr }: addr is the address that was checked, curl is then pinned to it (--resolve),
+// so a name cannot answer a public address here and a private one to curl
+export function url_target(url) {
+	const m = match(url, /^(https?):\/\/(\[[^\]]+\]|[^\/:?#@]+)(:([0-9]{1,5}))?([\/?#]|$)/);
+	if (!m) return { private: true };
+	const host = replace(m[2], /^\[|\]$/g, '');
+	const port = m[4] ? int(m[4]) : (m[1] == 'http' ? 80 : 443);
+	let addrs = [], name = false;
+	if (index(host, ':') >= 0) addrs = [ lc(host) ];
+	else if (match(lc(split(host, '.')[-1]), /^(0x[0-9a-f]*|[0-9]+)$/)) {
+		// an address: only the usual a.b.c.d - curl also reads 2130706433, 0177.0.0.1 or 0x7f.1 (as 127.0.0.1)
+		const q = match(host, /^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/);
+		if (!q || length(filter(slice(q, 1), (x) => int(x) > 255))) return { private: true };
+		addrs = [ host ];
+	}
+	else {
+		name = true;
+		// a name: every address it has (the answer lines, "Address: x"; the server's own line has a tab and :53)
+		const r = run(sprintf('nslookup %s 127.0.0.1 2>/dev/null', shq(host)));
+		for (let l in split(r.out, '\n')) {
+			const a = match(l, /^Address: ([0-9a-fA-F.:]+)\s*$/);
+			if (a) push(addrs, lc(a[1]));
+		}
+		if (!length(addrs)) return { private: false, host, port };   // no address: curl finds none either
+	}
+	const priv = (h) => !!match(h, /^(127\.|10\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|172\.(1[6-9]|2[0-9]|3[01])\.)/) ||
+		!!match(h, /^(::1?|::ffff:.*|fe[89ab].*|f[cd].*)$/);
+	// any private address of a name counts: curl may take that one
+	if (length(filter(addrs, priv)) || host == 'localhost') return { private: true, host, port };
+	// curl is pinned to the address checked (IPv4 first), so the name cannot answer otherwise to it
+	if (!name) return { private: false, host, port };
+	const v4 = filter(addrs, (a) => index(a, ':') < 0);
+	const addr = v4[0] ?? addrs[0];
+	return { private: false, host, port, addr: (index(addr, ':') >= 0) ? '[' + addr + ']' : addr };
+};
+
+// a callback for uloop / ubus that cannot end the daemon (an exception there ends uloop.run(), and the daemon with it):
+// the error is logged instead
+export function safe(what, cb) {
+	return function(...a) {
+		try { return cb(...a); } catch (x) { log(sprintf('error in %s: %s', what, x)); return null; }
+	};
+};

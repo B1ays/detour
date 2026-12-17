@@ -184,7 +184,8 @@ case 'warp-pick': {
 case 'warp-proto': {
 	// detour warp-proto <name> wg|awg [quic|dns|stun|auto]: WireGuard <-> AmneziaWG, the I1 imitation profile (one by
 	// hand: the masking is no longer picked; auto: picked again)
-	const r = (ARGV[2] == 'wg' || ARGV[2] == 'awg') ? warp.set_proto(ARGV[1], ARGV[2] == 'awg', ARGV[3]) : { error: 'wg or awg' };
+	// not under a running check (warppick.exclusive): it waits for it a while
+	const r = (ARGV[2] == 'wg' || ARGV[2] == 'awg') ? warppick.exclusive(20, () => warp.set_proto(ARGV[1], ARGV[2] == 'awg', ARGV[3])) : { error: 'wg or awg' };
 	printf('%.J\n', r);
 	exit(r.error ? 1 : 0);
 }
@@ -195,7 +196,7 @@ case 'warp-pool': {
 	exit(r.error ? 1 : 0);
 }
 case 'warp-unregister': {
-	const r = warp.unregister(ARGV[1]);
+	const r = warppick.exclusive(20, () => warp.unregister(ARGV[1]));
 	printf('%.J\n', r);
 	exit(r.error ? 1 : 0);
 }

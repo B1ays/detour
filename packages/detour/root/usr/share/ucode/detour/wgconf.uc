@@ -60,7 +60,8 @@ function masked(I) {
 }
 
 function endpoint(s) {
-	return match(s ?? '', /^\[?([^\]\[]+)\]?:([0-9]{1,5})$/);
+	// the host: a name or an IPv4/IPv6 address (it is shown in LuCI and written to UCI)
+	return match(s ?? '', /^\[?([A-Za-z0-9._:-]+)\]?:([0-9]{1,5})$/);
 }
 
 // { kind: 'wg'|'awg', net: { private_key, addresses, mtu, awg }, peer: { public_key, preshared_key, endpoint_host,

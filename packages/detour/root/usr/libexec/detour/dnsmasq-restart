@@ -42,6 +42,8 @@ exec 8> /tmp/detour/.dnsmasq.lock
 command -v flock >/dev/null 2>&1 && flock 8
 . /usr/share/detour/log.sh
 vlog dns "dnsmasq restart"
+# what an earlier restart set aside is out of date now (the files were written anew): set aside again if still refused
+rm -rf /tmp/detour/dnsmasq-off
 rc=0
 /etc/init.d/dnsmasq restart >/dev/null 2>&1
 if /etc/init.d/dnsmasq enabled; then   # switched off by the owner: not ours to start

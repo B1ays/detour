@@ -4,7 +4,7 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { run, shq, marks, pol_mark, RUN, dnsproxy_bin, set_has } from 'detour.core';
+import { run, shq, log, marks, pol_mark, RUN, dnsproxy_bin, set_has } from 'detour.core';
 import * as net from 'detour.net';
 
 const CONF = 'detour.conf';
@@ -52,12 +52,14 @@ export const AAAA_STATE = RUN + '/.aaaa';
 // policies' names get no 100:: - the devices could not use IPv6 anyway, and a reserved address in an answer is
 // refused whole by apps that guard against SSRF ("resolves to disallowed IP '100::'"), the IPv4 one with it.
 // filter-AAAA does not touch address= answers: the 100:: lines must go, not just the upstream AAAA.
-let filter_ok = null;
+let filter_ok = null, filter_bin = null;
 export function aaaa_filter() {
 	// DETOUR_AAAA=filter|discard: fixed (tests/render - its output must not depend on the machine's routes)
 	const o = getenv('DETOUR_AAAA');
 	if (o == 'filter' || o == 'discard') return o == 'filter';
-	if (filter_ok == null) filter_ok = index(run('dnsmasq --help 2>/dev/null').out, '--filter-AAAA') >= 0;
+	// asked again when dnsmasq changed (dnsmasq-full installed from Components while the daemon runs)
+	const bin = sprintf('%J', fs.stat('/usr/sbin/dnsmasq')?.mtime);
+	if (filter_ok == null || bin != filter_bin) { filter_ok = index(run('dnsmasq --help 2>/dev/null').out, '--filter-AAAA') >= 0; filter_bin = bin; }
 	return filter_ok && !net.v6_wan();
 };
 
@@ -277,6 +279,8 @@ export function remove_conf() {
 		fs.unlink(d + '/' + SRV);
 		// the big lists' files (lists-update) name sets of the same table; lists-update --restore writes them again
 		for (let f in fs.glob(d + '/detour-list-*.conf') ?? []) { fs.unlink(f); changed = true; }
+		// and the "Block" policies' (lists-update): off means nothing of Detour blocks either
+		for (let f in fs.glob(d + '/detour-block-*.conf') ?? []) { fs.unlink(f); changed = true; }
 	}
 	fs.unlink(OWN_IN_LISTS);
 	fs.unlink(AAAA_STATE);
@@ -344,7 +348,16 @@ export function servers_now() {
 
 export function hup() { return run('killall -HUP dnsmasq'); };
 // one at a time, and never left stopped (usr/libexec/detour/dnsmasq-restart)
-export function restart() { return run('/usr/libexec/detour/dnsmasq-restart'); };
+// -> run()'s { code }: 0 ok, 1 dnsmasq not running, 2 files of ours refused and set aside (DNS_OFF), 3 still restarting
+export const DNS_OFF = '/tmp/detour/dnsmasq-off';
+export function restart() {
+	const r = run('/usr/libexec/detour/dnsmasq-restart');
+	if (r.code == 2) log('dnsmasq refused Detour\'s DNS files (set aside to ' + DNS_OFF + '): the DNS settings and the domain policies are not in force');
+	else if (r.code == 1) log('dnsmasq is not running after a restart');
+	return r;
+};
+// the files dnsmasq refused at the last restart (empty when it took them all)
+export function refused() { return map(fs.glob(DNS_OFF + '/*.conf') ?? [], (f) => replace(f, /^.*\//, '')); };
 
 // the router's upstream resolvers must go through the DNS policy
 export function prepare(cfg) {

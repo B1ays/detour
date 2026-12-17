@@ -9,6 +9,10 @@ import * as uloop from 'uloop';
 import * as core from 'detour.core';
 import * as traffic from 'detour.traffic';
 
+// callbacks through core.safe: an exception in one must not end the daemon
+const loop = { process: (c, a, e, cb) => uloop.process(c, a, e, core.safe('dnswatch', cb)), timer: (ms, cb) => uloop.timer(ms, core.safe('dnswatch', cb)) };
+
+
 const DIR = core.RUN + '/dnswatch';
 const MAX_S = 600;
 
@@ -48,13 +52,13 @@ export function start(mac, seconds) {
 		push(w.files, f);
 		// exec: the process uloop knows is tcpdump itself, so stop() reaches it (the time limit is a uloop timer:
 		// busybox of OpenWrt 25.12 has no "timeout")
-		const p = uloop.process('/bin/sh', [ '-c', sprintf('exec tcpdump -i %s -n -l -tt -s 512 -c 20000 %s > %s 2>/dev/null',
+		const p = loop.process('/bin/sh', [ '-c', sprintf('exec tcpdump -i %s -n -l -tt -s 512 -c 20000 %s > %s 2>/dev/null',
 			core.shq(d), core.shq(filter), f) ], {}, function() { });
 		if (p) push(w.procs, p);
 	}
 	if (!length(w.procs)) { w = null; return { error: 'tcpdump did not start' }; }
 	const mine = w;
-	w.timer = uloop.timer(seconds * 1000, () => { if (w === mine) { w.timer = null; stop(); } });
+	w.timer = loop.timer(seconds * 1000, () => { if (w === mine) { w.timer = null; stop(); } });
 	return { ok: true, mac, until: w.until, seconds };
 };
 

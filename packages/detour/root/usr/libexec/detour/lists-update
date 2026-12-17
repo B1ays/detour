@@ -111,6 +111,8 @@ NOW=$(date +%s)
 # "Block" policies (action block) that are on: " p<id> ...", and "p<id>=<section>" to find their options;
 # "Directly" policies (action direct): only the IPv4 set, no AAAA suppression (they are not tunnelled)
 BLOCKP=" " BLOCKSEC=" " BLOCKOFF=" " DIRECTP=" " ADSPAUSED=" "
+# the routing and "Directly" policies that are off: their names get nothing (no sets, no 100::), as dns.uc does
+POLOFF=" "
 # the ad blocking paused (the "Ads" page, until the time in .ads_pause): its policy gets no file meanwhile
 APU=$(cat "$RUN/.ads_pause" 2>/dev/null); case "$APU" in ''|*[!0-9]*) APU=0 ;; esac
 [ "$APU" -gt "$(date +%s)" ] || { APU=0; rm -f "$RUN/.ads_pause"; }
@@ -121,6 +123,7 @@ for b in $(uci -X show detour 2>/dev/null | sed -n 's/^detour\.\([^.=]*\)=policy
 		       BLOCKP="${BLOCKP}p$(uci -q get detour."$b".id) "; BLOCKSEC="${BLOCKSEC}p$(uci -q get detour."$b".id)=$b " ;;
 		direct) DIRECTP="${DIRECTP}p$(uci -q get detour."$b".id) " ;;
 	esac
+	[ "$(uci -q get detour."$b".enabled)" = 0 ] && POLOFF="${POLOFF}p$(uci -q get detour."$b".id) "
 done
 # a list with "option every": has its time come? (also: it failed, an hour ago or more; it was only restored at boot)
 due() {   # due <list> <hours>
@@ -486,7 +489,8 @@ for f in "$RUN"/.lst[46]_p*.nets; do
 done
 
 # --- domains: dnsmasq files (restart only when something changed) -------------------------
-changed=0    # the files of policies that route: their flows are reset too
+changed=0    # the files of policies that route: dnsmasq restarts
+routed=0     # ... and the sets of their names changed (not only their AAAA): their flows are reset too
 bchanged=0   # the files of Block policies: dnsmasq restarts, the flows stay
 dirs=""
 for d in $(uci -X show dhcp 2>/dev/null | sed -n 's/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p'); do
@@ -573,19 +577,29 @@ done
 # A map of the names while it runs: ~125 bytes a name (75 000 names: 9 MB for 5 s on a Cortex-A73), freed at once.
 MERGED_NAME=all-policies
 : > "$RUN/.merged"
-if awk -v BP="$BLOCKP$BLOCKOFF" '$3 == "domain" && index(BP, " " $2 " ") == 0 { f = 1 } END { exit !f }' "$RUN/.targets"; then
-	echo 1 > "$RUN/.dns_own"
+[ -e "$RUN/.dns_own" ] && own0=1 || own0=0
+OWNLIST=0
+awk -v BP="$BLOCKP$BLOCKOFF$POLOFF" '$3 == "domain" && index(BP, " " $2 " ") == 0 { f = 1 } END { exit !f }' "$RUN/.targets" && OWNLIST=1
+if [ "$OWNLIST" = 1 ]; then echo 1 > "$RUN/.dns_own"; else rm -f "$RUN/.dns_own"; fi
+# the own domains of the policies: in our file below or in dns.uc's - the one that changed is rewritten. First: it also
+# decides the AAAA of the policies' names for both files (dns.uc aaaa_filter -> /tmp/detour/.aaaa)
+/usr/sbin/detour dns-conf >/dev/null 2>&1 && changed=1
+# the own domains moved between the two files: the way of their names may change - the flows are reset below
+[ "$own0" = "$OWNLIST" ] || routed=1
+if [ "$OWNLIST" = 1 ]; then
 	TAB=$(printf '\t')
-	# AAAA -> 100:: only while the router has IPv6 to the internet (dns.uc aaaa_filter, net.uc v6_wan): without it
-	# dnsmasq answers no AAAA at all (filter-AAAA in detour.conf) and a 100:: here would still be answered
+	# AAAA -> 100:: only while the router has IPv6 to the internet: what Detour's own file was just written with
+	# (dns.uc aaaa_filter); without it dnsmasq answers no AAAA at all (filter-AAAA there) and a 100:: here would still
+	# be answered. Detour off (no state): the same test here
 	DISC6=1
 	if [ -n "$DETOUR_AAAA" ]; then [ "$DETOUR_AAAA" = filter ] && DISC6=0
+	elif [ -s /tmp/detour/.aaaa ]; then [ "$(cat /tmp/detour/.aaaa)" = filter ] && DISC6=0
 	elif ! ip -6 route show default table main 2>/dev/null | grep -qvE '^(unreachable|prohibit|blackhole|throw) ' &&
 		dnsmasq --help 2>/dev/null | grep -q -- --filter-AAAA; then DISC6=0; fi
 	{
 		while read -r s tgt kind; do
 			[ "$kind" = domain ] || continue
-			case "$BLOCKP$BLOCKOFF" in *" $tgt "*) continue ;; esac
+			case "$BLOCKP$BLOCKOFF$POLOFF" in *" $tgt "*) continue ;; esac
 			awk -v p="${tgt#p}" 'length($1) && length($1) <= 253 { print $1, p }' "$RUN/$s.data"
 		done < "$RUN/.targets"
 		/usr/sbin/detour dns-own 2>/dev/null
@@ -636,23 +650,28 @@ if awk -v BP="$BLOCKP$BLOCKOFF" '$3 == "domain" && index(BP, " " $2 " ") == 0 { 
 		$1 != cur { out(); cur = $1; S = sets(cur); max = 1000 - 9 - length(S); if (max > 900) max = 900 }
 		{ if (k > 0 && (k >= 40 || length(l) + 1 + length($2) > max)) out(); l = k ? l "/" $2 : $2; k++ }
 		END { out() }' > "$RUN/.merged"
-else
-	rm -f "$RUN/.dns_own"
 fi
-# the own domains of the policies: in our file above or in dns.uc's - the one that changed is rewritten
-/usr/sbin/detour dns-conf >/dev/null 2>&1 && changed=1
 for dir in $dirs; do
 	mkdir -p "$dir"
 	keep=" "
 	if [ -s "$RUN/.merged" ]; then
 		keep=" $MERGED_NAME "
 		out="$dir/detour-list-$MERGED_NAME.conf"
-		if cmp -s "$RUN/.merged" "$out"; then :; else cp "$RUN/.merged" "$out.tmp" && mv "$out.tmp" "$out"; changed=1; fi
+		if cmp -s "$RUN/.merged" "$out"; then :; else
+			# only the AAAA lines changed (100:: came or went with IPv6 to the internet): dnsmasq restarts, but the
+			# names' sets are the same - no flows are reset for it
+			if [ -e "$out" ]; then
+				grep -v '^address=' "$out" > "$RUN/.oldsets"
+				grep -v '^address=' "$RUN/.merged" | cmp -s - "$RUN/.oldsets" || routed=1
+				rm -f "$RUN/.oldsets"
+			else routed=1; fi
+			cp "$RUN/.merged" "$out.tmp" && mv "$out.tmp" "$out"; changed=1
+		fi
 	fi
 	for f in "$dir"/detour-list-*.conf; do
 		[ -e "$f" ] || continue
 		s=${f##*/detour-list-}; s=${s%.conf}
-		[ "${keep#* $s }" = "$keep" ] && { rm -f "$f"; changed=1; }
+		[ "${keep#* $s }" = "$keep" ] && { rm -f "$f"; changed=1; routed=1; }
 	done
 	for tgt in $BTGTS; do
 		out="$dir/detour-block-$tgt.conf"
@@ -714,7 +733,7 @@ fi
 # the domain lists of the policies that route changed too (dnsmasq has just restarted with them): the next
 # connections ask again and take the new way. Not for a Block policy's (an ad list changes every night): what it
 # blocks is never connected to
-if [ "$RESTORE" = 0 ] && { [ "$grew" = 1 ] || [ "$changed" = 1 ]; }; then
+if [ "$RESTORE" = 0 ] && { [ "$grew" = 1 ] || [ "$routed" = 1 ]; }; then
 	n=$(/usr/sbin/detour flows-reset 2>/dev/null)
 	logger -t detour "lists changed: direct connections of the home networks reset (${n:-0}), they go by the new lists"
 fi

@@ -149,7 +149,11 @@ function ss(body) {
 	let i = index(body, '#');
 	if (i >= 0) { remark = pct(substr(body, i + 1)); body = substr(body, 0, i); }
 	i = index(body, '?');
-	if (i >= 0) body = substr(body, 0, i);              // plugins are not supported (as in stock)
+	if (i >= 0) {
+		// a plugin (obfs-local, v2ray-plugin ...) is not supported: without it the server would not answer
+		if (match(substr(body, i + 1), /(^|&)plugin=[^&]/)) return { error: 'ss: plugins (obfs, v2ray-plugin) are not supported' };
+		body = substr(body, 0, i);
+	}
 	let ui, hp;
 	if (rindex(body, '@') >= 0) {
 		ui = substr(body, 0, rindex(body, '@')); hp = substr(body, rindex(body, '@') + 1);

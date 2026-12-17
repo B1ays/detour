@@ -15,6 +15,10 @@ import * as traffic from 'detour.traffic';
 import * as adstats from 'detour.adstats';
 import { cursor } from 'uci';
 
+// callbacks through core.safe: an exception in one must not end the daemon
+const loop = { process: (c, a, e, cb) => uloop.process(c, a, e, core.safe('dnsnames', cb)), timer: (ms, cb) => uloop.timer(ms, core.safe('dnsnames', cb)) };
+
+
 const DIR = core.RUN + '/dnsnames';
 const IDLE = 180, MAXN = 5000, MAXFILE = 2 * 1048576;
 
@@ -109,16 +113,16 @@ function start() {
 		cap.files[f] = 0;
 		// the answers of any DNS server to the devices (the router's, or one they ask past it)
 		// tcpdump ended by itself (killed, the device gone): what it wrote is read, the reading starts anew in 30 s
-		const p = uloop.process('/bin/sh', [ '-c', sprintf("echo $$ > %s.pid; exec tcpdump -i %s -n -l -vv -s 1500 -B 256 'udp src port 53' >> %s 2>/dev/null", f, core.shq(d), f) ], {}, function() {
+		const p = loop.process('/bin/sh', [ '-c', sprintf("echo $$ > %s.pid; exec tcpdump -i %s -n -l -vv -s 1500 -B 256 'udp src port 53' >> %s 2>/dev/null", f, core.shq(d), f) ], {}, function() {
 			if (cap !== mine) return;
 			read();
 			stop();
-			uloop.timer(30000, function() { if (!cap) start(); });
+			loop.timer(30000, function() { if (!cap) start(); });
 		});
 		if (p) push(cap.procs, p);
 	}
 	if (!length(cap.procs)) { cap = null; return; }
-	cap.timer = uloop.timer(30000, function() {
+	cap.timer = loop.timer(30000, function() {
 		if (!cap) return;
 		if (mode() != 'always' && !adstats.enabled() && time() - used > IDLE) { stop(); return; }
 		if (read()) { stop(); start(); return; }
@@ -150,7 +154,7 @@ function reverse(list) {
 	rev_busy = true;
 	const f = core.RUN + '/dnsnames-rev.txt';
 	const cmd = join('; ', map(slice(list, 0, 16), (ip) => sprintf('echo "@@ %s"; nslookup -timeout=2 %s 127.0.0.1 2>/dev/null', ip, ip)));
-	uloop.process('/bin/sh', [ '-c', '( ' + cmd + ' ) > ' + f ], {}, function() {
+	loop.process('/bin/sh', [ '-c', '( ' + cmd + ' ) > ' + f ], {}, function() {
 		rev_busy = false;
 		let ip = null;
 		for (let l in split(fs.readfile(f) ?? '', '\n')) {

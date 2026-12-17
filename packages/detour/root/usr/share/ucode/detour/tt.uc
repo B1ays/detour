@@ -453,13 +453,19 @@ export function first_address(o) { return hostport(o?.addresses?.[0] ?? '') ?? [
 // dns_upstreams). As the vendor's client does it: when the URL's host is the server's own and the server has a pinned
 // certificate (or none checked), that check is used for the request too, at the server's first address.
 // o: the server as Detour keeps it; dir: a directory for the request's files (mode 600); bind: a device for curl
+// check: a function (url) -> an error or null, for an address that is not the server's own (the router's own networks)
 // -> { outbound (the server with the new parameters), changed } | { error }
-export function sub_fetch(o, dir, bind) {
+export function sub_fetch(o, dir, bind, check) {
 	const url = o?.subscription_url;
 	if (!url || !match(url, /^https:\/\/[^ ]+$/)) return { error: 'no subscription address' };
 	const m = match(url, /^https:\/\/([^\/@]*@)?(\[[^\]]+\]|[^\/:?#]+)(:([0-9]+))?/);
 	if (!m) return { error: 'bad subscription address' };
 	const host = replace(m[2], /^\[|\]$/g, ''), port = m[4] ? int(m[4]) : 443;
+	// another host than the server's: not into the router's own networks (a link could point the router anywhere)
+	if (check && host != o.hostname) {
+		const why = check(sprintf('https://%s:%d/', m[2], port));
+		if (why) return { error: why };
+	}
 	fs.mkdir(dir);
 	const k = dir + '/tt-sub.curl', ca = dir + '/tt-sub.pem', body = dir + '/tt-sub.json';
 	const q = (v) => replace('' + v, /["\\\r\n]/g, '');

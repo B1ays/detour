@@ -7,7 +7,7 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { run, PERSIST, RUN, clean_label } from 'detour.core';
+import { run, PERSIST, RUN, clean_label, url_target } from 'detour.core';
 import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 import * as wgconf from 'detour.wgconf';
@@ -477,7 +477,7 @@ export function add(text, picks, name, via, label, engs) {
 		if (x.tt) {
 			if (!installed('trusttunnel')) { push(notes, n + ': trusttunnel-client is not installed'); continue; }
 			if (tt.missing(x.tt) && x.tt.subscription_url) {
-				const f = tt.sub_fetch(x.tt, RUN + '/subs', null);
+				const f = tt.sub_fetch(x.tt, RUN + '/subs', null, (u) => url_target(u).private ? 'the subscription address points into a private network' : null);
 				if (f.error) { push(notes, n + ': ' + f.error); continue; }
 				x.tt = f.outbound;
 			}

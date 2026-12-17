@@ -20,7 +20,7 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { run, shq, log, RUN, PERSIST, clean_label } from 'detour.core';
+import { run, shq, log, RUN, PERSIST, clean_label, url_target } from 'detour.core';
 import * as links from 'detour.links';
 import * as engines from 'detour.engines';
 import * as autorules from 'detour.autorules';
@@ -108,28 +108,6 @@ export function parse_headers(text) {
 	return info;
 };
 
-// the stock SSRF guard: the URL must not point into the router's own networks (unless allowed - lab).
-// -> { private, host, port, addr }: addr is the address that was checked, curl is then pinned to it (--resolve),
-// so a name cannot answer a public address here and a private one to curl
-function url_target(url) {
-	const m = match(url, /^(https?):\/\/(\[[^\]]+\]|[^\/:?#@]+)(:([0-9]{1,5}))?([\/?#]|$)/);
-	if (!m) return { private: true };
-	const host = replace(m[2], /^\[|\]$/g, '');
-	const port = m[4] ? int(m[4]) : (m[1] == 'http' ? 80 : 443);
-	let h = host, addr = null;
-	if (!match(h, /^[0-9.]+$/) && index(h, ':') < 0) {
-		const r = run(sprintf('nslookup %s 127.0.0.1 2>/dev/null', shq(h)));
-		for (let l in split(r.out, '\n')) {
-			const a = match(l, /^Address:? ([0-9.]+)\s*$/);
-			if (a && a[1] != '127.0.0.1' && !addr) addr = a[1];
-		}
-		if (!addr) return { private: false, host, port };   // no IPv4: curl finds none either (or IPv6 only)
-		h = addr;
-	}
-	const priv = !!match(h, /^(127\.|10\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|172\.(1[6-9]|2[0-9]|3[01])\.)/) ||
-		h == 'localhost' || !!match(lc(h), /^(::1?|::ffff:.*|fe[89ab].*|f[cd].*)$/);
-	return { private: priv, host, port, addr };
-}
 
 // -> the servers in the engine's own form: sing-box outbounds, or Xray ones (etype 'xray'); what the engine
 // cannot run is left out, saying why
@@ -325,6 +303,22 @@ function keep_running(xn, outs, names) {
 
 // the servers chosen in LuCI (list skip: the keys of the servers turned off - a new server of the provider comes in
 // chosen; one renamed is a new one), then the limit; the engine's file, the exit, the status
+// the servers as the engine takes them (engines.test: its own check of a config): { outs, names, dropped } | { error }
+function engine_check(etype, outs, names) {
+	const why = engines.test(etype, outs);
+	if (!why) return { outs, names, dropped: [] };
+	const o2 = [], n2 = [], dropped = [];
+	for (let i = 0; i < length(outs); i++) {
+		const w = engines.test(etype, [ outs[i] ]);
+		if (w) push(dropped, sprintf('%s: %s', names[i] ?? outs[i].server ?? '?', w));
+		else { push(o2, outs[i]); push(n2, names[i]); }
+	}
+	if (!length(o2)) return { error: 'the engine refuses every server (' + why + ')' };
+	const rest = engines.test(etype, o2);
+	if (rest) return { error: 'the engine refuses the servers (' + rest + ')' };
+	return { outs: o2, names: n2, dropped };
+}
+
 function apply(c, name, s, etype, all, allnames, meta) {
 	const skip = {};
 	for (let k in as_list(s.skip)) skip[k] = true;
@@ -348,15 +342,29 @@ function apply(c, name, s, etype, all, allnames, meta) {
 		return { error: 'no server chosen' };
 	}
 	const max = max0;
-	const outs = slice(outs0, 0, max), over = length(outs0) - length(outs);
+	let outs = slice(outs0, 0, max), names = slice(names0, 0, max);
+	const over = length(outs0) - length(outs);
+	// the engine checks them before its file is replaced: one server it refuses (a field it does not know, a bad value)
+	// would stop the engine and every server of the exit with it. Refused: the ones it refuses alone are left out, and
+	// when none is left (or the rest is refused still) the previous servers stay
+	const ck = engine_check(etype, outs, names);
+	if (ck.error) {
+		status(name, false, 0, ck.error + ', previous servers kept', 'engine_refused', meta.skipped, null, { ua: meta.ua, filtered: meta.filtered, excluded });
+		log(sprintf('subscription %s: %s, previous servers kept', name, ck.error));
+		return { error: ck.error };
+	}
+	if (length(ck.dropped)) {
+		log(sprintf('subscription %s: left out, the engine refuses them: %s', name, join('; ', ck.dropped)));
+		outs = ck.outs; names = ck.names; meta.skipped += length(ck.dropped);
+	}
 	// the exit is "<name>_sub" (exits and subscriptions share the UCI namespace), its tun "<name>tun"
 	const xn = name + '_sub';
-	const kept = keep_running(xn, outs, slice(names0, 0, max));
+	const kept = keep_running(xn, outs, names);
 	if (kept) log(sprintf('subscription %s: %d servers changed only their Reality short id (spiderX), the running ones kept', name, kept));
 	// the file and the engine type change together: the file is in the engine's own form
 	const f = engines.write_outbound(xn, outs);
 	// the servers' names for LuCI (and for a chosen server's key): not in the outbounds, sing-box takes no unknown fields
-	fs.writefile(engines.names_file(xn), sprintf('%J\n', slice(names0, 0, max)));
+	fs.writefile(engines.names_file(xn), sprintf('%J\n', names));
 	let created = false;
 	if (c.get('detour', xn) != 'exit') {
 		if (c.get('network', xn)) return { error: xn + ' is already used by another interface' };
@@ -520,7 +528,7 @@ export function tt_update(eng) {
 	let bind = e.bind;
 	if (e.via) { const x = c.get_all('detour', e.via); if (x?.['.type'] == 'exit') bind = x.device ?? x.iface ?? e.via; }
 	fs.mkdir(RUN); fs.mkdir(SDIR);
-	const r = tt.sub_fetch(o, SDIR, bind);
+	const r = tt.sub_fetch(o, SDIR, bind, (e.allow_private == '1') ? null : (u) => url_target(u).private ? 'the subscription address points into a private network' : null);
 	const sf = tt_status_file(eng);
 	fs.writefile(sf, sprintf('%J\n', { ts: time(), ok: !r.error, error: r.error, changed: r.changed ?? false }));
 	if (r.error) { log(sprintf('TrustTunnel %s: %s', eng, r.error)); return { name: eng, error: r.error }; }
@@ -567,7 +575,10 @@ export function update_due() {
 		try { st = json(fs.readfile(sprintf('%s/%s.status', SDIR, s['.name'])) ?? 'null'); } catch (e) { }
 		// its own interval, else what the provider recommends, else a day
 		const hours = int(s.interval ?? st?.info?.update_hours ?? 24) || 24;
-		if (st?.ts && time() - st.ts < hours * 3600 - 300) return;
+		// one the provider did not answer again after an hour (as a TrustTunnel one above): not stale servers until the
+		// next day (a refusal of the settings - filters, choice - waits: downloading again does not change it)
+		const wait = (st?.ok === false && index([ 'download_failed', 'no_servers' ], st.code) >= 0) ? min(hours, 1) : hours;
+		if (st?.ts && time() - st.ts < wait * 3600 - 300) return;
 		push(out, update(s['.name']));
 	});
 	return out;
