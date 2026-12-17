@@ -139,7 +139,7 @@ return view.extend({
 	},
 
 	follow: function(j) {
-		ui.showModal(_('%s: %s').format(j.action, j.packages), [ E('p', {}, E('em', {}, _('Still running… the page reloads when it is done.'))) ]);
+		ui.showModal([ _('%s: %s').format(j.action, j.packages) ], [ E('p', {}, E('em', {}, _('Still running… the page reloads when it is done.'))) ]);
 		const tick = function() {
 			pkg.list().then(function(r) { if (r.job && r.job.running) window.setTimeout(tick, 2000); else window.location.reload(); })
 				.catch(function() { window.setTimeout(tick, 3000); });

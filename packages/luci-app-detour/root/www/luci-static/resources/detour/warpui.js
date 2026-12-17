@@ -148,7 +148,7 @@ return baseclass.extend({
 				if (!closed && p && (p.running || p.queued)) return sleep(1500).then(watch);
 			});
 		};
-		ui.showModal(_('Address pool of «%s»').format(x.label), [ body, status,
+		ui.showModal([ _('Address pool of «%s»').format(x.label) ], [ body, status,
 			E('div', { 'class': 'right' }, [ bScan, ' ', E('button', { 'class': 'btn', 'click': function() { closed = true; ui.hideModal(); if (onClose) onClose(); } }, _('Close')) ]) ]);
 		load().then(function(p) { if (p && (p.running || p.queued)) return watch(); });
 	},
@@ -212,23 +212,28 @@ return baseclass.extend({
 			l.forEach(function(c) { if (!re.test(c)) throw new Error(_('%s: «%s» is not a code of %d letters').format(what, c, n)); });
 			return l;
 		};
-		const setl = function(o, l) { if (l.length) uci.set('detour', x.name, o, l); else uci.unset('detour', x.name, o); };
+		// every field is checked before anything is staged: a wrong one leaves the configuration as it was
+		let ops = [];
+		const setl = function(o, l) { ops.push(function() { if (l.length) uci.set('detour', x.name, o, l); else uci.unset('detour', x.name, o); }); };
 		const setn = function(o, el, lo, hi, mul, what) {
 			const v = el.value.trim();
-			if (v === '') return uci.unset('detour', x.name, o);
+			if (v === '') return ops.push(function() { uci.unset('detour', x.name, o); });
 			const n = parseInt(v, 10);
 			if (!/^\d+$/.test(v) || n < lo || n > hi) throw new Error(_('%s: a number from %d to %d').format(what, lo, hi));
-			uci.set('detour', x.name, o, String(n * mul));
+			ops.push(function() { uci.set('detour', x.name, o, String(n * mul)); });
 		};
 		return {
 			nodes: nodes,
 			save: function() {
+				ops = [];
 				const a = codes(colo, 3, _('Only these points')), b = codes(xcolo, 3, _('Exclude points'));
 				const c = codes(cc, 2, _('Only these countries')), d = codes(xcc, 2, _('Exclude countries'));
 				setl('warp_colo', a);
 				// empty means "nothing excluded" - not the default DME
-				if (b.length == 1 && b[0] == 'DME') uci.unset('detour', x.name, 'warp_exclude_colo');
-				else uci.set('detour', x.name, 'warp_exclude_colo', b.length ? b : [ 'none' ]);
+				ops.push(function() {
+					if (b.length == 1 && b[0] == 'DME') uci.unset('detour', x.name, 'warp_exclude_colo');
+					else uci.set('detour', x.name, 'warp_exclude_colo', b.length ? b : [ 'none' ]);
+				});
 				setl('warp_country', c); setl('warp_exclude_country', d);
 				setn('warp_pool', size, 1, 20, 1, _('Pool size'));
 				setn('warp_pool_min', min, 0, 20, 1, _('Refill below'));
@@ -238,6 +243,7 @@ return baseclass.extend({
 				pl.forEach(function(p) { if (!/^\d+$/.test(p) || +p < 1 || +p > 65535) throw new Error(_('Ports to try: «%s» is not a port').format(p)); });
 				setl('warp_ports', pl);
 				setn('warp_budget', budget, 20, 900, 1, _('Scan time, s'));
+				ops.forEach(function(f) { f(); });
 			},
 			// after the UCI apply: the protocol / I1 change (the router rebuilds the interface)
 			after: function() {

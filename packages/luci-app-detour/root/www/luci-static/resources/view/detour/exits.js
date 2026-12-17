@@ -24,36 +24,49 @@ const E = function(tag, attr, data) {
 // a real check, editing of what belongs to it, removal with everything it owns. The daemon describes the
 // exits (exits_info, no secrets); edits of names and of WireGuard/AmneziaWG settings are plain UCI.
 
-const callInfo = rpc.declare({ object: 'detour', method: 'exits_info' });
-const callCheck = rpc.declare({ object: 'detour', method: 'exit_check', params: [ 'name' ] });
-const callRemove = rpc.declare({ object: 'detour', method: 'exit_remove', params: [ 'name' ] });
-const callPick = rpc.declare({ object: 'detour', method: 'exit_pick', params: [ 'name', 'key' ] });
-const callCfgGet = rpc.declare({ object: 'detour', method: 'exit_config_get', params: [ 'name' ] });
-const callCfgSet = rpc.declare({ object: 'detour', method: 'exit_config_set', params: [ 'name', 'config' ] });
-const callSetLink = rpc.declare({ object: 'detour', method: 'exit_set_link', params: [ 'name', 'link' ] });
-const callSubUpdate = rpc.declare({ object: 'detour', method: 'sub_update', params: [ 'name' ] });
-const callStatus = rpc.declare({ object: 'detour', method: 'status' });
-const callSubState = rpc.declare({ object: 'detour', method: 'sub_state', params: [ 'name' ] });
-const callSubCheck = rpc.declare({ object: 'detour', method: 'sub_check', params: [ 'name', 'index' ] });
-const callExport = rpc.declare({ object: 'detour', method: 'exit_export', params: [ 'name' ] });
-const callSpeed = rpc.declare({ object: 'detour', method: 'exit_speed', params: [ 'name', 'direct' ] });
-const callSubSpeed = rpc.declare({ object: 'detour', method: 'sub_speed', params: [ 'name', 'index' ] });
-const callDiag = rpc.declare({ object: 'detour', method: 'exit_diag', params: [ 'name' ] });
-const callSetVia = rpc.declare({ object: 'detour', method: 'exit_set_via', params: [ 'name', 'via' ] });
-const callSetFragment = rpc.declare({ object: 'detour', method: 'exit_set_fragment', params: [ 'name', 'on' ] });
-const callTry = rpc.declare({ object: 'detour', method: 'exit_try', params: [ 'name', 'action', 'to' ] });
-const callTryState = rpc.declare({ object: 'detour', method: 'exit_try_state', params: [ 'name' ] });
-const callReload = rpc.declare({ object: 'detour', method: 'reload' });
-const callWake = rpc.declare({ object: 'detour', method: 'exit_wake', params: [ 'name' ] });
-const callSubServers = rpc.declare({ object: 'detour', method: 'sub_servers', params: [ 'name' ] });
-const callSubServerInfo = rpc.declare({ object: 'detour', method: 'sub_server_info', params: [ 'name', 'index' ] });
-const callSubSelect = rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off', 'manual', 'rules' ] });
-const callGroupCreate = rpc.declare({ object: 'detour', method: 'group_create', params: [ 'name', 'label', 'members', 'strategy', 'interval' ] });
-const callGroupAdd = rpc.declare({ object: 'detour', method: 'group_add', params: [ 'group', 'name' ] });
-const callGroupUngroup = rpc.declare({ object: 'detour', method: 'group_ungroup', params: [ 'name' ] });
-const callGroupDrop = rpc.declare({ object: 'detour', method: 'group_drop', params: [ 'name' ] });
-const callGroupDissolve = rpc.declare({ object: 'detour', method: 'group_dissolve', params: [ 'name' ] });
-const callGroupSet = rpc.declare({ object: 'detour', method: 'group_set', params: [ 'name', 'strategy', 'interval', 'interrupt' ] });
+// a detour RPC as the handlers read it: an object, or { error } for a ubus status (a number: the method failed, timed
+// out) - without it a status passed as a success. A refused request (no answer in time, the session gone) still
+// rejects: L.resolveDefault gives its default, the action handlers catch it
+// a request the router did not answer: said in place of the answer
+function failNote(e) { return note(_('No answer from the router: %s').format((e && e.message) || String(e)), 'warning'); }
+
+function rpcSafe(fn) {
+	return function() {
+		return fn.apply(this, arguments).then(function(r) {
+			return (typeof r == 'number') ? { error: _('the router answered with code %d').format(r) } : r;
+		});
+	};
+}
+const callInfo = rpcSafe(rpc.declare({ object: 'detour', method: 'exits_info' }));
+const callCheck = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_check', params: [ 'name' ] }));
+const callRemove = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_remove', params: [ 'name' ] }));
+const callPick = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_pick', params: [ 'name', 'key' ] }));
+const callCfgGet = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_config_get', params: [ 'name' ] }));
+const callCfgSet = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_config_set', params: [ 'name', 'config' ] }));
+const callSetLink = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_set_link', params: [ 'name', 'link' ] }));
+const callSubUpdate = rpcSafe(rpc.declare({ object: 'detour', method: 'sub_update', params: [ 'name' ] }));
+const callStatus = rpcSafe(rpc.declare({ object: 'detour', method: 'status' }));
+const callSubState = rpcSafe(rpc.declare({ object: 'detour', method: 'sub_state', params: [ 'name' ] }));
+const callSubCheck = rpcSafe(rpc.declare({ object: 'detour', method: 'sub_check', params: [ 'name', 'index' ] }));
+const callExport = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_export', params: [ 'name' ] }));
+const callSpeed = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_speed', params: [ 'name', 'direct' ] }));
+const callSubSpeed = rpcSafe(rpc.declare({ object: 'detour', method: 'sub_speed', params: [ 'name', 'index' ] }));
+const callDiag = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_diag', params: [ 'name' ] }));
+const callSetVia = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_set_via', params: [ 'name', 'via' ] }));
+const callSetFragment = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_set_fragment', params: [ 'name', 'on' ] }));
+const callTry = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_try', params: [ 'name', 'action', 'to' ] }));
+const callTryState = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_try_state', params: [ 'name' ] }));
+const callReload = rpcSafe(rpc.declare({ object: 'detour', method: 'reload' }));
+const callWake = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_wake', params: [ 'name' ] }));
+const callSubServers = rpcSafe(rpc.declare({ object: 'detour', method: 'sub_servers', params: [ 'name' ] }));
+const callSubServerInfo = rpcSafe(rpc.declare({ object: 'detour', method: 'sub_server_info', params: [ 'name', 'index' ] }));
+const callSubSelect = rpcSafe(rpc.declare({ object: 'detour', method: 'sub_select', params: [ 'name', 'off', 'manual', 'rules' ] }));
+const callGroupCreate = rpcSafe(rpc.declare({ object: 'detour', method: 'group_create', params: [ 'name', 'label', 'members', 'strategy', 'interval' ] }));
+const callGroupAdd = rpcSafe(rpc.declare({ object: 'detour', method: 'group_add', params: [ 'group', 'name' ] }));
+const callGroupUngroup = rpcSafe(rpc.declare({ object: 'detour', method: 'group_ungroup', params: [ 'name' ] }));
+const callGroupDrop = rpcSafe(rpc.declare({ object: 'detour', method: 'group_drop', params: [ 'name' ] }));
+const callGroupDissolve = rpcSafe(rpc.declare({ object: 'detour', method: 'group_dissolve', params: [ 'name' ] }));
+const callGroupSet = rpcSafe(rpc.declare({ object: 'detour', method: 'group_set', params: [ 'name', 'strategy', 'interval', 'interrupt' ] }));
 
 // AmneziaWG masking parameters (amneziawg-tools 3.1 names, network UCI options awg_*), with what they do
 const AWG = [
@@ -172,7 +185,9 @@ function modal(title, body, onSave, saveText) {
 }
 
 // staged UCI changes are applied the standard LuCI way (with its rollback on lost access)
-function applyUci() { return uci.save().then(function() { return dapply.apply(); }); }
+function applyUci(opts) { return uci.save().then(function() { return dapply.apply(true, opts); }); }
+// an apply something goes on after (a subscription's update, WARP's protocol): the page is drawn again by the caller
+const NO_RELOAD = { reload: false };
 
 return view.extend({
 	load: function() {
@@ -240,7 +255,7 @@ return view.extend({
 				result.replaceChildren(failed, E('em', {}, _('Finding out why…')));
 				// why: does the server answer directly, through another exit
 				return L.resolveDefault(callDiag(x.name), null).then(function(d) { result.replaceChildren(failed, self.diagNote(x, d)); });
-			}).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
+			}).catch(function(e) { result.replaceChildren(failNote(e)); }).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
 		} }, _('Check'));
 		const bSpeed = this.speedButton(x, result);
 		const bShare = E('button', { 'class': 'btn', 'click': function() { self.exportExit(x); } }, _('Share'));
@@ -419,7 +434,7 @@ return view.extend({
 			if (r.qr_svg) items.push(E('div', { 'class': 'detour-qr' }, E('img', { 'src': 'data:image/svg+xml;base64,' + btoa(r.qr_svg), 'alt': 'QR' })));
 			else if (r.qr_missing) items.push(pkg.offer('qrencode', _('A QR code needs qrencode.')));
 			body.replaceChildren(E('div', { 'class': 'detour-modal-body' }, items));
-		});
+		}).catch(function(e) { body.replaceChildren(failNote(e)); });
 	},
 
 	removeExit: function(x) {
@@ -505,10 +520,13 @@ return view.extend({
 				row(_('Configuration'), cfg, _('The exit\'s settings as the engine sees them (%s). A wrong value stops the exit. Changed here, it wins over the fields above.').format(x.kind == 'xray' ? 'Xray outbound' : x.kind == 'trusttunnel' ? 'TrustTunnel' : 'sing-box outbound')) ])
 		], function(box) {
 			const jobs = [];
-			if (label.value.trim() && label.value.trim() != x.label) uci.set('detour', x.member_of ? x.engine : x.name, 'label', label.value.trim());
-			if ((via.value || '') != (x.via || '')) {
-				if (via.value) uci.set('detour', x.engine, 'via', via.value); else uci.unset('detour', x.engine, 'via');
-			}
+			// staged only after the server's change went through: a refused one leaves nothing half-staged behind
+			const stage = function() {
+				if (label.value.trim() && label.value.trim() != x.label) uci.set('detour', x.member_of ? x.engine : x.name, 'label', label.value.trim());
+				if ((via.value || '') != (x.via || '')) {
+					if (via.value) uci.set('detour', x.engine, 'via', via.value); else uci.unset('detour', x.engine, 'via');
+				}
+			};
 			// one change of the server: a link, else the JSON edited by hand, else the fields
 			let fieldsNew = null;
 			if (form) fieldsNew = JSON.stringify(form.read());   // throws with the reason of a wrong field
@@ -517,11 +535,12 @@ return view.extend({
 			else if (form && fieldsNew != fieldsOrig) jobs.push(function() { return callCfgSet(x.name, JSON.stringify(JSON.parse(fieldsNew), null, '\t')); });
 			let p = Promise.resolve();
 			jobs.forEach(function(j) { p = p.then(j).then(function(r) { if (!r || r.error) throw new Error((r && r.error) || _('No answer from the router')); }); });
-			return p.then(function() { return applyUci(); }).then(function() { return true; });
+			return p.then(function() { stage(); return applyUci(); }).then(function() { return true; });
 		});
 	},
 
 	editTunnel: function(x) {
+		const self = this;
 		const iface = x.iface;
 		const ptype = (x.kind == 'amneziawg' ? 'amneziawg_' : 'wireguard_') + iface;
 		const peer = uci.sections('network', ptype)[0];
@@ -560,7 +579,7 @@ return view.extend({
 				const v = fields[k].value.trim();
 				if (v) uci.set('network', iface, 'awg_' + k, v); else uci.unset('network', iface, 'awg_' + k);
 			});
-			return applyUci().then(function() { return wf ? wf.after() : null; }).then(function() { return true; });
+			return applyUci(wf ? NO_RELOAD : null).then(function() { return wf ? wf.after() : null; }).then(function() { return wf ? self.refresh() : null; }).then(function() { return true; });
 		});
 	},
 
@@ -830,7 +849,7 @@ return view.extend({
 					: note((r && r.error) ? _('No answer through this exit (%s).').format(r.error) : _('No answer from the router'), 'warning');
 				result.replaceChildren(top, E('em', {}, _('Checking the members…')));
 				return L.resolveDefault(callDiag(x.name), null).then(function(d) { if (d) d.check_ok = !!(r && r.ok); result.replaceChildren(top, self.diagNote(x, d)); });
-			}).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
+			}).catch(function(e) { result.replaceChildren(failNote(e)); }).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
 		} }, _('Check'));
 		const bSpeed = this.speedButton(x, result);
 		const bAdd = E('button', { 'class': 'btn', 'click': function() { self.addMember(x, by); } }, _('Add an exit'));
@@ -972,6 +991,9 @@ return view.extend({
 			return callSubUpdate(x.subscription).then(function(r) {
 				if (!r || r.error) ui.addNotification(null, E('p', (r && r.error) || _('No answer from the router')), 'danger');
 				else location.reload();
+			}).catch(function(e) {
+				// a long update outlives LuCI's wait: it goes on on the router, its result is on the card after a reload
+				ui.addNotification(null, E('p', _('No answer from the router: %s').format((e && e.message) || String(e))), 'warning');
 			}).finally(function() { busy(bUpdate, false); });
 		} }, _('Update now'));
 		const bCheck = E('button', { 'class': 'btn', 'click': function(ev) {
@@ -982,7 +1004,7 @@ return view.extend({
 				result.replaceChildren(r && r.ok
 					? note(_('Works: answer in %d ms, the internet sees the address %s (%s).').format(r.ms, r.ip, r.loc), 'success')
 					: note((r && r.error) ? _('No answer through this exit (%s).').format(r.error) : _('No answer from the router'), 'warning'));
-			}).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
+			}).catch(function(e) { result.replaceChildren(failNote(e)); }).finally(function() { busy(bCheck, false); return self.refreshBadge(card, x.name); });
 		} }, _('Check'));
 		const bSpeed = this.speedButton(x, result);
 		const bEdit = E('button', { 'class': 'btn', 'click': function() { self.editSub(x, by); } }, _('Edit'));
@@ -1263,7 +1285,10 @@ return view.extend({
 			if (!/^https?:\/\/\S+$/.test(f.url.value.trim())) throw new Error(_('The subscription address must start with http:// or https://'));
 			self.saveSubFields(x.subscription, f);
 			if (f.label.value.trim()) uci.set('detour', x.name, 'label', f.label.value.trim());
-			return applyUci().then(function() { return callSubUpdate(x.subscription); }).then(function() { return true; });
+			return applyUci(NO_RELOAD).then(function() { return callSubUpdate(x.subscription); }).then(function(r) {
+				if (r && r.error) throw new Error(r.error);
+				return self.refresh(_('Subscription %s updated: %d servers.').format(x.label, (r && r.servers) || 0));
+			}).then(function() { return true; });
 		});
 	},
 
@@ -1292,8 +1317,13 @@ return view.extend({
 				if (!ok) { box.replaceChildren(pkg.offer('xray', _('Xray is not installed: install it here or choose sing-box.'))); return false; }
 				uci.add('detour', 'subscription', n);
 				self.saveSubFields(n, f);
-				return applyUci().then(function() { return callSubUpdate(n); }).then(function(r) {
-					if (!r || r.error) throw new Error((r && r.error) || _('No answer from the router'));
+				return applyUci(NO_RELOAD).then(function() { return callSubUpdate(n); }).then(function(r) {
+					if (!r || r.error) {
+						// not kept: the dialog stays open with the reason, and «Add» again does not find the name taken
+						const why = (r && r.error) || _('No answer from the router');
+						uci.remove('detour', n);
+						return applyUci(NO_RELOAD).then(function() { throw new Error(why); });
+					}
 					if (added) added();
 					const lb = f.label.value.trim() || n;
 					// the choice of its servers right after: once this dialog is closed (modal() hides it after this)

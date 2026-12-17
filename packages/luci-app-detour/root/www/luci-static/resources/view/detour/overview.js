@@ -326,6 +326,9 @@ return view.extend({
 			items.push(E('div', { 'class': 'alert-message warning' }, _('Two-factor login') + ': ' + _('password-only login over /ubus is open')));
 		if (st.auth && st.auth.ssh_lan_password_only && !st.auth.root_keys)
 			items.push(E('div', { 'class': 'alert-message warning' }, _('SSH') + ': ' + _('no SSH key for root: SSH from outside is impossible until you add one (System → Administration → SSH-Keys)')));
+		// dnsmasq refused Detour's files at its last restart (set aside): the DNS settings and domain policies are not in force
+		if (st.dns_refused && st.dns_refused.length)
+			items.push(E('div', { 'class': 'alert-message warning' }, _('dnsmasq refused Detour\'s DNS files (%s): the DNS settings and the domain policies are not in force. The system log says why.').format(st.dns_refused.join(', '))));
 		// what is in force when the rules did not load (fw.state): closed by fail-closed, open, the saved or the previous rules
 		const fws = st.fw && st.fw.state;
 		if (fws == 'closed')

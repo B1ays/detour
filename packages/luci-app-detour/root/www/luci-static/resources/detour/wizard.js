@@ -20,13 +20,23 @@ const E = function(tag, attr, data) {
 	return L.dom.create(tag, attr, (typeof data == 'string' || typeof data == 'number') ? [ data ] : data);
 };
 
-const callParse = rpc.declare({ object: 'detour', method: 'exit_parse', params: [ 'text' ] });
-const callExitAdd = rpc.declare({ object: 'detour', method: 'exit_add', params: [ 'text', 'picks', 'name', 'via', 'label', 'engines' ] });
-const callSubUpdate = rpc.declare({ object: 'detour', method: 'sub_update', params: [ 'name' ] });
-const callStatus = rpc.declare({ object: 'detour', method: 'status' });
-const callDnsCheck = rpc.declare({ object: 'detour', method: 'dns_check' });
-const callDnsState = rpc.declare({ object: 'detour', method: 'dns_state' });
-const callCommit = rpc.declare({ object: 'uci', method: 'commit', params: [ 'config' ] });
+// a detour RPC as the handlers read it: an object, or { error } for a ubus status (a number: the method failed, timed
+// out) - without it a status passed as a success. A refused request (no answer in time, the session gone) still
+// rejects: L.resolveDefault gives its default, the action handlers catch it
+function rpcSafe(fn) {
+	return function() {
+		return fn.apply(this, arguments).then(function(r) {
+			return (typeof r == 'number') ? { error: _('the router answered with code %d').format(r) } : r;
+		});
+	};
+}
+const callParse = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_parse', params: [ 'text' ] }));
+const callExitAdd = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_add', params: [ 'text', 'picks', 'name', 'via', 'label', 'engines' ] }));
+const callSubUpdate = rpcSafe(rpc.declare({ object: 'detour', method: 'sub_update', params: [ 'name' ] }));
+const callStatus = rpcSafe(rpc.declare({ object: 'detour', method: 'status' }));
+const callDnsCheck = rpcSafe(rpc.declare({ object: 'detour', method: 'dns_check' }));
+const callDnsState = rpcSafe(rpc.declare({ object: 'detour', method: 'dns_state' }));
+const callCommit = rpc.declare({ object: 'uci', method: 'commit', params: [ 'config' ], reject: true });   // a refusal is an error, not a success
 
 // the staged changes written at once (no page reload after it, as LuCI's «Apply» does; the daemon reloads on the
 // commit like on any change of its config)
@@ -403,8 +413,8 @@ return baseclass.extend({
 					uci.set('detour', 'main', 'dns', s.dns);
 					if (s.dns == 'tunnel') uci.set('detour', 'main', 'dns_policy', n);
 				}
-				s.applied = { policy: n, exit: exit, lists: lists, created: !pol };
-				return commit();
+				// «done» only once committed: a refused commit leaves the wizard on its last step with the reason
+				return commit().then(function() { s.applied = { policy: n, exit: exit, lists: lists, created: !pol }; });
 			});
 		}).then(function() {
 			localStorage.removeItem('detour-wizard-skip');

@@ -458,6 +458,12 @@ return view.extend({
 		const self = this;
 		if (this.missing) return Promise.resolve();
 		const pinLater = this.pinWant != this.pinWas;
+		// the pinned exit goes to the router once the changes are applied (the exit may be new in the policy: the router
+		// refuses a pin before), also by LuCI's own «Apply» in the header
+		if (pinLater && !this.pinHook) {
+			this.pinHook = true;
+			document.addEventListener('uci-applied', function() { self.pinHook = false; if (self.pinWant != self.pinWas) self.pinSend(); }, { once: true });
+		}
 		return uci.save().then(function() {
 			if (ui.changes && ui.changes.init) ui.changes.init();
 			self.dirty = false;
@@ -470,15 +476,31 @@ return view.extend({
 	handleSaveApply: function(ev, mode) {
 		const self = this;
 		if (this.missing) return dapply.apply(mode == '0');
-		const name = this.p['.name'];
 		return this.handleSave(ev).then(function() {
-			if (self.pinWant == self.pinWas) return;
-			// the exit chosen by hand: told to the router (a refusal is said; the rest is applied all the same)
-			return (self.pinWant ? callPin(name, self.pinWant) : callUnpin(name)).then(function(r) {
-				if (r && r.error) ui.addNotification(null, E('p', _('The exit was not chosen: %s').format(r.error)), 'warning');
-				else self.pinWas = self.pinWant;
-			}).catch(function(e) { ui.addNotification(null, E('p', _('The exit was not chosen: %s').format(e.message || e)), 'warning'); });
-		}).then(function() { self.dirty = false; return dapply.apply(mode == '0'); });
+			self.dirty = false;
+			const pin = self.pinWant != self.pinWas;
+			// the changes first, the pin after them (an exit just added to the policy is in force only then), the page
+			// again last; LuCI's own apply (other configs changed): the pin goes on its «uci-applied» (handleSave)
+			return dapply.apply(mode == '0', pin ? { reload: false } : null).then(function(quick) {
+				if (pin && quick === true) return self.pinSend().then(function() { location.reload(); });
+			});
+		});
+	},
+	// the exit chosen by hand, told to the router: the reload after an apply takes a moment, so a refusal is tried again
+	// a few times; still refused, it is said (the rest is applied all the same)
+	pinSend: function() {
+		const self = this, name = this.p['.name'], want = this.pinWant;
+		if (this.pinBusy) return this.pinBusy;
+		let n = 0;
+		const warn = function(m) { ui.addNotification(null, E('p', _('The exit was not chosen: %s').format(m)), 'warning'); };
+		const once = function() {
+			return (want ? callPin(name, want) : callUnpin(name)).then(function(r) {
+				if (r && r.error && ++n < 8) return new Promise(function(res) { window.setTimeout(res, 1000); }).then(once);
+				if (r && r.error) warn(r.error); else self.pinWas = want;
+			});
+		};
+		this.pinBusy = once().catch(function(e) { warn(e.message || e); }).then(function() { self.pinBusy = null; });
+		return this.pinBusy;
 	},
 	handleReset: function() {
 		if (this.missing) return Promise.resolve();

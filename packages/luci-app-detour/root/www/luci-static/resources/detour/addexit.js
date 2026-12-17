@@ -16,10 +16,20 @@ const E = function(tag, attr, data) {
 	return L.dom.create(tag, attr, (typeof data == 'string' || typeof data == 'number') ? [ data ] : data);
 };
 
-const callParse = rpc.declare({ object: 'detour', method: 'exit_parse', params: [ 'text' ] });
-const callExitAdd = rpc.declare({ object: 'detour', method: 'exit_add', params: [ 'text', 'picks', 'name', 'via', 'label', 'engines' ] });
-const callWarpReg = rpc.declare({ object: 'detour', method: 'warp_register', params: [ 'name', 'awg' ] });
-const callWarpDel = rpc.declare({ object: 'detour', method: 'warp_unregister', params: [ 'name' ] });
+// a detour RPC as the handlers read it: an object, or { error } for a ubus status (a number: the method failed, timed
+// out) - without it a status passed as a success. A refused request (no answer in time, the session gone) still
+// rejects: L.resolveDefault gives its default, the action handlers catch it
+function rpcSafe(fn) {
+	return function() {
+		return fn.apply(this, arguments).then(function(r) {
+			return (typeof r == 'number') ? { error: _('the router answered with code %d').format(r) } : r;
+		});
+	};
+}
+const callParse = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_parse', params: [ 'text' ] }));
+const callExitAdd = rpcSafe(rpc.declare({ object: 'detour', method: 'exit_add', params: [ 'text', 'picks', 'name', 'via', 'label', 'engines' ] }));
+const callWarpReg = rpcSafe(rpc.declare({ object: 'detour', method: 'warp_register', params: [ 'name', 'awg' ] }));
+const callWarpDel = rpcSafe(rpc.declare({ object: 'detour', method: 'warp_unregister', params: [ 'name' ] }));
 
 // what the router says about a link or a config is English (it also goes to the log); the known ones for people
 function errText(e) {
@@ -215,7 +225,8 @@ return baseclass.extend({
 			msg,
 			E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ', bAdd ])
 		];
-		ui.showModal(_('New exit «%s»').format(c.label || c.server), body);
+		// the title is text (an array): a string would be HTML to LuCI, and the server's name comes from a pasted config
+		ui.showModal([ _('New exit «%s»').format(c.label || c.server) ], body);
 	},
 
 	renderWarp: function(onDone) {

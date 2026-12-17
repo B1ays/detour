@@ -13,9 +13,19 @@ const E = function(tag, attr, data) {
 	return L.dom.create(tag, attr, (typeof data == 'string' || typeof data == 'number') ? [ data ] : data);
 };
 
-const callList = rpc.declare({ object: 'detour', method: 'pkg_list' });
-const callJob = rpc.declare({ object: 'detour', method: 'pkg_job' });
-const callRun = rpc.declare({ object: 'detour', method: 'pkg_run', params: [ 'action', 'packages' ] });
+// a detour RPC as the handlers read it: an object, or { error } for a ubus status (a number: the method failed, timed
+// out) - without it a status passed as a success. A refused request (no answer in time, the session gone) still
+// rejects: L.resolveDefault gives its default, the action handlers catch it
+function rpcSafe(fn) {
+	return function() {
+		return fn.apply(this, arguments).then(function(r) {
+			return (typeof r == 'number') ? { error: _('the router answered with code %d').format(r) } : r;
+		});
+	};
+}
+const callList = rpcSafe(rpc.declare({ object: 'detour', method: 'pkg_list' }));
+const callJob = rpcSafe(rpc.declare({ object: 'detour', method: 'pkg_job' }));
+const callRun = rpcSafe(rpc.declare({ object: 'detour', method: 'pkg_run', params: [ 'action', 'packages' ] }));
 
 const TITLES = { detour: 'Detour', singbox: 'sing-box', xray: 'Xray', trusttunnel: 'TrustTunnel', awg: 'AmneziaWG', dnsproxy: 'dnsproxy',
 	socks: 'hev-socks5-server', zlib: 'ucode-mod-zlib', qrencode: 'qrencode', tcpdump: 'tcpdump', nlbwmon: 'nlbwmon' };
@@ -105,7 +115,7 @@ return baseclass.extend({
 			ui.hideModal();
 			self.run(action || 'install-deps', self.installSet(c), _('Installing %s').format(name));
 		} }, _('Install from Detour\'s feed'));
-		ui.showModal(_('%s from Detour\'s feed').format(name), [
+		ui.showModal([ _('%s from Detour\'s feed').format(name) ], [
 			...this.depsWarning(c, site),
 			E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ', go ])
 		]);
@@ -158,7 +168,7 @@ return baseclass.extend({
 			ui.hideModal();
 			if (done) done(); else window.location.reload();
 		} }, _('Close'));
-		ui.showModal(title, [ state, log, E('div', { 'class': 'right' }, [ close ]) ]);
+		ui.showModal([ title ], [ state, log, E('div', { 'class': 'right' }, [ close ]) ]);
 		return Promise.resolve(started).then(function() {
 			return new Promise(function(resolve) {
 				let misses = 0;
