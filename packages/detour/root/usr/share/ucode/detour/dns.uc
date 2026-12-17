@@ -44,6 +44,22 @@ function chunks(list, n, max) {
 }
 
 export const DISCARD6 = '100::';
+// what render_conf (and lists-update) wrote: 'filter' or 'discard' - the daemon rewrites both when it no longer holds
+export const AAAA_STATE = RUN + '/.aaaa';
+
+// AAAA of the policies' names. With IPv6 to the internet: the discard prefix 100:: (below), its IPv6 would go around
+// the tunnel. Without it ('filter'): dnsmasq leaves AAAA out of every answer (filter-AAAA, dnsmasq 2.87+) and the
+// policies' names get no 100:: - the devices could not use IPv6 anyway, and a reserved address in an answer is
+// refused whole by apps that guard against SSRF ("resolves to disallowed IP '100::'"), the IPv4 one with it.
+// filter-AAAA does not touch address= answers: the 100:: lines must go, not just the upstream AAAA.
+let filter_ok = null;
+export function aaaa_filter() {
+	// DETOUR_AAAA=filter|discard: fixed (tests/render - its output must not depend on the machine's routes)
+	const o = getenv('DETOUR_AAAA');
+	if (o == 'filter' || o == 'discard') return o == 'filter';
+	if (filter_ok == null) filter_ok = index(run('dnsmasq --help 2>/dev/null').out, '--filter-AAAA') >= 0;
+	return filter_ok && !net.v6_wan();
+};
 
 // the provider's DNS servers (netifd writes them here for the WAN), IPv4 only
 export function wan_dns() {
@@ -217,14 +233,16 @@ export function render_conf(cfg, dir) {
 	// their AAAA suppression then
 	const own_in_lists = fs.access(OWN_IN_LISTS);
 	if (!own_in_lists) push(L, ...own_set_lines(cfg));
+	const nov6 = aaaa_filter();
+	if (nov6) push(L, 'filter-AAAA');
 	for (let p in cfg.policies) {
 		if (!p.enabled || !length(p.domains)) continue;
 		for (let ch in chunks(p.domains, 40)) {
 			const doms = join('/', ch);
 			// "Block": no answer at all ("no such name", A and AAAA) - apps give up at once
 			if (p.block) { push(L, sprintf('address=/%s/', doms)); continue; }
-			// "Directly": no AAAA suppression (not tunnelled)
-			if (p.direct) continue;
+			// "Directly": no AAAA suppression (not tunnelled); no IPv6 to the internet: filter-AAAA above
+			if (p.direct || nov6) continue;
 			// AAAA suppressed (A-7), A answers unchanged. Not "::": that is the host itself - the router's
 			// own curl (lists, subscriptions, notifications) tried [::]:443, reached uhttpd and failed on its
 			// certificate instead of falling back to IPv4. 100:: is the discard prefix (RFC 6666), routed
@@ -238,6 +256,7 @@ export function render_conf(cfg, dir) {
 // returns true when any instance's file changed (caller restarts dnsmasq: conf-dir is not re-read on HUP)
 export function write_conf(cfg) {
 	let changed = false;
+	fs.writefile(AAAA_STATE, aaaa_filter() ? 'filter\n' : 'discard\n');
 	for (let d in confdirs()) {
 		fs.mkdir(d);
 		const text = render_conf(cfg, d);
@@ -260,6 +279,7 @@ export function remove_conf() {
 		for (let f in fs.glob(d + '/detour-list-*.conf') ?? []) { fs.unlink(f); changed = true; }
 	}
 	fs.unlink(OWN_IN_LISTS);
+	fs.unlink(AAAA_STATE);
 	return changed;
 };
 

@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import { cursor } from 'uci';
 import { run } from 'detour.core';
 import * as dns from 'detour.dns';
+import * as net from 'detour.net';
 
 // services that also take traffic or DNS over (by procd's name) -> how people know them
 const OTHERS = { podkop: 'Podkop', passwall: 'PassWall', passwall2: 'PassWall 2', openclash: 'OpenClash',
@@ -74,7 +75,7 @@ export function check(cfg, st) {
 	add('clock', time() < 1735689600 ? 'bad' : 'ok', { now: time() });
 
 	// IPv6: not tunnelled; with a provider's IPv6 and no refusal, devices reach IPv6 sites directly
-	const v6 = length(trim(run('ip -6 route show default 2>/dev/null').out)) > 0;
+	const v6 = net.v6_wan();
 	let vpn = false;
 	for (let p in cfg.policies) if (p.enabled && !p.block && !p.direct && !p.ipv6_block) vpn = true;
 	add('ipv6', (v6 && vpn && !cfg.main.ipv6_block) ? 'info' : 'ok');

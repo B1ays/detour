@@ -2399,11 +2399,24 @@ function update_check() {
 	});
 }
 
+// IPv6 to the internet came or went (wan6 up after Detour started, the provider's IPv6 lost): the AAAA answers
+// (dns.uc aaaa_filter) are written anew - Detour's file and lists-update's (the reload runs it)
+function aaaa_watch() {
+	if (off || !cfg?.main?.enabled) return;
+	const was = trim(fs.readfile(dns.AAAA_STATE) ?? '');
+	if (!length(was)) return;
+	const now = dns.aaaa_filter() ? 'filter' : 'discard';
+	if (now == was) return;
+	load_all(now == 'filter' ? 'no IPv6 to the internet: DNS answers without AAAA' : 'IPv6 to the internet: AAAA of the policies\' names is 100::');
+	evaluate();
+}
+
 let iptick;
 iptick = uloop.timer(20000, function() {
 	try { ip_watch(); } catch (x) { core.log('ip watch: ' + x); }
 	try { update_check(); } catch (x) { core.log('update check: ' + x); }
 	try { dns_probe(); } catch (x) { core.log('dns probe: ' + x); }
+	try { aaaa_watch(); } catch (x) { core.log('aaaa watch: ' + x); }
 	try { adapt_check(); } catch (x) { core.log('adapt: ' + x); }
 	try { log_sync(); } catch (x) { core.log('log: ' + x); }
 	iptick.set(30000);

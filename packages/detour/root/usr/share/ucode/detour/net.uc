@@ -152,6 +152,15 @@ export function sync_rules(cfg) {
 	for (let e in cfg.exits) ensure_unreachable(e);
 };
 
+// IPv6 to the internet: a default route in the main table (netifd's wan6, usually "default from <prefix>"), not an
+// unreachable/prohibit one. Without it the devices have no use for AAAA answers (dns.uc aaaa_filter). lists-update
+// asks the same in shell (DISC6)
+export function v6_wan() {
+	for (let l in split(run('ip -6 route show default table main 2>/dev/null').out, '\n'))
+		if (length(l) && !match(l, /^(unreachable|prohibit|blackhole|throw) /)) return true;
+	return false;
+};
+
 // the AAAA answer for policy domains (dns.uc DISCARD6) must fail at once, also for LAN devices that
 // have an IPv6 route through the router
 export function discard6(on) {

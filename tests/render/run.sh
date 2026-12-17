@@ -7,6 +7,8 @@
 # Runs where Detour's files and ucode, uci and nft are: an OpenWrt (the CI's openwrt/rootfs container, the lab router).
 #   sh tests/render/run.sh [name ...]          DETOUR_ROOT=<dir>: Detour's files are copied over / first (CI)
 D=$(cd "$(dirname "$0")" && pwd)
+# AAAA of the policies' names as with IPv6 to the internet (100::), whatever routes this machine has (dns.uc aaaa_filter)
+export DETOUR_AAAA=${DETOUR_AAAA:-discard}
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 if [ -n "$DETOUR_ROOT" ]; then cp -a "$DETOUR_ROOT"/. /; chmod +x /usr/sbin/detour; fi
 command -v detour >/dev/null || { echo "no detour here"; exit 1; }

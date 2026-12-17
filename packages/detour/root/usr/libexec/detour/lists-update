@@ -576,6 +576,12 @@ MERGED_NAME=all-policies
 if awk -v BP="$BLOCKP$BLOCKOFF" '$3 == "domain" && index(BP, " " $2 " ") == 0 { f = 1 } END { exit !f }' "$RUN/.targets"; then
 	echo 1 > "$RUN/.dns_own"
 	TAB=$(printf '\t')
+	# AAAA -> 100:: only while the router has IPv6 to the internet (dns.uc aaaa_filter, net.uc v6_wan): without it
+	# dnsmasq answers no AAAA at all (filter-AAAA in detour.conf) and a 100:: here would still be answered
+	DISC6=1
+	if [ -n "$DETOUR_AAAA" ]; then [ "$DETOUR_AAAA" = filter ] && DISC6=0
+	elif ! ip -6 route show default table main 2>/dev/null | grep -qvE '^(unreachable|prohibit|blackhole|throw) ' &&
+		dnsmasq --help 2>/dev/null | grep -q -- --filter-AAAA; then DISC6=0; fi
 	{
 		while read -r s tgt kind; do
 			[ "$kind" = domain ] || continue
@@ -614,7 +620,7 @@ if awk -v BP="$BLOCKP$BLOCKOFF" '$3 == "domain" && index(BP, " " $2 " ") == 0 { 
 				# its nearest parent here has the same policies: that entry covers it
 				if (x == "" || cover(x) != c) print c "\t" d
 			}
-		}' | LC_ALL=C sort -t "$TAB" -k1,1 | awk -F'\t' -v D="$DIRECTP" '
+		}' | LC_ALL=C sort -t "$TAB" -k1,1 | awk -F'\t' -v D="$DIRECTP" -v DISC6="$DISC6" '
 		# the sets of the policies of a line: IPv6 only for those that route (a "Directly" one is not tunnelled); AAAA ->
 		# the discard prefix (see dns.uc) when one of them routes - its IPv6 would go around the tunnel
 		function sets(sig,   a, n, i, o) {
@@ -625,7 +631,7 @@ if awk -v BP="$BLOCKP$BLOCKOFF" '$3 == "domain" && index(BP, " " $2 " ") == 0 { 
 			}
 			return o
 		}
-		function out() { if (!k) return; print "nftset=/" l "/" S; if (V6) print "address=/" l "/100::"; k = 0 }
+		function out() { if (!k) return; print "nftset=/" l "/" S; if (V6 && DISC6) print "address=/" l "/100::"; k = 0 }
 		# up to 40 names a line, the whole line under 1000 bytes with its sets (dnsmasq 2.92: 1024, see lines40)
 		$1 != cur { out(); cur = $1; S = sets(cur); max = 1000 - 9 - length(S); if (max > 900) max = 900 }
 		{ if (k > 0 && (k >= 40 || length(l) + 1 + length($2) > max)) out(); l = k ? l "/" $2 : $2; k++ }
