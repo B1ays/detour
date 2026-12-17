@@ -8,6 +8,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # the release runs these checks first (release.yml: needs ci)
+  workflow_call:
 
 permissions:
   contents: read
@@ -25,6 +27,19 @@ jobs:
                    packages/detour/root/etc/init.d/* packages/detour/root/usr/libexec/detour/* packages/detour/root/usr/sbin/*; do
             head -n1 "$f" | grep -q ucode && continue
             sh -n "$f" || { echo "::error file=$f::shell syntax"; fail=1; }
+          done
+          exit $fail
+
+      - name: ucode functions declared above their use (no hoisting)
+        run: sh tools/check-forward-refs.sh
+
+      - name: The lab suite names every test
+        run: |
+          all=$(sed -n 's/^ALL="\(.*\)"/\1/p' tests/lab/all.sh); excl=$(sed -n 's/^EXCL="\(.*\)"/\1/p' tests/lab/all.sh)
+          fail=0
+          for f in tests/lab/t*.sh; do
+            t=$(basename "$f" .sh)
+            case " $all $excl " in *" $t "*) ;; *) echo "::error file=$f::not in tests/lab/all.sh (ALL or EXCL)"; fail=1 ;; esac
           done
           exit $fail
 
@@ -57,6 +72,8 @@ jobs:
             apk update >/dev/null
             apk add ucode ucode-mod-ubus ucode-mod-uloop ucode-mod-uci ucode-mod-fs nftables-json >/dev/null
             DETOUR_ROOT=/w/packages/detour/root sh /w/tests/render/run.sh
+            # every module, the daemon and the ucode scripts compile (most are not loaded by the render tests)
+            sh /w/tests/lab/t0-compile.sh | tee /tmp/t0.out; grep -q "RESULT: PASS" /tmp/t0.out
             ucode -L /usr/share/ucode /w/tests/render/trusttunnel.uc
             ucode -L /usr/share/ucode /w/tests/render/diag.uc
             ucode -L /usr/share/ucode /w/tests/render/composite.uc'

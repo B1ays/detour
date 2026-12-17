@@ -15,7 +15,8 @@ epkts() { ip netns exec tt1 nft list chain inet ttcnt out | sed -n 's/.*packets 
 probe() { cl "curl -s -m 8 -o /dev/null -w '%{http_code}' https://1.0.0.1/cdn-cgi/trace"; }
 T=/tmp/t53; mkdir -p $T; umask 077
 
-[ -x /usr/bin/trusttunnel_client ] || { echo "no trusttunnel-client"; exit 1; }
+# not installable everywhere (Detour's feed, the endpoint's release build): SKIP, not FAIL (all.sh)
+{ [ -x /usr/bin/trusttunnel_client ] && [ -x /tmp/trusttunnel_endpoint ]; } || { echo "  skip trusttunnel-client or /tmp/trusttunnel_endpoint missing"; echo "RESULT: SKIP"; exit 0; }
 LINK=$(sh /tmp/l2-tt.sh 1 | tail -1)
 case "$LINK" in tt://*) ok "test server up" ;; *) bad "no server: $LINK"; exit 1 ;; esac
 echo "$LINK" > $T/link
@@ -126,6 +127,8 @@ waitfor true "st healthy" 60 && ok "back when the server is" || bad "not back"
 
 echo "== the server's own subscription"
 OB=$(uci -q get detour.ttx_eng.outbound)
+# the lab's server is in a private network: allowed for this engine (the SSRF guard refuses another host there)
+uci set detour.ttx_eng.allow_private=1; uci commit detour
 o=$(detour link "$(detour exit-export ttx | jsonfilter -e '@.link')" | sed 's|"type": "trusttunnel"|"type": "trusttunnel", "subscription_url": "https://lab:labpass1@tt1.lab/subscription"|')
 expect "subscription address set" "$(detour exit-config-set ttx "$o" | jsonfilter -e '@.error')" ""
 r=$(detour sub-update ttx_eng)

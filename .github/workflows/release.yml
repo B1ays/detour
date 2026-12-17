@@ -15,22 +15,31 @@ on:
   push:
     tags: ['v*']
 
+# each job gets what it needs (below); nothing by default
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
+  # the checks of every push (ci.yml) first: a tag on a commit that does not pass them publishes nothing
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: ci
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # the build container sees the work tree: no token left in .git/config
+          persist-credentials: false
 
       - name: Version from the tag
         id: ver
@@ -98,6 +107,9 @@ jobs:
   pages:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -111,6 +123,8 @@ jobs:
     needs: [build, pages]
     if: vars.MIRROR_URL != ''
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -136,6 +150,8 @@ jobs:
   release:
     needs: [build, pages]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:

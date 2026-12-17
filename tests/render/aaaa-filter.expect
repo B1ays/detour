@@ -1,0 +1,7 @@
+# aaaa: filter
+# no IPv6 to the internet (dns.uc aaaa_filter): dnsmasq drops every AAAA (filter-AAAA, dnsmasq 2.87+) and the policies'
+# names get no 100:: - a reserved address in an answer makes apps refuse the name whole (SSRF guards)
+filter-AAAA
+nftset=/youtube.com/4#inet#detour#dom4_p1,6#inet#detour#dom6_p1
+! address=/youtube.com/100::
+! 100::

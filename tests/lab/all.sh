@@ -5,7 +5,10 @@
 #   lab tests/lab/all.sh 10 15 t25       only these (a number, "tN" or the full name), in the suite's order
 #   lab tests/lab/all.sh --from 20       from this test on
 #   lab tests/lab/all.sh --list          the names
-ALL="t0-compile t1-lifecycle t2-routing t3-dns t4-auth t9-notify t10-engines t11-links t13-backup t14-lists t15-luci-actions t16-chain t17-warp-dme t18-subs t21-ports t22-exits-ui t23-notify-subs t24-failclosed t25-exit-add t26-block-open-site t27-traffic t28-devices-dns t29-overview t30-engine-choice t31-lists-memory t32-direct-policy t33-review-stage1 t34-review-stage2 t35-packages t36-logging t37-awg-server t38-socks t39-idle-engines t40-warp-pool t41-nlbwmon t42-flows-follow t43-big-lists t44-failback t45-diag t46-balance t47-adapt t48-failed t49-ads t50-chains t1b-uninstall-full"
+ALL="t0-compile t1-lifecycle t2-routing t3-dns t4-auth t9-notify t10-engines t11-links t13-backup t14-lists t15-luci-actions t16-chain t17-warp-dme t18-subs t21-ports t22-exits-ui t23-notify-subs t24-failclosed t25-exit-add t26-block-open-site t27-traffic t28-devices-dns t29-overview t30-engine-choice t31-lists-memory t32-direct-policy t33-review-stage1 t34-review-stage2 t35-packages t36-logging t37-awg-server t38-socks t39-idle-engines t40-warp-pool t41-nlbwmon t42-flows-follow t43-big-lists t44-failback t45-diag t46-balance t47-adapt t48-failed t49-ads t50-chains t51-lists-faults t52-fail-closed t53-trusttunnel t54-exit-diag t55-speed-settings t56-composite t62-list-overlap t1b-uninstall-full"
+# not in the run: a reboot of the router (t5), a 5-minute wait for the watchdog (t6), SSH set up by hand (t8) - run them
+# alone. CI checks that every tests/lab/t*.sh is in ALL or here
+EXCL="t5-boot t6-watchdog t8-ssh"
 
 key() { k=${1%.sh}; k=${k#t}; echo "t${k%%-*}"; }   # "10", "t10", "t10-engines" -> "t10"
 FROM=; WANT=
