@@ -223,6 +223,13 @@ function scan(t, s, st, current, need, t_end, all) {
 function tune(t, s, st, results, until) {
 	const cur = MK.current(t.name, t.iface);
 	const res = { from: MK.label(cur), to: null, tried: 0, results: [], passes: [] };
+	// still ours to pick: a profile chosen by hand meanwhile (warp_mask_auto 0, another I1 or Jc) or the exit moved
+	// to WireGuard stops the search, and nothing it found is written over that choice (the run read its settings
+	// minutes ago: the scan and the variants take that long)
+	const wanted = () => P.settings(t.name)?.mask_auto
+		&& cursor().get('network', t.iface, 'proto') == 'amneziawg'
+		&& MK.same(MK.current(t.name, t.iface), cur);
+	if (!wanted()) { res.stopped = true; return res; }
 	const sample = [], seen = {};
 	const add = (x) => { const k = x.host + ':' + x.port; if (x.host && !seen[k] && length(sample) < 4) { seen[k] = 1; push(sample, x); } };
 	for (let r in results) if (r.verdict == 'none' && length(sample) < 3) add(P.parse_key(r.endpoint));
@@ -237,7 +244,7 @@ function tune(t, s, st, results, until) {
 	try {
 		for (let v in MK.ladder(cur)) {
 			if (index(tried, MK.label(v)) >= 0) continue;
-			if (time() >= until) break;
+			if (time() >= until || !wanted()) break;
 			packets[v.i1] ??= MK.i1_packet(v.i1, run, shq);
 			if (!packets[v.i1]) continue;
 			if (run(sprintf('awg set %s jc %d jmin %d jmax %d i1 %s', shq(up.dev), v.jc, v.jmin, v.jmax, shq(packets[v.i1]))).code != 0) continue;
@@ -257,6 +264,7 @@ function tune(t, s, st, results, until) {
 	}
 	catch (x) { res.error = '' + x; }
 	side_down(up.dev);
+	if (!wanted()) { res.stopped = true; return res; }
 	if (!win) { st.tune = { from: res.from, tried, at: time(), failed: time() }; return res; }
 	// into the live device (the next handshake uses it: the move re-creates its peer) and UCI (the next ifup)
 	run(sprintf('awg set %s jc %d jmin %d jmax %d i1 %s', shq(t.dev), win.jc, win.jmin, win.jmax, shq(packets[win.i1])));
@@ -353,8 +361,10 @@ function tend_locked(t, s, opts) {
 		if (!done && s.mask_auto && t.tool == 'awg' && out.scan_ran
 				&& (opts.tune || !st.tune?.failed || time() - st.tune.failed >= s.tune_every)) {
 			const tu = tune(t, s, st, out.results ?? [], max(t_end, time()) + s.tune_budget);
-			out.mask = { from: tu.from, to: tu.to, tried: tu.tried, error: tu.error };
-			out.mask_results = tu.results;
+			if (!tu.stopped) {
+				out.mask = { from: tu.from, to: tu.to, tried: tu.tried, error: tu.error };
+				out.mask_results = tu.results;
+			}
 			// the variant may have passed on the live tunnel's own address: that one first (usable() leaves it out,
 			// the failover branch below would then report a working tunnel as "no endpoint answered")
 			if (tu.to) {
