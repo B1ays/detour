@@ -799,8 +799,11 @@ function load_all(reason) {
 	if (dom_keys != null) for (let k in dk) if (!dom_keys[k]) push(added, k);
 	dom_keys = dk;
 	// the own domains in lists-update's file (a policy with a domain list routes): dnsmasq has them only when the
-	// lists run below is over - the lookups wait for it (lists_run)
-	if (fs.access(dns.OWN_IN_LISTS)) { push(dom_wait.gone, ...gone); push(dom_wait.added, ...added); }
+	// lists run below is over - the lookups wait for it (lists_run). So do they while a run goes or one starts below:
+	// it may restart dnsmasq, and a lookup meanwhile gets no answer - the set stays without the domain's addresses,
+	// and its open direct flows stay direct (lab t42: "0 addresses" with dnsmasq restarting at that second)
+	const lists_now = fw.has_lists() || length(list_drop) || ads_new;
+	if (fs.access(dns.OWN_IN_LISTS) || lists_busy || lists_now) { push(dom_wait.gone, ...gone); push(dom_wait.added, ...added); }
 	else {
 		if (length(gone)) forget_domains(gone);
 		if (length(added)) learn_domains(added);
@@ -837,7 +840,7 @@ function load_all(reason) {
 				function() { subs_busy = false; });
 		}
 	}
-	if (fw.has_lists() || length(list_drop) || ads_new) lists_run();
+	if (lists_now) lists_run();
 	return res;
 }
 
