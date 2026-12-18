@@ -433,6 +433,13 @@ export function prepare() {
 	}
 	// TrustTunnel servers past the policies (nft set ttsrv4) as soon as the client config is there
 	tt_sync();
+	// the rendered files of engines that are gone (an exit or a subscription removed): they hold the servers' secrets
+	const known = { test: true };
+	for (let e in list()) known[e.name] = true;
+	for (let f in fs.glob(DIR + '/*') ?? []) {
+		const m = match(f, /\/([^\/.][^\/]*)\.(json|toml|api)$/);
+		if (m && !known[m[1]]) fs.unlink(f);
+	}
 	return { lines, errors };
 };
 
