@@ -49,5 +49,6 @@ echo '29 * * * * /usr/libexec/detour/sub-update' >> /etc/crontabs/root
 /etc/init.d/cron restart
 # rules are reloaded in place (sets with dnsmasq data are kept), then the daemon restarts with new code
 /usr/libexec/detour/fw start
+rm -f /tmp/detour/.removing
 /etc/init.d/detour enabled && /etc/init.d/detour restart
 exit 0

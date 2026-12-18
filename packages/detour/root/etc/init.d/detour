@@ -110,6 +110,8 @@ socks_instance() {
 }
 
 start_service() {
+	# the package is being removed (pre-deinstall, the last minutes): nothing starts - no instances, procd stops the rest
+	[ -n "$(find /tmp/detour/.removing -mmin -3 2>/dev/null)" ] && return 0
 	config_load detour
 	local enabled
 	config_get_bool enabled main enabled 1

@@ -1,6 +1,13 @@
 #!/bin/sh
 [ -n "$IPKG_INSTROOT" ] && exit 0
+# being removed: a "start" meanwhile (the daemon's own engine refresh, a delayed reload trigger of procd, the watchdog)
+# must not bring the daemon back - it would run on without its files, and put its ip rules back after the purge
+mkdir -p /tmp/detour; : > /tmp/detour/.removing
 /etc/init.d/detour stop
+# procd stops it asynchronously (SIGTERM: it saves today's traffic first); one started again in between goes too
+i=0; while pgrep -f /usr/sbin/detourd >/dev/null && [ $i -lt 20 ]; do
+	sleep 1; i=$((i + 1)); [ $((i % 5)) = 0 ] && /etc/init.d/detour stop
+done
 /etc/init.d/detour disable
 /etc/init.d/detour-fw disable
 sed -i '\#/usr/libexec/detour/#d' /etc/crontabs/root 2>/dev/null

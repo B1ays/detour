@@ -18,5 +18,7 @@ echo '29 * * * * /usr/libexec/detour/sub-update' >> /etc/crontabs/root
 /etc/init.d/detour-fw enable
 /etc/init.d/detour enable
 /etc/init.d/detour-fw start
+# installed again right after a removal: its "being removed" mark goes, or the init script would start nothing
+rm -f /tmp/detour/.removing
 /etc/init.d/detour start
 exit 0
