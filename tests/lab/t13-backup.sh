@@ -181,8 +181,14 @@ apk info -e xray-core >/dev/null || apk info -e qrencode >/dev/null && bad "xray
 	rm -rf $W/x; mkdir -p $W/x; dec; ucode -e 'let f=ARGV[0], m=json(fs.readfile(f)); push(m.components, "awg"); fs.writefile(f, sprintf("%.J\n", m));' -l fs $W/x/manifest.json; enc
 	r=$(call backup_restore)
 	echo "$r" | jsonfilter -e '@.installing.packages' | grep -q xray-core && ok "the restore started installing: $(echo "$r" | jsonfilter -e '@.installing.packages' | tr -d '[]" ')" || bad "restore: $r"
-	waitfor false running 300 && [ "$(ubus call detour pkg_job | jsonfilter -e '@.job.code')" != 0 ] && ubus call detour pkg_job | jsonfilter -e '@.job.log' | grep -q 'one by one' \
-		&& ok "AmneziaWG is not there: the job failed, the others went one by one" || bad "install job: $(ubus call detour pkg_job | head -c 600)"
+	# AmneziaWG already on the router (its feed added for t37/t40): nothing of it missing, the job goes through whole
+	if apk info -e amneziawg-tools >/dev/null 2>&1; then
+		waitfor false running 300 && [ "$(ubus call detour pkg_job | jsonfilter -e '@.job.code')" = 0 ] \
+			&& ok "AmneziaWG is installed here: the job went through whole (its failure branch not exercised)" || bad "install job: $(ubus call detour pkg_job | head -c 600)"
+	else
+		waitfor false running 300 && [ "$(ubus call detour pkg_job | jsonfilter -e '@.job.code')" != 0 ] && ubus call detour pkg_job | jsonfilter -e '@.job.log' | grep -q 'one by one' \
+			&& ok "AmneziaWG is not there: the job failed, the others went one by one" || bad "install job: $(ubus call detour pkg_job | head -c 600)"
+	fi
 	apk info -e xray-core >/dev/null && apk info -e qrencode >/dev/null && ok "xray-core and qrencode are installed again" || bad "not installed"
 	waitfor x "covers" 120 && ok "the exits work again: $(healthy)" || bad "healthy: $(healthy), before: $H0"
 }
@@ -199,5 +205,7 @@ for f in /etc/detour/traffic/$M.json /tmp/detour/traffic/$M.json; do [ -e $f ] &
 for s in $(uci show network | sed -n "s/^network\.\(@wireguard_wgx2\[[0-9]*\]\)\.description='t13anon'/\1/p" | sort -r); do uci delete network.$s; done
 uci commit network; /etc/init.d/network reload
 rm -rf $W /tmp/t13.* /tmp/detour-backup.bin /tmp/detour-restore.bin /etc/detour/before-restore.bin
-uci -q delete detour.t13l; uci commit detour; rm -f /etc/detour/lists/t13l.* /tmp/detour/lists/t13l.*; ubus call detour reload >/dev/null
+uci -q delete detour.t13l; uci commit detour; rm -f /etc/detour/lists/t13l.* /tmp/detour/lists/t13l.*
+# the daemon just started: its ubus object may not be there yet ("Command failed: Not found")
+ubus -t 15 wait_for detour; ubus call detour reload >/dev/null
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

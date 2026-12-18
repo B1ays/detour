@@ -21,7 +21,10 @@ meas() {
 	echo "$(( $(excnt 1) - a > 0 ? 1 : 0 )) $(( $(excnt 2) - b > 0 ? 1 : 0 )) $(( $(leak "$2") - w > 0 ? 1 : 0 ))"
 }
 mwant() { M1=; for i in 1 2 3; do m=$(meas $1 $2); [ -n "$M1" ] || M1=$m; [ "$m" = "$3" ] && return 0; sleep 2; done; return 1; }
-listening() { netstat -ltn 2>/dev/null | awk '{print $4}' | grep -c ":1080$"; }
+# hev listens on IPv6 sockets bound to the v4-mapped address (::ffff:192.168.1.1, one per worker thread): the same
+# address, read as IPv4, counted once
+listening() { laddrs | wc -w; }
+laddrs() { netstat -ltn 2>/dev/null | awk '{print $4}' | grep ':1080$' | sed 's/^::ffff://' | sort -u | tr '\n' ' '; }
 cleanup() {
 	uci -q delete detour.socks; uci -q del_list detour.vpn.domain=example.com
 	uci commit detour; ubus call detour reload >/dev/null; /etc/init.d/detour reload >/dev/null 2>&1
@@ -64,7 +67,7 @@ commit detour
 U
 /etc/init.d/detour reload >/dev/null 2>&1; reload
 waitfor 1 listening 15 && ok "listening on :1080" || bad "not listening: $(netstat -ltn | grep 1080)"
-L=$(netstat -ltn 2>/dev/null | awk '{print $4}' | grep ':1080$' | tr '\n' ' ')
+L=$(laddrs)
 [ "$L" = "192.168.1.1:1080 " ] && ok "only the home network's address ($L)" || bad "listens on: $L"
 # the server: hev-socks5-server when installed (a config per home address), else sing-box or Xray (socks.json)
 ENG=$(ubus call detour status | jsonfilter -e '@.socks.engine')

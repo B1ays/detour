@@ -55,7 +55,7 @@ grep -q '^shutdown()' /etc/init.d/detour-fw && ok "detour-fw has its own shutdow
 echo "== switched off"
 uci set detour.main.enabled=0; uci commit detour; /etc/init.d/detour reload >/dev/null 2>&1; down_wait
 nft list table inet detour >/dev/null 2>&1 && bad "the table is still there" || ok "no table"
-ip rule show | grep -q '^110' && bad "ip rules are still there" || ok "no ip rules"
+ip rule show | grep -q '^110' && bad "ip rules are still there: $(ip rule show | grep '^110' | tr '\n\t' '; ')" || ok "no ip rules"
 pgrep -f /usr/sbin/detourd >/dev/null && bad "the daemon still runs" || ok "no daemon"
 ls /tmp/dnsmasq.*.d/detour.conf >/dev/null 2>&1 && bad "dnsmasq still has detour.conf" || ok "dnsmasq has no detour.conf"
 cl "nslookup example.org 192.168.1.1" | grep -q 'Address: [0-9]' && ok "client DNS works" || bad "client DNS"

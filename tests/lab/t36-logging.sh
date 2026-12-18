@@ -17,7 +17,9 @@ cleanup() {
 	uci -q delete detour.notify; uci -q delete detour.socks; uci -q delete detour.lgsub; uci -q delete detour.lg1; uci -q delete detour.lg1_eng; uci -q delete network.lg1; uci commit
 	rm -f /etc/detour/engines/lg1.json
 	rm -rf $X /tmp/detour-logs.tar.gz /tmp/detour-backup.bin
-	ubus call detour reload >/dev/null
+	# the init script too, not only the daemon: procd drops the instances of the engines removed above (a daemon reload
+	# leaves them running, holding their API and check ports for the next exit with the same index)
+	/etc/init.d/detour reload >/dev/null 2>&1
 }
 cleanup
 lab tests/lab/restart-sb.sh >/dev/null

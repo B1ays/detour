@@ -15,7 +15,9 @@ cleanup() {
 	for s in tsub tsub_sub tsub_sub_eng tmpx tmpx_eng tmpy tmpy_eng; do uci -q delete detour.$s; done
 	for s in tsub_sub tmpx tmpy; do uci -q delete network.$s; for z in vpn detour; do uci -q del_list firewall.$z.network=$s; done; done
 	uci commit; rm -f /etc/detour/engines/tsub_sub.* /etc/detour/engines/tmpx.json /etc/detour/engines/tmpy.json /tmp/detour/subs/tsub.*
-	ubus call detour reload >/dev/null
+	# the init script too, not only the daemon: procd drops the instances of the engines removed above (a daemon reload
+	# leaves them running, holding their API and check ports for the next exit with the same index)
+	/etc/init.d/detour reload >/dev/null 2>&1
 }
 cleanup
 
@@ -64,7 +66,7 @@ KEY=$(info | jsonfilter -e "@.exits[@.name='tsub_sub'].servers[1].key")
 R=$(ubus -t 30 call detour exit_pick "{\"name\":\"tsub_sub\",\"key\":\"$KEY\"}")
 [ "$(uci -q get detour.tsub_sub_eng.pick)" = "$KEY" ] && ok "picked: $KEY" || bad "pick: $R"
 waitfor 8443 "jsonfilter -i /tmp/detour/engines/tsub_sub_eng.json -e '@.outbounds[0].server_port'" 20 && \
-	[ -z "$(jsonfilter -i /tmp/detour/engines/tsub_sub_eng.json -e '@.outbounds[@.type=\"urltest\"].tag')" ] && ok "engine runs only the picked server" || bad "engine: $(jsonfilter -i /tmp/detour/engines/tsub_sub_eng.json -e '@.outbounds[*].type')"
+	[ -z "$(jsonfilter -i /tmp/detour/engines/tsub_sub_eng.json -e '@.outbounds[@.type="urltest"].tag')" ] && ok "engine runs only the picked server" || bad "engine: $(jsonfilter -i /tmp/detour/engines/tsub_sub_eng.json -e '@.outbounds[*].type')"
 R=$(ubus -t 30 call detour exit_pick '{"name":"tsub_sub","key":"nope|1.2.3.4:1"}')
 echo "$R" | grep -q 'no such server' && ok "an unknown server refused" || bad "unknown pick: $R"
 ubus -t 30 call detour exit_pick '{"name":"tsub_sub","key":""}' >/dev/null

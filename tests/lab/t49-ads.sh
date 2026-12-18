@@ -11,6 +11,8 @@ FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $(date +%T) $*"; FAIL=1
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
 lu_wait() { sleep 1; i=0; while pgrep -f libexec/detour/lists-update >/dev/null && [ $i -lt 180 ]; do sleep 1; i=$((i+1)); done; }
 DNS0=$(uci -q get detour.main.dns); DP0=$(uci -q get detour.main.dns_policy)
+# the speed test's own settings as by default (another test may leave its own address): its host is checked below
+SU0=$(uci -q get detour.main.speed_url); SS0=$(uci -q get detour.main.speed_source)
 L=/tmp/detour/lists
 cleanup() {
 	for s in $(uci -X show detour | sed -n "s/^detour\.\([^.=]*\)\.ads='1'$/\1/p"); do
@@ -21,10 +23,12 @@ cleanup() {
 	uci -q delete detour.main.lists_mem_max
 	[ -n "$DNS0" ] && uci set detour.main.dns="$DNS0" || uci -q delete detour.main.dns
 	[ -n "$DP0" ] && uci set detour.main.dns_policy="$DP0" || uci -q delete detour.main.dns_policy
+	[ -n "$SU0" ] && uci set detour.main.speed_url="$SU0"; [ -n "$SS0" ] && uci set detour.main.speed_source="$SS0"
 	uci commit detour; ubus call detour reload >/dev/null; lu_wait
 	rm -f /tmp/t49*.txt
 }
 cleanup
+uci -q delete detour.main.speed_url; uci -q delete detour.main.speed_source; uci commit detour
 [ -z "$(ls /tmp/dnsmasq*.d/detour-block-* 2>/dev/null)" ] && ok "no block file without the policy" || bad "a block file left: $(ls /tmp/dnsmasq*.d/detour-block-*)"
 
 echo "== a list of every kind of line"
@@ -38,7 +42,7 @@ cat > /tmp/t49a.txt <<'X'
 ||sub.example.com^
 @@||www.example.org^
 0.0.0.0 hosts-t49.example
-fsn1-speed.hetzner.com
+speed.cloudflare.com
 conf-t49.example
 X
 cat > /tmp/t49b.txt <<'X'
@@ -74,7 +78,8 @@ has() { grep -q "$1" "$F"; }
 has "/example.com/" && has "/example.org/" && has "/hosts-t49.example/" && has "/b-only-t49.example/" && ok "whole domains, hosts lines, both lists" || bad "missing: $(cat $F)"
 ! has "track-t49" && ! has "path-t49" && ok "rules with options or a path: not taken" || bad "taken: $(grep -E 'track|path' $F)"
 ! has "/sub.example.com/" && ok "a subdomain of a blocked domain: dropped" || bad "sub.example.com kept"
-! grep "^address=" $F | grep -q "/fsn1-speed.hetzner.com/" && ok "the speed test host (Detour needs it): never blocked" || bad "fsn1-speed.hetzner.com blocked"
+# the speed test's default source (detourd SPEED_SOURCES: Cloudflare, since the source became a setting)
+! grep "^address=" $F | grep -q "/speed.cloudflare.com/" && ok "the speed test host (Detour needs it): never blocked" || bad "speed.cloudflare.com blocked"
 has "^server=/www.example.com/#" && ok "the allowed site (and the hosts Detour needs): asked of the servers" || bad "no server line for www.example.com: $(grep server= $F)"
 has "^server=/www.example.org/#" && [ "$(cat $L/t49a.allow)" = www.example.org ] && ok "the list's own exception (@@): asked of the servers" || bad "exception: $(cat $L/t49a.allow 2>&1)"
 [ "$(cut -d' ' -f2 $L/.block_p49.stat)" = 5 ] && ok "after merging: 5 names ($(cat $L/.block_p49.stat))" || bad "stat: $(cat $L/.block_p49.stat)"

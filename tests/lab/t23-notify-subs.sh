@@ -21,7 +21,9 @@ cleanup() {
 	uci -q delete detour.main.urltest_url
 	uci commit; rm -f /etc/detour/engines/usub_sub.* /tmp/detour/subs/usub.* /tmp/detour/lists/l_bad.*
 	curl -s --data-binary '' $S/set/userinfo >/dev/null
-	ubus call detour reload >/dev/null
+	# the init script too, not only the daemon: procd drops the instances of the engines removed above (a daemon reload
+	# leaves them running, holding their API and check ports for the next exit with the same index)
+	/etc/init.d/detour reload >/dev/null 2>&1
 }
 cleanup
 uci -q batch <<'U'
@@ -81,7 +83,12 @@ detour sub-update usub >/dev/null
 [ -z "$(st total)" ] && ok "the provider stopped sending it: cleared" || bad "stale info"
 
 echo "== the automatic group: which server now, each server checked on its own"
+# the servers changed: procd restarts the engine a few seconds after reload_config (its trigger, then the new config
+# file) - "healthy" still says what it was before, the checks below would meet the restart (curl 7 on the inbound)
+epid() { ubus call service list '{"name":"detour"}' | jsonfilter -e '@.detour.instances.engine_usub_sub_eng.pid'; }
+E0=$(epid)
 reload_config
+i=0; while [ "$(epid)" = "$E0" ] && [ $i -lt 20 ]; do sleep 1; i=$((i+1)); done
 waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"usub_sub\"].healthy'" 120 || bad "usub not healthy"
 [ "$(ls -l /tmp/detour/engines/usub_sub_eng.api | cut -c1-10)" = '-rw-------' ] && ok "control API secret: a file, mode 600" || bad "api file: $(ls -l /tmp/detour/engines/usub_sub_eng.api)"
 SEC=$(sed -n 's/.*Bearer //p' /tmp/detour/engines/usub_sub_eng.api | cut -c1-32)
@@ -99,13 +106,13 @@ R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":0}')
 # listened on): the check address that does not answer, or answers with an error page, is told apart
 uci set detour.main.urltest_url=http://10.0.2.2:1/; uci commit detour
 R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":1}')
-[ "$(echo "$R" | jsonfilter -e '@.ok')" = false ] && [ "$(echo "$R" | jsonfilter -e '@.code')" = no_answer ] && ok "a check address nothing answers: no answer (not a delay)" || bad "unreachable check address: $R"
+[ "$(echo "$R" | jsonfilter -e '@.ok')" = false ] && [ "$(echo "$R" | jsonfilter -e '@.code')" = no_answer ] && ok "a check address nothing answers: no answer (not a delay)" || bad "unreachable check address: $(echo "$R" | tr -d '\n\t')"
 uci set detour.main.urltest_url=$S/nothing-here; uci commit detour
 R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":1}')
-[ "$(echo "$R" | jsonfilter -e '@.code')" = http ] && [ "$(echo "$R" | jsonfilter -e '@.http')" = 404 ] && ok "an error page: the server works, the address answered 404" || bad "404 check address: $R"
+[ "$(echo "$R" | jsonfilter -e '@.code')" = http ] && [ "$(echo "$R" | jsonfilter -e '@.http')" = 404 ] && ok "an error page: the server works, the address answered 404" || bad "404 check address: $(echo "$R" | tr -d '\n\t')"
 uci set detour.main.urltest_url=$S/sub/TOKEN-U/b64; uci commit detour
 R=$(ubus -t 20 call detour sub_check '{"name":"usub_sub","index":1}')
-[ "$(echo "$R" | jsonfilter -e '@.ok')" = true ] && [ "$(echo "$R" | jsonfilter -e '@.http')" = 200 ] && ok "a check address answering 200 (not 204): works" || bad "200 check address: $R"
+[ "$(echo "$R" | jsonfilter -e '@.ok')" = true ] && [ "$(echo "$R" | jsonfilter -e '@.http')" = 200 ] && ok "a check address answering 200 (not 204): works" || bad "200 check address: $(echo "$R" | tr -d '\n\t')"
 uci set detour.main.urltest_url=http://10.0.2.2:8768/generate_204; uci commit detour
 R=$(ubus call detour sub_state '{"name":"nosuch"}'); echo "$R" | grep -q error && ok "unknown exit refused" || bad "unknown: $R"
 
