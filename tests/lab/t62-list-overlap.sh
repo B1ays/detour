@@ -9,7 +9,7 @@ i=0; while pgrep -f /usr/libexec/detour/lists-update >/dev/null && [ $i -lt 300 
 inset() { nft get element inet detour $1 "{ $2 }" >/dev/null 2>&1 && echo y || echo n; }
 addr() { nslookup $1 127.0.0.1 2>/dev/null | awk '/^Address: [0-9.]+$/ { print $2; exit }'; }
 P1=$(uci -q get detour.vpn.id); P2=$(uci -q get detour.px.id)
-cleanup() { uci -q delete detour.t62_a; uci -q delete detour.t62_b; uci -q del_list detour.px.domain=t62-own.example; uci commit detour; rm -f /tmp/t62a.txt /tmp/t62b.txt; }
+cleanup() { uci -q delete detour.t62_a; uci -q delete detour.t62_b; uci -q del_list detour.px.domain=t62-own.example; uci reorder detour.px=99; uci commit detour; rm -f /tmp/t62a.txt /tmp/t62b.txt; }
 cleanup
 printf 'openai.com\nchatgpt.com\n' > /tmp/t62a.txt
 printf 'api.openai.com\nchatgpt.com\nifconfig.me\nexample.org\nwww.example.org\n' > /tmp/t62b.txt
@@ -76,6 +76,26 @@ nft flush set inet detour dom4_p$P1; nft flush set inet detour dom4_p$P2
 a=$(addr www.example.com); [ -n "$a" ] && [ "$(inset dom4_p$P1 $a)$(inset dom4_p$P2 $a)" = yy ] && ok "www.example.com ($a) in dom4_p$P1 and dom4_p$P2" || bad "www.example.com ($a): p$P1=$(inset dom4_p$P1 $a) p$P2=$(inset dom4_p$P2 $a)"
 R=$(ubus -t 60 call detour site_explain '{"target":"www.example.com"}')
 [ "$(echo "$R" | jsonfilter -e @.now.goes.policy)" = vpn ] && [ -z "$(echo "$R" | jsonfilter -e @.mismatch.reason)" ] && ok "www.example.com: vpn now, no mismatch" || bad "www.example.com: $(echo "$R" | tr -d '\n\t' | head -c 600)"
+echo "== a name without an address goes nowhere, and says why (not \"directly, not in the set\")"
+uci add_list detour.vpn.domain=invalid; uci add_list detour.vpn.domain=t62-err.example; uci commit detour; reload_config
+i=0; until grep -q '^nftset=/.*t62-err' /tmp/dnsmasq*.d/detour.conf 2>/dev/null || [ $i -gt 60 ]; do i=$((i+1)); sleep 1; done
+i=0; until [ -n "$(addr example.net)" ] || [ $i -gt 30 ]; do i=$((i+1)); sleep 1; done
+R=$(ubus -t 60 call detour site_explain '{"target":"t62-none.invalid"}')
+[ "$(echo "$R" | jsonfilter -e @.now.goes.to)" = no_address ] && echo "$R" | grep -qE '"dns": *"(nxdomain|empty)"' && [ "$(echo "$R" | jsonfilter -e @.goes.policy)" = vpn ] && [ -z "$(echo "$R" | jsonfilter -e @.mismatch.reason)" ] \
+	&& ok "no such name: nowhere, vpn by the rules" || bad "t62-none.invalid: $(echo "$R" | tr -d '\n\t' | head -c 600)"
+R=$(ubus -t 60 call detour site_explain '{"target":"t62-none.nosuchtld"}')
+[ "$(echo "$R" | jsonfilter -e @.now.goes.to)" = no_address ] && [ "$(echo "$R" | jsonfilter -e @.dns)" = nxdomain ] && [ "$(echo "$R" | jsonfilter -e @.goes.to)" = direct ] \
+	&& ok "no such name, under no policy: said so" || bad "t62-none.nosuchtld: $(echo "$R" | tr -d '\n\t' | head -c 600)"
+# a server that refuses everything: a dnsmasq of its own without upstreams
+CD=$(ls -d /tmp/dnsmasq*.d | head -1)
+dnsmasq -C /dev/null -p 5397 -a 127.0.0.1 --bind-interfaces -R -h -x /tmp/t62-dns.pid
+echo 'server=/t62-err.example/127.0.0.1#5397' > $CD/t62.conf; /etc/init.d/dnsmasq restart >/dev/null 2>&1
+i=0; until [ -n "$(addr example.net)" ] || [ $i -gt 30 ]; do i=$((i+1)); sleep 1; done
+R=$(ubus -t 60 call detour site_explain '{"target":"t62-err.example"}')
+[ "$(echo "$R" | jsonfilter -e @.now.goes.to)" = no_address ] && [ "$(echo "$R" | jsonfilter -e @.dns)" = error ] && [ -z "$(echo "$R" | jsonfilter -e @.mismatch.reason)" ] \
+	&& ok "the DNS server's error: nowhere, said so" || bad "t62-err.example: $(echo "$R" | tr -d '\n\t' | head -c 600)"
+kill $(cat /tmp/t62-dns.pid) 2>/dev/null; rm -f /tmp/t62-dns.pid $CD/t62.conf; /etc/init.d/dnsmasq restart >/dev/null 2>&1
+uci -q del_list detour.vpn.domain=invalid; uci -q del_list detour.vpn.domain=t62-err.example
 uci -q del_list detour.vpn.domain=example.com; uci -q del_list detour.px.domain=www.example.com; uci commit detour; reload_config
 pidof dnsmasq >/dev/null && ok "dnsmasq running" || bad "dnsmasq down"
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

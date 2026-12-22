@@ -40,13 +40,18 @@ export function in_cidr(ip, cidr) {
 };
 
 // the router's dnsmasq (fills the domain sets on the way); IPv4 only, up to 4
+// -> { ips, dns }: dns - why there is no address: nxdomain (no such name) | error (the DNS server failed on it) |
+// silent (no answer) | empty (the name has no IPv4 address - or does not exist: for a policy's domain dnsmasq says so
+// too, with the "address=/domain/100::" of a dnsmasq without filter-AAAA); null when there is one
 function resolve(host) {
-	const out = [];
-	for (let l in split(run(sprintf('nslookup %s 127.0.0.1', shq(host))).out, '\n')) {
+	const out = [], txt = run(sprintf('nslookup -type=a %s 127.0.0.1 2>&1', shq(host))).out ?? '';
+	for (let l in split(txt, '\n')) {
 		const m = match(l, /^Address:?[ \t]+([0-9.]+)[ \t]*$/);
 		if (m && m[1] != '127.0.0.1' && index(out, m[1]) < 0 && length(out) < 4) push(out, m[1]);
 	}
-	return out;
+	const dns = length(out) ? null : match(txt, /NXDOMAIN/) ? 'nxdomain' : match(txt, /SERVFAIL|REFUSED/) ? 'error'
+		: match(txt, /timed out|no servers could be reached|onnection refused/) ? 'silent' : 'empty';
+	return { ips: out, dns };
 }
 
 const in_set = set_has;
@@ -149,12 +154,14 @@ function goes_of(win, state) {
 // domain counts there only when its address is in the policy's domain set (dnsmasq put it there), for an address
 // too. The kernel goes by the second; they differ when the address is shared with a domain of another policy (a
 // CDN), or the policy's set did not get it. mismatch: { reason: shared | not_in_set | other } then.
+// A name DNS gives no address for goes nowhere: now.goes is { to: 'no_address' } then, dns says why (resolve) - no
+// mismatch, the policy's set has nothing to get. "Block" answers "no such name" itself: that stays "block".
 // cfg: core.load(); state: { active: { pid: exit name }, direct: { policy: true } }
 export function explain(cfg, state, q, mac) {
 	const t = target(q);
 	if (t.error) return t;
 	mac = length(mac ?? '') ? lc(mac) : null;
-	const ips = t.ip ? [ t.ip ] : resolve(t.host);
+	const res = t.ip ? { ips: [ t.ip ] } : resolve(t.host), ips = res.ips;
 	const host = t.ip ? null : t.host;
 	const m = [], n = [];      // by the rules; by the sets now - each in the order nft checks them
 	const both = (o) => { push(m, o); push(n, o); };
@@ -185,10 +192,10 @@ export function explain(cfg, state, q, mac) {
 				if (t.port >= lo && t.port <= hi) { both({ ...P, why: 'port', value: pr + '/' + r }); break; }
 			}
 	}
-	// a name that resolves to nothing: dnsmasq answered "no such name" - "Block" does that to its domains
-	const goes = goes_of(length(m) ? m[0] : null, state), now = goes_of(length(n) ? n[0] : null, state);
-	let mismatch = null;
-	if (goes.to != now.to || goes.policy != now.policy) {
+	const goes = goes_of(length(m) ? m[0] : null, state);
+	let now = goes_of(length(n) ? n[0] : null, state), mismatch = null;
+	if (!length(ips) && now.to != 'block') now = { to: 'no_address' };
+	else if (goes.to != now.to || goes.policy != now.policy) {
 		const wr = length(m) ? m[0] : null, wn = length(n) ? n[0] : null;
 		// the policy that wins now has none of the site's rules: the address came with another domain of it
 		if (wn?.why == 'domain_set') mismatch = { reason: 'shared', policy: wn.policy, label: wn.label, ip: wn.ip };
@@ -196,7 +203,7 @@ export function explain(cfg, state, q, mac) {
 		else if (wr && (wr.why == 'domain' || wr.why == 'domain_list')) mismatch = { reason: 'not_in_set', policy: wr.policy, label: wr.label };
 		else mismatch = { reason: 'other' };
 	}
-	return { host: t.host, ip: t.ip, port: t.port, url: t.url, ips, goes, matches: m, now: { goes: now, matches: n }, mismatch };
+	return { host: t.host, ip: t.ip, port: t.port, url: t.url, ips, dns: res.dns, goes, matches: m, now: { goes: now, matches: n }, mismatch };
 };
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';

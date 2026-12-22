@@ -78,6 +78,7 @@ function goesText(r) {
 	if (r.error) return '—';
 	// what the kernel does now (by the sets); the rules may say otherwise for a shared address
 	const g = (r.now || r).goes;
+	if (g.to == 'no_address') return _('no address (DNS)');
 	if (g.to == 'block') return E('span', { 'class': 'detour-warn' }, _('blocked'));
 	if (g.to == 'exit') return g.exit ? _('VPN «%s»').format(g.exit.label || g.exit.name) : _('VPN (no exit works)');
 	if (g.to == 'direct_down') return _('directly (exits down)');

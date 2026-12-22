@@ -52,12 +52,23 @@ function matchText(m) {
 
 function goesText(r) {
 	const g = r.goes;
+	if (g.to == 'no_address') return _('Nowhere: DNS gave no address for this site, so there is nothing to connect to.');
 	if (g.to == 'block') return _('Blocked by the policy %s.').format(plab(g.policy));
 	if (g.to == 'direct' && g.policy) return _('Directly through your provider: the policy %s never sends it through a tunnel.').format(plab(g.policy));
 	if (g.to == 'direct_down') return _('Through the policy %s - but none of its exits works now, so directly (as chosen for it).').format(plab(g.policy));
 	if (g.to == 'exit') return g.exit ? _('Through the policy %s, now via the exit «%s».').format(plab(g.policy), g.exit.label || g.exit.name)
 		: _('Through the policy %s; no exit works now - blocked.').format(plab(g.policy));
 	return r.matches.length ? _('Directly through your provider.') : _('Directly through your provider: no rule matches it.');
+}
+
+// DNS gave no address: why
+function dnsText(r) {
+	switch (r.dns) {
+	case 'nxdomain': return _('The DNS servers answered that there is no such name. Check the spelling.');
+	case 'error': return _('A DNS server answered with an error. The policy is not the cause: if other sites open, try other servers in the DNS settings.');
+	case 'silent': return _('The router\'s DNS did not answer. Check the DNS settings.');
+	}
+	return _('DNS has no IPv4 address for this name. It may not exist, or the site works only at its subdomains: check the one the page uses.');
 }
 
 // the rules and the sets in force now disagree: why
@@ -142,13 +153,19 @@ return baseclass.extend({
 				// what the kernel does now (the sets); the rules alone, when they say otherwise
 				const rn = r.now || { goes: r.goes, matches: r.matches };
 				const items = [ E('div', {}, [ E('strong', {}, _('Where it goes:') + ' '), goesText(rn) ]) ];
+				const nowhere = rn.goes.to == 'no_address';
+				if (nowhere) {
+					items.push(E('div', {}, [ E('strong', {}, _('By the rules:') + ' '), goesText(r) ]));
+					if (r.matches.length) items.push(E('div', {}, [ E('strong', {}, _('Why:') + ' '), matchText(r.matches[0]) ]));
+					items.push(note(dnsText(r), 'warning'));
+				}
 				if (r.mismatch) {
 					items.push(E('div', {}, [ E('strong', {}, _('By the rules:') + ' '), goesText(r) ]));
 					items.push(note(mismatchText(r), 'warning'));
 				}
-				if (!r.ip) items.push(E('div', { 'class': 'detour-muted' }, r.ips.length ? _('The name gives: %s').format(r.ips.join(', '))
+				if (!r.ip && !nowhere) items.push(E('div', { 'class': 'detour-muted' }, r.ips.length ? _('The name gives: %s').format(r.ips.join(', '))
 					: (rn.goes.to == 'block' ? _('The name gets «no such name» - the blocking does that.') : _('The name is not found.'))));
-				if (rn.matches.length) {
+				if (rn.matches.length && !nowhere) {
 					items.push(E('div', {}, [ E('strong', {}, _('Why:') + ' '), matchText(rn.matches[0]) ]));
 					if (rn.matches.length > 1) items.push(E('div', {}, [ E('div', {}, _('Also matched, but checked later - so they lose:')),
 						E('ul', {}, rn.matches.slice(1).map(function(m) { return E('li', {}, matchText(m)); })) ]));
@@ -156,7 +173,7 @@ return baseclass.extend({
 				where.replaceChildren.apply(where, items);
 				acts.replaceChildren(E('h4', {}, _('Change it')), self.actions(r));
 				// does it open: a few seconds, both ways at once
-				if (rn.goes.to == 'block') return;
+				if (rn.goes.to == 'block' || nowhere) return;
 				const both = direct.checked;
 				opens.replaceChildren(E('em', {}, both ? _('Opening it directly and through an exit (up to 15 s)…') : _('Opening it through an exit (up to 15 s)…')));
 				const ex = via.value || (rn.goes.to == 'exit' && rn.goes.exit ? rn.goes.exit.name : '');
