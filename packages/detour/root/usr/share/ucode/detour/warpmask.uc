@@ -14,6 +14,8 @@ import { PERSIST } from 'detour.core';
 
 export const START = { jc: 4, jmin: 40, jmax: 70, i1: 'quic' };
 export const JCS = [ 4, 8, 16, 32, 64 ];
+// the order the amounts of junk are tried in: far apart first, what lies between them last
+const JC_ORDER = [ 4, 16, 64, 8, 32 ];
 export const I1S = [ 'quic', 'dns', 'stun' ];
 // WARP's message format (AmneziaWG options): the same in every variant
 export const FIXED = { awg_s1: '0', awg_s2: '0', awg_h1: '1', awg_h2: '2', awg_h3: '3', awg_h4: '4' };
@@ -26,14 +28,35 @@ export function valid(v) {
 export function same(a, b) { return a.jc == b.jc && a.jmin == b.jmin && a.jmax == b.jmax && a.i1 == b.i1; };
 export function label(v) { return sprintf('Jc %d, I1 %s', v.jc, v.i1); };
 
-// the variants to try after <cur>, in order: more junk with the same I1 first (it decided so far, and the lowest Jc
-// that passes is the one kept), then the other I1 profiles at the current Jc and above
+// the variants to try after <cur>, in order: every I1 profile with little junk first (a provider that cuts one
+// imitation is found out by the next one, not by more junk), then with more. Less junk than now is tried too: the
+// exit may have started from a high Jc
 export function ladder(cur) {
 	const out = [];
-	const add = (v) => { if (!same(v, cur) && !length(filter(out, (x) => same(x, v)))) push(out, v); };
-	for (let j in JCS) if (j > cur.jc) add({ ...cur, jc: j });
-	for (let p in I1S) if (p != cur.i1) for (let j in JCS) if (j >= cur.jc) add({ ...cur, jc: j, i1: p });
+	for (let j in JC_ORDER) for (let p in [ cur.i1, ...filter(I1S, (x) => x != cur.i1) ]) {
+		const v = { ...cur, jc: j, i1: p };
+		if (!same(v, cur)) push(out, v);
+	}
 	return out;
+};
+
+// the I1 profiles that got a part of the way first (score: 2 - an answer, 1 - a handshake), the order kept otherwise
+export function order(list, score) {
+	const of = (v) => score?.[v.i1] ?? 0;
+	return [ ...filter(list, (v) => of(v) >= 2), ...filter(list, (v) => of(v) == 1), ...filter(list, (v) => !of(v)) ];
+};
+
+// the variants with less junk than <cur>, the least first
+export function lower(cur) {
+	return map(filter(JCS, (j) => j < cur.jc), (j) => ({ ...cur, jc: j }));
+};
+
+// how long after a search that found nothing (tune: its state) the next one waits: variants left - it goes on soon
+// when the tunnel is dead; all of them tried - <every>, then twice as long each time, 8 times at most
+export function wait(tune, every, dead) {
+	if (!tune?.failed) return 0;
+	if (tune.left > 0) return dead ? min(120, every) : every;
+	return every * min(8, 1 << min(3, max(0, (tune.rounds ?? 1) - 1)));
 };
 
 // a variant -> the network UCI options (i1: the packet warp-i1 made for its profile)

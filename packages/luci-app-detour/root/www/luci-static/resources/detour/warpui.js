@@ -66,6 +66,8 @@ function maskLine(m) {
 	const v = _('Jc %d, I1 %s').format(m.jc, String(m.i1 || '').toUpperCase());
 	const t = m.tune;
 	return E('p', {}, [ _('Masking: %s, %s.').format(v, m.auto ? _('picked automatically') : _('set by hand')),
+		(m.auto && m.trial) ? E('span', { 'class': 'detour-muted' }, ' ' + _('Changed just now, being checked.')) :
+		(m.auto && t && t.failed && t.left > 0) ? E('span', { 'class': 'detour-bad' }, ' ' + _('It does not get through. Other variants: %d tried, %d left.').format((t.tried || []).length, t.left)) :
 		(m.auto && t && t.failed) ? E('span', { 'class': 'detour-bad' }, ' ' + N_((t.tried || []).length, 'Tried %d other variant %s - none got through.', 'Tried %d other variants %s - none got through.').format((t.tried || []).length, ago(t.failed))) : '' ]);
 }
 function busy(btn, on) { btn.disabled = on; btn.classList.toggle('spinning', on); }
@@ -184,7 +186,7 @@ return baseclass.extend({
 			E('option', { 'value': 'auto' }, _('Pick automatically')),
 			E('option', { 'value': 'quic' }, 'QUIC'), E('option', { 'value': 'dns' }, 'DNS'), E('option', { 'value': 'stun' }, 'STUN') ]);
 		mask.value = mask0;
-		const maskRow = row(_('Masking'), mask, _('Automatically: when WARP stops answering, the router tries more junk packets and other imitation packets (I1: QUIC, DNS, STUN) and keeps the first that gets through. A profile chosen by hand is kept as it is.'));
+		const maskRow = row(_('Masking'), mask, _('Automatically: when WARP stops answering, the router tries other imitation packets (I1: QUIC, DNS, STUN) and more junk packets and keeps the first that gets through. A profile chosen by hand is kept as it is.'));
 		const showMask = function() { maskRow.style.display = proto.value == 'awg' ? '' : 'none'; };
 		proto.addEventListener('change', showMask);
 		showMask();

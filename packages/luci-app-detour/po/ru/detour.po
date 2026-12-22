@@ -125,7 +125,7 @@ msgstr "%d мин %d с"
 msgid "%d min ago"
 msgstr "%d мин назад"
 
-#: root/www/luci-static/resources/view/detour/exits.js:338 root/www/luci-static/resources/view/detour/exits.js:348 root/www/luci-static/resources/view/detour/exits.js:804 root/www/luci-static/resources/view/detour/exits.js:833 root/www/luci-static/resources/view/detour/exits.js:839 root/www/luci-static/resources/view/detour/exits.js:943 root/www/luci-static/resources/view/detour/exits.js:977 root/www/luci-static/resources/view/detour/exits.js:983 root/www/luci-static/resources/detour/probeui.js:89 root/www/luci-static/resources/detour/probeui.js:108 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:128
+#: root/www/luci-static/resources/view/detour/exits.js:338 root/www/luci-static/resources/view/detour/exits.js:348 root/www/luci-static/resources/view/detour/exits.js:804 root/www/luci-static/resources/view/detour/exits.js:833 root/www/luci-static/resources/view/detour/exits.js:839 root/www/luci-static/resources/view/detour/exits.js:943 root/www/luci-static/resources/view/detour/exits.js:977 root/www/luci-static/resources/view/detour/exits.js:983 root/www/luci-static/resources/detour/probeui.js:89 root/www/luci-static/resources/detour/probeui.js:108 root/www/luci-static/resources/detour/warpui.js:58 root/www/luci-static/resources/detour/warpui.js:130
 msgid "%d ms"
 msgstr "%d мс"
 
@@ -271,7 +271,7 @@ msgstr "%s, роутер «%s», Detour %s"
 msgid "%s: %s"
 msgstr "%s: %s"
 
-#: root/www/luci-static/resources/detour/warpui.js:222
+#: root/www/luci-static/resources/detour/warpui.js:224
 msgid "%s: a number from %d to %d"
 msgstr "%s: число от %d до %d"
 
@@ -279,7 +279,7 @@ msgstr "%s: число от %d до %d"
 msgid "%s: the %s package is not installed"
 msgstr "%s: не установлен пакет %s"
 
-#: root/www/luci-static/resources/detour/warpui.js:212
+#: root/www/luci-static/resources/detour/warpui.js:214
 msgid "%s: «%s» is not a code of %d letters"
 msgstr "%s: «%s» — не код из %d букв"
 
@@ -579,7 +579,7 @@ msgstr "Добавить страну"
 msgid "Add to «%s»"
 msgstr "Добавить в «%s»"
 
-#: root/www/luci-static/resources/view/detour/exits.js:1041 root/www/luci-static/resources/detour/warpui.js:119 root/www/luci-static/resources/detour/warpui.js:126
+#: root/www/luci-static/resources/view/detour/exits.js:1041 root/www/luci-static/resources/detour/warpui.js:121 root/www/luci-static/resources/detour/warpui.js:128
 msgid "Address"
 msgstr "Адрес"
 
@@ -595,11 +595,11 @@ msgstr "Адрес файла"
 msgid "Address of your own server"
 msgstr "Адрес своего сервера"
 
-#: root/www/luci-static/resources/view/detour/exits.js:266 root/www/luci-static/resources/detour/warpui.js:201
+#: root/www/luci-static/resources/view/detour/exits.js:266 root/www/luci-static/resources/detour/warpui.js:203
 msgid "Address pool"
 msgstr "Пул адресов"
 
-#: root/www/luci-static/resources/detour/warpui.js:151
+#: root/www/luci-static/resources/detour/warpui.js:153
 msgid "Address pool of «%s»"
 msgstr "Пул адресов «%s»"
 
@@ -739,7 +739,7 @@ msgstr "Для ключей Amnezia vpn:// нужен ucode-mod-zlib."
 msgid "AmneziaWG"
 msgstr "AmneziaWG"
 
-#: root/www/luci-static/resources/detour/warpui.js:178
+#: root/www/luci-static/resources/detour/warpui.js:180
 msgid "AmneziaWG (masking)"
 msgstr "AmneziaWG (маскировка)"
 
@@ -763,7 +763,7 @@ msgstr "AmneziaWG из фида AmneziaWG для OpenWrt"
 msgid "AmneziaWG masking"
 msgstr "Маскировка AmneziaWG"
 
-#: root/www/luci-static/resources/detour/warpui.js:193
+#: root/www/luci-static/resources/detour/warpui.js:195
 msgid "AmneziaWG masks the tunnel when the provider blocks plain WireGuard. The key and the registration stay."
 msgstr "AmneziaWG маскирует туннель, когда провайдер блокирует обычный WireGuard. Ключ и регистрация сохраняются."
 
@@ -875,9 +875,9 @@ msgstr "Автоматически"
 msgid "Automatically: the apps below in turn"
 msgstr "Автоматически: приложения ниже по очереди"
 
-#: root/www/luci-static/resources/detour/warpui.js:187
-msgid "Automatically: when WARP stops answering, the router tries more junk packets and other imitation packets (I1: QUIC, DNS, STUN) and keeps the first that gets through. A profile chosen by hand is kept as it is."
-msgstr "Автоматически: когда WARP перестаёт отвечать, роутер пробует больше мусорных пакетов и другие пакеты-имитации (I1: QUIC, DNS, STUN) и оставляет первый прошедший вариант. Профиль, выбранный вручную, не меняется."
+#: root/www/luci-static/resources/detour/warpui.js:189
+msgid "Automatically: when WARP stops answering, the router tries other imitation packets (I1: QUIC, DNS, STUN) and more junk packets and keeps the first that gets through. A profile chosen by hand is kept as it is."
+msgstr "Автоматически: если WARP перестал отвечать, роутер пробует другие пакеты-имитации (I1: QUIC, DNS, STUN) и больше мусорных пакетов и оставляет первый вариант, который прошёл. Профиль, выбранный вручную, не меняется."
 
 #: root/www/luci-static/resources/view/detour/system.js:183
 msgid "Available"
@@ -1039,6 +1039,10 @@ msgstr "Изменить"
 msgid "Change only when another program uses the same bits: pbr (0x00ff0000) or mwan3 (0x3f00) - a message on the Overview says so. For example 0x0ffff000."
 msgstr "Меняйте, только если те же биты использует другая программа: pbr (0x00ff0000) или mwan3 (0x3f00) — об этом скажет сообщение на «Обзоре». Например, 0x0ffff000."
 
+#: root/www/luci-static/resources/detour/warpui.js:69
+msgid "Changed just now, being checked."
+msgstr "Только что изменена, проверяется."
+
 #: root/www/luci-static/resources/view/detour/policies.js:172 root/www/luci-static/resources/view/detour/policy.js:77
 msgid "Changes not saved"
 msgstr "Есть несохранённые изменения"
@@ -1067,7 +1071,7 @@ msgstr "Работающий выход без трафика проверять
 msgid "Check again"
 msgstr "Проверить снова"
 
-#: root/www/luci-static/resources/detour/warpui.js:204 root/www/luci-static/resources/detour/warpui.js:240
+#: root/www/luci-static/resources/detour/warpui.js:206 root/www/luci-static/resources/detour/warpui.js:242
 msgid "Check every, min"
 msgstr "Проверять каждые, мин"
 
@@ -1079,7 +1083,7 @@ msgstr "Проверять каждые, с"
 msgid "Check exits every (s)"
 msgstr "Проверять выходы каждые (с)"
 
-#: root/www/luci-static/resources/detour/warpui.js:119 root/www/luci-static/resources/detour/warpui.js:130
+#: root/www/luci-static/resources/detour/warpui.js:121 root/www/luci-static/resources/detour/warpui.js:132
 msgid "Checked"
 msgstr "Проверен"
 
@@ -1099,7 +1103,7 @@ msgstr "Проверяется позже"
 msgid "Checked: its server answers through it."
 msgstr "Проверено: его сервер отвечает через этот выход."
 
-#: root/www/luci-static/resources/detour/warpui.js:142
+#: root/www/luci-static/resources/detour/warpui.js:144
 msgid "Checking and scanning now (up to a few minutes)…"
 msgstr "Идёт проверка и сканирование (до нескольких минут)…"
 
@@ -1159,7 +1163,7 @@ msgstr "Ключ client random"
 msgid "Client random prefix"
 msgstr "Префикс client random"
 
-#: root/www/luci-static/resources/view/detour/devices.js:207 root/www/luci-static/resources/view/detour/exits.js:410 root/www/luci-static/resources/view/detour/exits.js:1146 root/www/luci-static/resources/view/detour/settings.js:368 root/www/luci-static/resources/detour/listsui.js:295 root/www/luci-static/resources/detour/pkg.js:170 root/www/luci-static/resources/detour/warpui.js:152 root/www/luci-static/resources/detour/wizard.js:116
+#: root/www/luci-static/resources/view/detour/devices.js:207 root/www/luci-static/resources/view/detour/exits.js:410 root/www/luci-static/resources/view/detour/exits.js:1146 root/www/luci-static/resources/view/detour/settings.js:368 root/www/luci-static/resources/detour/listsui.js:295 root/www/luci-static/resources/detour/pkg.js:170 root/www/luci-static/resources/detour/warpui.js:154 root/www/luci-static/resources/detour/wizard.js:116
 msgid "Close"
 msgstr "Закрыть"
 
@@ -1195,7 +1199,7 @@ msgstr "Точка Cloudflare, на которую приходит туннел
 msgid "Cloudflare point: %s"
 msgstr "Точка Cloudflare: %s"
 
-#: root/www/luci-static/resources/detour/warpui.js:195
+#: root/www/luci-static/resources/detour/warpui.js:197
 msgid "Cloudflare points"
 msgstr "Точки Cloudflare"
 
@@ -1299,7 +1303,7 @@ msgstr "Считается с %s."
 msgid "Countries"
 msgstr "Страны"
 
-#: root/www/luci-static/resources/detour/warpui.js:199
+#: root/www/luci-static/resources/detour/warpui.js:201
 msgid "Countries of the points. Empty: any."
 msgstr "Страны точек. Пусто — любые."
 
@@ -1319,7 +1323,7 @@ msgstr "Создать"
 msgid "Create a bot with @BotFather, paste its token, write /start to the bot and put your chat id below."
 msgstr "Создайте бота у @BotFather, вставьте его токен, напишите боту /start и укажите ниже id чата."
 
-#: root/www/luci-static/resources/detour/warpui.js:198
+#: root/www/luci-static/resources/detour/warpui.js:200
 msgid "DME by default. Empty: no point is excluded."
 msgstr "По умолчанию DME. Пусто — не исключать ни одну."
 
@@ -1591,7 +1595,7 @@ msgstr "Изменить"
 msgid "Edit as text"
 msgstr "Редактировать текстом"
 
-#: root/www/luci-static/resources/detour/warpui.js:197
+#: root/www/luci-static/resources/detour/warpui.js:199
 msgid "Empty: any point that is not excluded."
 msgstr "Пусто — любая неисключённая точка."
 
@@ -1679,11 +1683,11 @@ msgstr "Всё остальное"
 msgid "Everything goes directly through your provider: no policy, no exit, no blocking."
 msgstr "Всё идёт напрямую через провайдера: без политик, выходов и блокировок."
 
-#: root/www/luci-static/resources/detour/warpui.js:200 root/www/luci-static/resources/detour/warpui.js:230
+#: root/www/luci-static/resources/detour/warpui.js:202 root/www/luci-static/resources/detour/warpui.js:232
 msgid "Exclude countries"
 msgstr "Исключить страны"
 
-#: root/www/luci-static/resources/detour/warpui.js:198 root/www/luci-static/resources/detour/warpui.js:229
+#: root/www/luci-static/resources/detour/warpui.js:200 root/www/luci-static/resources/detour/warpui.js:231
 msgid "Exclude points"
 msgstr "Исключить точки"
 
@@ -1755,7 +1759,7 @@ msgstr "Неудачных проверок до переключения"
 msgid "Failed: see the log."
 msgstr "Не получилось: см. журнал."
 
-#: root/www/luci-static/resources/detour/warpui.js:203
+#: root/www/luci-static/resources/detour/warpui.js:205
 msgid "Fewer working addresses than this: the pool is refilled at the next check."
 msgstr "Если рабочих адресов меньше — пул пополняется при следующей проверке."
 
@@ -1763,7 +1767,7 @@ msgstr "Если рабочих адресов меньше — пул попо�
 msgid "Files in /tmp"
 msgstr "Файлы в /tmp"
 
-#: root/www/luci-static/resources/detour/warpui.js:136
+#: root/www/luci-static/resources/detour/warpui.js:138
 msgid "Filters: %s."
 msgstr "Фильтры: %s."
 
@@ -1927,11 +1931,11 @@ msgstr "Имя сервера"
 msgid "How it went"
 msgstr "Как шло"
 
-#: root/www/luci-static/resources/detour/warpui.js:207
+#: root/www/luci-static/resources/detour/warpui.js:209
 msgid "How long one check with a scan may take (20-900)."
 msgstr "Сколько может длиться одна проверка со сканированием (20–900)."
 
-#: root/www/luci-static/resources/detour/warpui.js:202
+#: root/www/luci-static/resources/detour/warpui.js:204
 msgid "How many checked addresses to keep for a quick move (1-20)."
 msgstr "Сколько проверенных адресов держать для быстрого перехода (1–20)."
 
@@ -1955,11 +1959,11 @@ msgstr "Как часто группа проверяет каждого уча�
 msgid "How often the group checks each member (10…600). The engine leaves a dead member at its next check: shorter - faster, but more requests through every member."
 msgstr "Как часто группа проверяет каждого участника (10…600). Движок уходит с неработающего участника при следующей проверке: чем короче интервал, тем быстрее, но тем больше запросов через каждого участника."
 
-#: root/www/luci-static/resources/detour/warpui.js:204
+#: root/www/luci-static/resources/detour/warpui.js:206
 msgid "How often the point of the tunnel is checked. A tunnel that stops is checked at once. 0: never."
 msgstr "Как часто проверять точку туннеля. Переставший отвечать туннель проверяется сразу. 0 — никогда."
 
-#: root/www/luci-static/resources/detour/warpui.js:205
+#: root/www/luci-static/resources/detour/warpui.js:207
 msgid "How often the pool is rechecked and refreshed with new addresses."
 msgstr "Как часто перепроверять пул и пополнять его новыми адресами."
 
@@ -2154,6 +2158,10 @@ msgstr "Он подключается к своему серверу через 
 #: root/www/luci-static/resources/view/detour/exits.js:370
 msgid "It did not help: put back as it was."
 msgstr "Не помогло: возвращено как было."
+
+#: root/www/luci-static/resources/detour/warpui.js:70
+msgid "It does not get through. Other variants: %d tried, %d left."
+msgstr "Она не проходит. Другие варианты: проверено %d, осталось %d."
 
 #: root/www/luci-static/resources/detour/sitecheckui.js:92
 msgid "It does not open through the VPN: the trouble may be the site itself or this exit."
@@ -2374,7 +2382,7 @@ msgstr "Осталось мало памяти: %s"
 msgid "Little space is left: %s. Installing or updating a component may fail, and a full flash can stop the router from saving its settings. Remove what is not used, or move the overlay to a USB drive (extroot)."
 msgstr "Места осталось мало: %s. Установка или обновление компонента может не пройти, а на переполненной флеш-памяти роутер не сможет сохранять настройки. Удалите неиспользуемое или перенесите overlay на USB-накопитель (extroot)."
 
-#: root/www/luci-static/resources/view/detour/connections.js:156 root/www/luci-static/resources/view/detour/exits.js:408 root/www/luci-static/resources/view/detour/exits.js:488 root/www/luci-static/resources/view/detour/exits.js:490 root/www/luci-static/resources/view/detour/overview.js:384 root/www/luci-static/resources/detour/listsui.js:243 root/www/luci-static/resources/detour/probeui.js:77 root/www/luci-static/resources/detour/warpui.js:92
+#: root/www/luci-static/resources/view/detour/connections.js:156 root/www/luci-static/resources/view/detour/exits.js:408 root/www/luci-static/resources/view/detour/exits.js:488 root/www/luci-static/resources/view/detour/exits.js:490 root/www/luci-static/resources/view/detour/overview.js:384 root/www/luci-static/resources/detour/listsui.js:243 root/www/luci-static/resources/detour/probeui.js:77 root/www/luci-static/resources/detour/warpui.js:94
 msgid "Loading…"
 msgstr "Загрузка…"
 
@@ -2398,7 +2406,7 @@ msgstr "Должен выглядеть как 123456:ABC… от @BotFather"
 msgid "Looks like tk_…"
 msgstr "Должен выглядеть как tk_…"
 
-#: root/www/luci-static/resources/detour/warpui.js:119 root/www/luci-static/resources/detour/warpui.js:129
+#: root/www/luci-static/resources/detour/warpui.js:121 root/www/luci-static/resources/detour/warpui.js:131
 msgid "Loss"
 msgstr "Потери"
 
@@ -2430,7 +2438,7 @@ msgstr "Создать группу"
 msgid "Makes the tunnel look unlike WireGuard so the provider does not cut it. The values must match the server (your VPN provider gives them in the config)."
 msgstr "Делает туннель непохожим на WireGuard, чтобы провайдер его не резал. Значения должны совпадать с сервером (их даёт VPN-провайдер в конфиге)."
 
-#: root/www/luci-static/resources/detour/warpui.js:187
+#: root/www/luci-static/resources/detour/warpui.js:189
 msgid "Masking"
 msgstr "Маскировка"
 
@@ -2638,7 +2646,7 @@ msgstr "VPN-политик пока нет: создайте её на стра�
 msgid "No address"
 msgstr "Нет адреса"
 
-#: root/www/luci-static/resources/view/detour/connections.js:199 root/www/luci-static/resources/view/detour/exits.js:135 root/www/luci-static/resources/view/detour/exits.js:239 root/www/luci-static/resources/view/detour/exits.js:254 root/www/luci-static/resources/view/detour/exits.js:370 root/www/luci-static/resources/view/detour/exits.js:398 root/www/luci-static/resources/view/detour/exits.js:412 root/www/luci-static/resources/view/detour/exits.js:451 root/www/luci-static/resources/view/detour/exits.js:495 root/www/luci-static/resources/view/detour/exits.js:537 root/www/luci-static/resources/view/detour/exits.js:684 root/www/luci-static/resources/view/detour/exits.js:712 root/www/luci-static/resources/view/detour/exits.js:738 root/www/luci-static/resources/view/detour/exits.js:752 root/www/luci-static/resources/view/detour/exits.js:779 root/www/luci-static/resources/view/detour/exits.js:849 root/www/luci-static/resources/view/detour/exits.js:929 root/www/luci-static/resources/view/detour/exits.js:992 root/www/luci-static/resources/view/detour/exits.js:1006 root/www/luci-static/resources/view/detour/exits.js:1143 root/www/luci-static/resources/view/detour/exits.js:1241 root/www/luci-static/resources/view/detour/exits.js:1272 root/www/luci-static/resources/view/detour/exits.js:1323 root/www/luci-static/resources/view/detour/settings.js:336 root/www/luci-static/resources/view/detour/settings.js:346 root/www/luci-static/resources/view/detour/settings.js:363 root/www/luci-static/resources/detour/addexit.js:84 root/www/luci-static/resources/detour/addexit.js:207 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:158 root/www/luci-static/resources/detour/sitecheckui.js:141 root/www/luci-static/resources/detour/sitecheckui.js:164 root/www/luci-static/resources/detour/warpui.js:98 root/www/luci-static/resources/detour/warpui.js:106 root/www/luci-static/resources/detour/warpui.js:112 root/www/luci-static/resources/detour/warpui.js:253 root/www/luci-static/resources/detour/wizard.js:229 root/www/luci-static/resources/detour/wizard.js:361 root/www/luci-static/resources/detour/wizard.js:372
+#: root/www/luci-static/resources/view/detour/connections.js:199 root/www/luci-static/resources/view/detour/exits.js:135 root/www/luci-static/resources/view/detour/exits.js:239 root/www/luci-static/resources/view/detour/exits.js:254 root/www/luci-static/resources/view/detour/exits.js:370 root/www/luci-static/resources/view/detour/exits.js:398 root/www/luci-static/resources/view/detour/exits.js:412 root/www/luci-static/resources/view/detour/exits.js:451 root/www/luci-static/resources/view/detour/exits.js:495 root/www/luci-static/resources/view/detour/exits.js:537 root/www/luci-static/resources/view/detour/exits.js:684 root/www/luci-static/resources/view/detour/exits.js:712 root/www/luci-static/resources/view/detour/exits.js:738 root/www/luci-static/resources/view/detour/exits.js:752 root/www/luci-static/resources/view/detour/exits.js:779 root/www/luci-static/resources/view/detour/exits.js:849 root/www/luci-static/resources/view/detour/exits.js:929 root/www/luci-static/resources/view/detour/exits.js:992 root/www/luci-static/resources/view/detour/exits.js:1006 root/www/luci-static/resources/view/detour/exits.js:1143 root/www/luci-static/resources/view/detour/exits.js:1241 root/www/luci-static/resources/view/detour/exits.js:1272 root/www/luci-static/resources/view/detour/exits.js:1323 root/www/luci-static/resources/view/detour/settings.js:336 root/www/luci-static/resources/view/detour/settings.js:346 root/www/luci-static/resources/view/detour/settings.js:363 root/www/luci-static/resources/detour/addexit.js:84 root/www/luci-static/resources/detour/addexit.js:207 root/www/luci-static/resources/detour/backupui.js:121 root/www/luci-static/resources/detour/backupui.js:149 root/www/luci-static/resources/detour/backupui.js:222 root/www/luci-static/resources/detour/pkg.js:158 root/www/luci-static/resources/detour/sitecheckui.js:141 root/www/luci-static/resources/detour/sitecheckui.js:164 root/www/luci-static/resources/detour/warpui.js:100 root/www/luci-static/resources/detour/warpui.js:108 root/www/luci-static/resources/detour/warpui.js:114 root/www/luci-static/resources/detour/warpui.js:255 root/www/luci-static/resources/detour/wizard.js:229 root/www/luci-static/resources/detour/wizard.js:361 root/www/luci-static/resources/detour/wizard.js:372
 msgid "No answer from the router"
 msgstr "Роутер не ответил"
 
@@ -2710,7 +2718,7 @@ msgstr "У этого устройства неудачных соединени
 msgid "No failed connections."
 msgstr "Неудачных соединений нет."
 
-#: root/www/luci-static/resources/detour/warpui.js:136
+#: root/www/luci-static/resources/detour/warpui.js:138
 msgid "No filters: any point."
 msgstr "Фильтров нет: любая точка."
 
@@ -2938,7 +2946,7 @@ msgstr "Сейчас через %s (закреплён)"
 msgid "Now: %s"
 msgstr "Сейчас: %s"
 
-#: root/www/luci-static/resources/detour/warpui.js:135
+#: root/www/luci-static/resources/detour/warpui.js:137
 msgid "Now: %s, point %s."
 msgstr "Сейчас: %s, точка %s."
 
@@ -3046,11 +3054,11 @@ msgstr "Используются только первые %d из них — э
 msgid "Only the tools come from there: the kernel module kmod-amneziawg must come from the firmware or from the AmneziaWG feed for OpenWrt."
 msgstr "Оттуда ставятся только утилиты: модуль ядра kmod-amneziawg должен прийти из прошивки или из фида AmneziaWG для OpenWrt."
 
-#: root/www/luci-static/resources/view/detour/exits.js:1101 root/www/luci-static/resources/detour/warpui.js:199 root/www/luci-static/resources/detour/warpui.js:230
+#: root/www/luci-static/resources/view/detour/exits.js:1101 root/www/luci-static/resources/detour/warpui.js:201 root/www/luci-static/resources/detour/warpui.js:232
 msgid "Only these countries"
 msgstr "Только эти страны"
 
-#: root/www/luci-static/resources/detour/warpui.js:197 root/www/luci-static/resources/detour/warpui.js:229
+#: root/www/luci-static/resources/detour/warpui.js:199 root/www/luci-static/resources/detour/warpui.js:231
 msgid "Only these points"
 msgstr "Только эти точки"
 
@@ -3166,7 +3174,7 @@ msgstr "Пауза до %s: реклама не блокируется."
 msgid "Period"
 msgstr "Период"
 
-#: root/www/luci-static/resources/detour/warpui.js:184
+#: root/www/luci-static/resources/detour/warpui.js:186
 msgid "Pick automatically"
 msgstr "Подбирать автоматически"
 
@@ -3174,7 +3182,7 @@ msgstr "Подбирать автоматически"
 msgid "Pin"
 msgstr "Закрепить"
 
-#: root/www/luci-static/resources/detour/warpui.js:119 root/www/luci-static/resources/detour/warpui.js:128
+#: root/www/luci-static/resources/detour/warpui.js:121 root/www/luci-static/resources/detour/warpui.js:130
 msgid "Ping"
 msgstr "Пинг"
 
@@ -3186,11 +3194,11 @@ msgstr "Обычный DNS внутри туннеля: шифрует сам т
 msgid "Plain DNS, once a start: only to find the addresses of the encrypted servers."
 msgstr "Обычный DNS, один раз при запуске: только чтобы найти адреса шифрованных серверов."
 
-#: root/www/luci-static/resources/detour/warpui.js:119 root/www/luci-static/resources/detour/warpui.js:127
+#: root/www/luci-static/resources/detour/warpui.js:121 root/www/luci-static/resources/detour/warpui.js:129
 msgid "Point"
 msgstr "Точка"
 
-#: root/www/luci-static/resources/detour/warpui.js:77 root/www/luci-static/resources/detour/warpui.js:82
+#: root/www/luci-static/resources/detour/warpui.js:79 root/www/luci-static/resources/detour/warpui.js:84
 msgid "Point %s"
 msgstr "Точка %s"
 
@@ -3258,18 +3266,18 @@ msgstr "Политика «%s» создана"
 msgid "Policy «%s» extended"
 msgstr "Политика «%s» дополнена"
 
-#: root/www/luci-static/resources/detour/warpui.js:202 root/www/luci-static/resources/detour/warpui.js:238
+#: root/www/luci-static/resources/detour/warpui.js:204 root/www/luci-static/resources/detour/warpui.js:240
 msgid "Pool size"
 msgstr "Размер пула"
 
-#: root/www/luci-static/resources/detour/warpui.js:83
+#: root/www/luci-static/resources/detour/warpui.js:85
 msgid "Pool: %d address to move to"
 msgid_plural "Pool: %d addresses to move to"
 msgstr[0] "Пул: %d адрес для перехода"
 msgstr[1] "Пул: %d адреса для перехода"
 msgstr[2] "Пул: %d адресов для перехода"
 
-#: root/www/luci-static/resources/detour/warpui.js:83
+#: root/www/luci-static/resources/detour/warpui.js:85
 msgid "Pool: empty"
 msgstr "Пул: пуст"
 
@@ -3289,11 +3297,11 @@ msgstr "Диапазон портов"
 msgid "Ports"
 msgstr "Порты"
 
-#: root/www/luci-static/resources/detour/warpui.js:206
+#: root/www/luci-static/resources/detour/warpui.js:208
 msgid "Ports to try"
 msgstr "Порты для перебора"
 
-#: root/www/luci-static/resources/detour/warpui.js:243
+#: root/www/luci-static/resources/detour/warpui.js:245
 msgid "Ports to try: «%s» is not a port"
 msgstr "Порты для перебора: «%s» — не порт"
 
@@ -3317,7 +3325,7 @@ msgstr "Процессор"
 msgid "Protection"
 msgstr "Защита"
 
-#: root/www/luci-static/resources/view/detour/exits.js:95 root/www/luci-static/resources/view/detour/exits.js:1040 root/www/luci-static/resources/view/detour/settings.js:243 root/www/luci-static/resources/detour/addexit.js:216 root/www/luci-static/resources/detour/outform.js:63 root/www/luci-static/resources/detour/warpui.js:192 root/www/luci-static/resources/detour/warpui.js:193
+#: root/www/luci-static/resources/view/detour/exits.js:95 root/www/luci-static/resources/view/detour/exits.js:1040 root/www/luci-static/resources/view/detour/settings.js:243 root/www/luci-static/resources/detour/addexit.js:216 root/www/luci-static/resources/detour/outform.js:63 root/www/luci-static/resources/detour/warpui.js:194 root/www/luci-static/resources/detour/warpui.js:195
 msgid "Protocol"
 msgstr "Протокол"
 
@@ -3401,7 +3409,7 @@ msgstr "Распознать"
 msgid "Recommended"
 msgstr "Рекомендуется"
 
-#: root/www/luci-static/resources/detour/warpui.js:203 root/www/luci-static/resources/detour/warpui.js:239
+#: root/www/luci-static/resources/detour/warpui.js:205 root/www/luci-static/resources/detour/warpui.js:241
 msgid "Refill below"
 msgstr "Пополнять, если меньше"
 
@@ -3445,7 +3453,7 @@ msgstr "Удалить выход WARP %s и его регистрацию?"
 msgid "Remove from the list"
 msgstr "Убрать из списка"
 
-#: root/www/luci-static/resources/detour/warpui.js:124
+#: root/www/luci-static/resources/detour/warpui.js:126
 msgid "Remove from the pool"
 msgstr "Убрать из пула"
 
@@ -3501,7 +3509,7 @@ msgstr "Заблокировано запросов: по дням"
 msgid "Requests blocked: by the hour, today"
 msgstr "Заблокировано запросов: по часам за сегодня"
 
-#: root/www/luci-static/resources/detour/warpui.js:205 root/www/luci-static/resources/detour/warpui.js:241
+#: root/www/luci-static/resources/detour/warpui.js:207 root/www/luci-static/resources/detour/warpui.js:243
 msgid "Rescan every, h"
 msgstr "Пересканировать каждые, ч"
 
@@ -3641,11 +3649,11 @@ msgstr "Сохранено. Закреплённый выход вступит �
 msgid "Saved: %s (%s)."
 msgstr "Сохранено: %s (%s)."
 
-#: root/www/luci-static/resources/detour/warpui.js:102
+#: root/www/luci-static/resources/detour/warpui.js:104
 msgid "Scan now"
 msgstr "Сканировать сейчас"
 
-#: root/www/luci-static/resources/detour/warpui.js:207 root/www/luci-static/resources/detour/warpui.js:245
+#: root/www/luci-static/resources/detour/warpui.js:209 root/www/luci-static/resources/detour/warpui.js:247
 msgid "Scan time, s"
 msgstr "Время сканирования, с"
 
@@ -4385,7 +4393,7 @@ msgstr "Сайт есть в политике %s, но его адреса не�
 msgid "The policy is switched off"
 msgstr "Политика выключена"
 
-#: root/www/luci-static/resources/detour/warpui.js:138
+#: root/www/luci-static/resources/detour/warpui.js:140
 msgid "The pool is empty: no address that passes the filters was found yet."
 msgstr "Пул пуст: адрес, проходящий фильтры, пока не найден."
 
@@ -4865,7 +4873,7 @@ msgstr "Трафик: %s из %s ГБ"
 msgid "Transport"
 msgstr "Транспорт"
 
-#: root/www/luci-static/resources/detour/warpui.js:69
+#: root/www/luci-static/resources/detour/warpui.js:71
 msgid "Tried %d other variant %s - none got through."
 msgid_plural "Tried %d other variants %s - none got through."
 msgstr[0] "Опробован %d другой вариант %s - ни один не прошёл."
@@ -4924,7 +4932,7 @@ msgstr "Двухбуквенные коды через запятую. Стра�
 msgid "Type of policy"
 msgstr "Тип политики"
 
-#: root/www/luci-static/resources/detour/warpui.js:206
+#: root/www/luci-static/resources/detour/warpui.js:208
 msgid "UDP ports of WARP the scanner tries. Empty: the usual list."
 msgstr "UDP-порты WARP, которые пробует сканер. Пусто — обычный список."
 
@@ -5000,7 +5008,7 @@ msgstr "Отдано"
 msgid "Uploading"
 msgstr "Загрузка"
 
-#: root/www/luci-static/resources/detour/warpui.js:122
+#: root/www/luci-static/resources/detour/warpui.js:124
 msgid "Use"
 msgstr "Использовать"
 
@@ -5104,7 +5112,7 @@ msgstr "WARP %s: пул адресов проверен — опробовано
 msgid "WARP exit %s registered (address %s, server %s)."
 msgstr "Выход WARP %s зарегистрирован (адрес %s, сервер %s)."
 
-#: root/www/luci-static/resources/detour/warpui.js:142
+#: root/www/luci-static/resources/detour/warpui.js:144
 msgid "Waiting for another WARP exit's check…"
 msgstr "Ждёт окончания проверки другого WARP-выхода…"
 
@@ -5220,7 +5228,7 @@ msgstr "Когда откажут все выходы этой политики,
 msgid "When plain WARP is blocked by the provider. Needs the AmneziaWG kernel module and openssl-util."
 msgstr "Когда провайдер блокирует обычный WARP. Нужны модуль ядра AmneziaWG и openssl-util."
 
-#: root/www/luci-static/resources/detour/warpui.js:141
+#: root/www/luci-static/resources/detour/warpui.js:143
 msgid "When the point is wrong or the tunnel stops, Detour moves to the best address of the pool (a few seconds). The pool is refilled through a second tunnel with the same key - the working one is not interrupted. Last scan: %s."
 msgstr "Когда точка не подходит или туннель перестал работать, Detour переходит на лучший адрес пула (несколько секунд). Пул пополняется через второй туннель с тем же ключом — рабочий не прерывается. Последнее сканирование: %s."
 
@@ -5232,7 +5240,7 @@ msgstr "Откуда брать VPN"
 msgid "Where it goes:"
 msgstr "Куда пойдёт:"
 
-#: root/www/luci-static/resources/detour/warpui.js:196
+#: root/www/luci-static/resources/detour/warpui.js:198
 msgid "Where the WARP tunnel lands decides what it can open: the Moscow point DME filters sites. Points are airport codes (HEL - Helsinki, ARN - Stockholm, WAW - Warsaw), countries are two-letter codes."
 msgstr "От точки, куда попадает туннель WARP, зависит, что через него открывается: московская точка DME фильтрует сайты. Точки — коды аэропортов (HEL — Хельсинки, ARN — Стокгольм, WAW — Варшава), страны — двухбуквенные коды."
 
@@ -5628,7 +5636,7 @@ msgstr "проверить через провайдера"
 msgid "checked after saving"
 msgstr "проверится после сохранения"
 
-#: root/www/luci-static/resources/detour/warpui.js:85
+#: root/www/luci-static/resources/detour/warpui.js:87
 msgid "checking now…"
 msgstr "идёт проверка…"
 
@@ -5692,7 +5700,7 @@ msgstr "только состояние устройства"
 msgid "devices that go to the internet past the router (mobile network, their own VPN)."
 msgstr "устройства, которые идут в интернет мимо роутера (мобильная сеть, свой VPN)."
 
-#: root/www/luci-static/resources/detour/warpui.js:130
+#: root/www/luci-static/resources/detour/warpui.js:132
 msgid "did not answer"
 msgstr "не ответил"
 
@@ -5968,7 +5976,7 @@ msgstr "только что"
 msgid "kbit/s"
 msgstr "кбит/с"
 
-#: root/www/luci-static/resources/detour/warpui.js:183
+#: root/www/luci-static/resources/detour/warpui.js:185
 msgid "keep the current one"
 msgstr "оставить текущий"
 
@@ -6232,7 +6240,7 @@ msgstr "пока ничего"
 msgid "notifications (%s)"
 msgstr "уведомления (%s)"
 
-#: root/www/luci-static/resources/view/detour/exits.js:839 root/www/luci-static/resources/view/detour/exits.js:983 root/www/luci-static/resources/view/detour/policy.js:194 root/www/luci-static/resources/detour/warpui.js:126
+#: root/www/luci-static/resources/view/detour/exits.js:839 root/www/luci-static/resources/view/detour/exits.js:983 root/www/luci-static/resources/view/detour/policy.js:194 root/www/luci-static/resources/detour/warpui.js:128
 msgid "now"
 msgstr "сейчас"
 
@@ -6280,7 +6288,7 @@ msgstr "всего записей: %d (минимум %d)"
 msgid "only %s"
 msgstr "только %s"
 
-#: root/www/luci-static/resources/detour/warpui.js:117
+#: root/www/luci-static/resources/detour/warpui.js:119
 msgid "only countries %s"
 msgstr "только страны %s"
 
@@ -6288,7 +6296,7 @@ msgstr "только страны %s"
 msgid "only in the automatic mode"
 msgstr "только в режиме «Автоматически»"
 
-#: root/www/luci-static/resources/detour/warpui.js:115
+#: root/www/luci-static/resources/detour/warpui.js:117
 msgid "only points %s"
 msgstr "только точки %s"
 
@@ -6436,7 +6444,7 @@ msgstr "работает на Xray, а группа на sing-box"
 msgid "runs on sing-box, the group on Xray"
 msgstr "работает на sing-box, а группа на Xray"
 
-#: root/www/luci-static/resources/detour/warpui.js:84
+#: root/www/luci-static/resources/detour/warpui.js:86
 msgid "scanned %s"
 msgstr "сканирование %s"
 
@@ -6915,11 +6923,11 @@ msgstr "по кабелю"
 msgid "without a chain"
 msgstr "без цепочки"
 
-#: root/www/luci-static/resources/detour/warpui.js:118
+#: root/www/luci-static/resources/detour/warpui.js:120
 msgid "without countries %s"
 msgstr "без стран %s"
 
-#: root/www/luci-static/resources/detour/warpui.js:116
+#: root/www/luci-static/resources/detour/warpui.js:118
 msgid "without points %s"
 msgstr "без точек %s"
 

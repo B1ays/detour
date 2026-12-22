@@ -54,6 +54,7 @@ export function settings_of(e, m) {
 		hosts: as_list(m.warp_hosts),
 		meta: m.warp_meta ?? 'https://speed.cloudflare.com/meta',
 		trace: m.warp_trace ?? 'https://1.1.1.1/cdn-cgi/trace',
+		data: m.warp_data ?? 'https://speed.cloudflare.com/__down?bytes=200000',
 		ping: m.warp_ping ?? '1.1.1.1',
 	};
 };

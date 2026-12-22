@@ -1945,6 +1945,7 @@ const warp_last = {}, warp_queue = {};
 // a run that found nothing working (WARP down, or nothing passes the filters): the next one for a stopped exit waits
 // 2, 4, 8 ... min (up to the exit's warp_check) - not a scan after a scan for as long as WARP is away
 const warp_back = {};
+const warp_soon = {};   // the time a run asked to be repeated at (a masking on trial, a search for one under way)
 const W = {};   // W.check: warp_done (above it) starts the next run
 function warp_done(e, code) {
 	warp_busy = null;
@@ -1953,6 +1954,11 @@ function warp_done(e, code) {
 	core.vlog('warp', sprintf('%s: check -> %s', e.name, r ? sprintf('%J', { ...r, results: null }) : 'no answer, code ' + code));
 	const good = r && !r.error && !r.note && !r.outage && r.colo;
 	warp_back[e.name] = good ? 0 : min(max(120, (warp_back[e.name] ?? 60) * 2), 3600);
+	if (r?.soon > 0) warp_soon[e.name] = time() + r.soon;
+	if (r?.held) ev(sprintf('WARP %s: masking %s holds', e.name, r.held));
+	if (r?.not_held) ev(sprintf('WARP %s: masking %s stopped working soon, looking on', e.name, r.not_held));
+	if (r?.reverted) ev(sprintf('WARP %s: less junk was not enough, masking %s again', e.name, r.reverted));
+	if (r?.relax?.to) ev(sprintf('WARP %s: less junk is enough, masking %s -> %s', e.name, r.relax.from, r.relax.to));
 	if (r?.moved) {
 		ev(sprintf('WARP %s moved to %s (colo %s, was %s)', e.name, r.endpoint, r.colo, r.from ?? '?'));
 		tell('switch', 'warp:' + e.name, sprintf(_('WARP %s moved to the Cloudflare point %s (it was %s)'), watch.q(e.label ?? e.name), r.colo, r.from ?? _('no answer')));
@@ -1961,7 +1967,7 @@ function warp_done(e, code) {
 		ev(sprintf('WARP %s: masking %s -> %s (%d variants tried)', e.name, r.mask.from, r.mask.to, r.mask.tried ?? 0));
 		tell('switch', 'warpmask:' + e.name, sprintf(_('WARP %s: the provider stopped letting the masking %s through, picked %s'), watch.q(e.label ?? e.name), r.mask.from, r.mask.to));
 	}
-	else if (r?.mask) ev(sprintf('WARP %s: masking %s - %s', e.name, r.mask.from ?? '?', r.mask.error ?? sprintf('%d variants tried, none passed', r.mask.tried ?? 0)));
+	else if (r?.mask) ev(sprintf('WARP %s: masking %s - %s', e.name, r.mask.from ?? '?', r.mask.error ?? sprintf('%d variants tried, none passed%s', r.mask.tried ?? 0, r.mask.left ? sprintf(', %d left', r.mask.left) : '')));
 	if (r?.note) ev(sprintf('WARP %s: %s', e.name, r.note));
 	if (r?.scan_ran) ev(sprintf('WARP %s: pool scan, %d tried, %d added, %d dropped, %d in the pool', e.name, r.scanned, r.added ?? 0, r.dropped ?? 0, r.pool ?? 0));
 	if (r?.outage) ev(sprintf('WARP %s: no address answered - WARP seems unreachable, the pool is kept', e.name));
@@ -1984,12 +1990,13 @@ function warp_check() {
 			if (every <= 0 || time() - t0 < 120) continue;
 			const last = warp_last[e.name] ?? 0;
 			const wait = min(max(60, warp_back[e.name] ?? 0), every);
-			const due = (time() - last >= every) || (!healthy(e) && health[e.name]?.seen && time() - last >= wait);
+			const due = (time() - last >= every) || (warp_soon[e.name] && time() >= warp_soon[e.name]) || (!healthy(e) && health[e.name]?.seen && time() - last >= wait);
 			if (!due) continue;
 			args = [];
 		}
 		warp_busy = e.name;
 		warp_last[e.name] = time();
+		delete warp_soon[e.name];
 		// its answer is the file below; what it prints would go to the syslog through procd
 		const cmd = 'exec /usr/sbin/detour warp-pick ' + join(' ', map([ e.name, '--now', ...args ], (a) => core.shq(a))) + ' >/dev/null 2>&1';
 		loop.process('/bin/sh', [ '-c', cmd ], {}, (code) => warp_done(e, code));
