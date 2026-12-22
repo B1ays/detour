@@ -44,6 +44,7 @@ function live_of(name) {
 		name, iface, dev: e.device ?? iface, peer_sec: peer['.name'], proto,
 		tool: (proto == 'amneziawg') ? 'awg' : 'wg',
 		pub: peer.public_key, host: peer.endpoint_host, port: int(peer.endpoint_port ?? 2408),
+		listen: int(c.get('network', iface, 'listen_port') ?? 0),
 		addr: addr ? (index(addr, '/') < 0 ? addr + '/32' : addr) : null,
 	};
 }
@@ -85,8 +86,11 @@ function handshake(t, dev) {
 // Changing only the endpoint keeps the old session keys: another WARP point does not know that session,
 // so nothing would pass until WireGuard gives up on it (~15 s). Re-creating the peer drops the session
 // and the next packet starts a fresh handshake with the new point.
+// With a new source port: a provider's DPI decides per flow and keeps to it - after one refused handshake everything
+// from that port to that address is dropped, whatever the masking (a port set in the network settings stays).
 function set_endpoint(t, dev, host, port) {
 	run(sprintf('%s set %s peer %s remove', t.tool, shq(dev), shq(t.pub)));
+	if (dev != t.dev || !t.listen) run(sprintf('%s set %s listen-port 0', t.tool, shq(dev)));
 	return run(sprintf('%s set %s peer %s endpoint %s:%d allowed-ips 0.0.0.0/0 persistent-keepalive 25',
 		t.tool, shq(dev), shq(t.pub), shq(host), port)).code == 0;
 }
@@ -231,6 +235,16 @@ function data_ok(dev, s) {
 	return (int(m?.[2] ?? 0) > 0) ? false : null;
 }
 
+// a masking that is refused only now and then passes a single try by luck: <n> more flows, all of them must pass
+function steady(t, dev, s, list, n) {
+	for (let i = 0; i < n; i++) {
+		side_route(dev);
+		const a = list[i % length(list)];
+		if (try_one(t, dev, s, a.host, a.port, false, 2).verdict != 'pass') return false;
+	}
+	return true;
+}
+
 function set_mask(dev, v, packet) {
 	return run(sprintf('awg set %s jc %d jmin %d jmax %d%s', shq(dev), v.jc, v.jmin, v.jmax, packet ? ' i1 ' + shq(packet) : '')).code == 0;
 }
@@ -249,7 +263,7 @@ function keep_mask(t, v, packet) {
 //   The addresses: those that worked before first, then the silent ones of the scan. The current masking is tried on
 //   them once more: a pass - it was not the masking; the ones that stay silent are what the variants are tried on.
 //   A variant that passes is checked with data and on a second address; one that passed on a single address only is
-//   kept when the next two variants do no better. It goes into the live tunnel's device and UCI, on trial (tend_locked).
+//   kept when the next two variants do no better, and so is one that did not pass every time (steady). It goes into the live tunnel's device and UCI, on trial (tend_locked).
 //   Variants already tried from the same masking are skipped: a run may cover only a part (its own budget, until)
 //   -> { from, to (null: none passed), same (the current one passes), tried, left, results, passes }
 function tune(t, s, st, results, until, live_ok) {
@@ -346,6 +360,11 @@ function tune(t, s, st, results, until, live_ok) {
 					if (r.verdict != 'none' && r.verdict != 'error') score[v.i1] = max(score[v.i1] ?? 0, 1);
 				}
 			}
+			// passed by luck: a fallback, the same I1 with more junk is next
+			if (sure && !steady(t, up.dev, s, passes, 3)) {
+				sure = false;
+				vlog('warp', sprintf('%s masking %s: not every time', t.name, label));
+			}
 			if (sure) { win = v; res.passes = passes; break; }
 			if (length(passes) && !weak) { weak = { v, passes }; since_weak = -1; score[v.i1] = 2; }
 			if (all) push(tried, label);
@@ -404,7 +423,7 @@ function relax(t, s, st, until) {
 				vlog('warp', sprintf('%s less junk, %s: %s -> %s', t.name, MK.label(v), P.key(a), r.verdict));
 				if (r.verdict != 'pass' || data_ok(up.dev, s) == false) { good = false; break; }
 			}
-			if (good) { win = v; break; }
+			if (good && steady(t, up.dev, s, list, 6)) { win = v; break; }
 		}
 	}
 	catch (x) { res.error = '' + x; }
@@ -449,7 +468,6 @@ function tend_locked(t, s, opts) {
 	const st = P.load(name);
 	const current = sprintf('%s:%d', t.host, t.port);
 	const out = { endpoint: current, moved: false, scanned: 0, added: 0, dropped: 0 };
-	const t_end = now + s.budget;
 
 	if (opts.drop) {
 		const n0 = length(st.entries);
@@ -461,6 +479,16 @@ function tend_locked(t, s, opts) {
 	}
 
 	let cur = meta(t.dev, s);
+	// no answer: perhaps only this flow is blocked - the same address from a new source port
+	if (!cur.ok && !opts.use) {
+		const r = try_one(t, t.dev, s, t.host, t.port, false, 3);
+		if (r.verdict == 'pass' || r.verdict == 'filtered') {
+			cur = { ok: true, colo: r.colo, country: r.country };
+			out.renewed = true;
+			log(sprintf('WARP %s: %s answers again from a new source port', name, current));
+		}
+	}
+	const t_end = time() + s.budget;
 	// a masking on trial: held once the session it started with is over; the tunnel died before - it did not
 	if (st.trial) {
 		const tr = st.trial, age = now - tr.at;
@@ -618,7 +646,7 @@ function tend_locked(t, s, opts) {
 // opts: { force: move even when fine, scan: scan now, tune: try the masking now if nothing passes (every variant again,
 // not waiting for warp_tune_every), use: 'ip:port' into the live tunnel, drop: 'ip:port' out of the pool }
 // -> { colo, country, endpoint, moved, from, pool, scanned, added, dropped, note, results, soon (s: the next check is wanted
-//   then), mask, held / not_held / reverted (a masking on trial), relax }
+//   then), mask, held / not_held / reverted (a masking on trial), relax, renewed (a new source port was enough) }
 export function tend(name, opts) {
 	opts ??= {};
 	const t = live_of(name);

@@ -1955,6 +1955,7 @@ function warp_done(e, code) {
 	const good = r && !r.error && !r.note && !r.outage && r.colo;
 	warp_back[e.name] = good ? 0 : min(max(120, (warp_back[e.name] ?? 60) * 2), 3600);
 	if (r?.soon > 0) warp_soon[e.name] = time() + r.soon;
+	if (r?.renewed) ev(sprintf('WARP %s: the flow was blocked, a new source port helped', e.name));
 	if (r?.held) ev(sprintf('WARP %s: masking %s holds', e.name, r.held));
 	if (r?.not_held) ev(sprintf('WARP %s: masking %s stopped working soon, looking on', e.name, r.not_held));
 	if (r?.reverted) ev(sprintf('WARP %s: less junk was not enough, masking %s again', e.name, r.reverted));

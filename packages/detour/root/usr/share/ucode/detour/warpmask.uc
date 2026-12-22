@@ -12,10 +12,11 @@ import * as fs from 'fs';
 import { cursor } from 'uci';
 import { PERSIST } from 'detour.core';
 
-export const START = { jc: 4, jmin: 40, jmax: 70, i1: 'quic' };
+// Jc 8: with 4 a provider was seen to block every second flow, with QUIC and 6 or more nearly none
+export const START = { jc: 8, jmin: 40, jmax: 70, i1: 'quic' };
 export const JCS = [ 4, 8, 16, 32, 64 ];
 // the order the amounts of junk are tried in: far apart first, what lies between them last
-const JC_ORDER = [ 4, 16, 64, 8, 32 ];
+const JC_ORDER = [ 8, 16, 64, 32, 4 ];
 export const I1S = [ 'quic', 'dns', 'stun' ];
 // WARP's message format (AmneziaWG options): the same in every variant
 export const FIXED = { awg_s1: '0', awg_s2: '0', awg_h1: '1', awg_h2: '2', awg_h3: '3', awg_h4: '4' };
@@ -46,9 +47,9 @@ export function order(list, score) {
 	return [ ...filter(list, (v) => of(v) >= 2), ...filter(list, (v) => of(v) == 1), ...filter(list, (v) => !of(v)) ];
 };
 
-// the variants with less junk than <cur>, the least first
+// the variants with less junk than <cur>, the least first; not below what a new exit starts with
 export function lower(cur) {
-	return map(filter(JCS, (j) => j < cur.jc), (j) => ({ ...cur, jc: j }));
+	return map(filter(JCS, (j) => j < cur.jc && j >= START.jc), (j) => ({ ...cur, jc: j }));
 };
 
 // how long after a search that found nothing (tune: its state) the next one waits: variants left - it goes on soon
