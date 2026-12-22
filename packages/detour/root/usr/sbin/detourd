@@ -862,7 +862,7 @@ function status() {
 	const ex = [];
 	for (let e in cfg.exits) {
 		const h = health[e.name] ?? {};
-		push(ex, { name: e.name, id: e.id, device: e.device, enabled: e.enabled, idle: e.idle, warm: e.warm, up: net.dev_up(e.device),
+		push(ex, { name: e.name, id: e.id, device: e.device, enabled: e.enabled, idle: e.idle, via_off: e.via_off, warm: e.warm, up: net.dev_up(e.device),
 			healthy: healthy(e), checking: checking(e), probe: e.probe, fails: h.fails ?? 0,
 			speed: cap[e.name] ? { mbps: int(cap[e.name].mbps * 10 + 0.5) / 10.0, src: cap[e.name].src, at: cap[e.name].at } : null, last_ok: h.last_ok, ms: h.ms, drops: nft.counter_drops(e.id),
 			trust_left: healthy(e) ? trust_left(e) : null,
@@ -1011,6 +1011,7 @@ function exits_info() {
 		const h = st[x.name] ?? {};
 		x.healthy = h.healthy; x.checking = !!h.checking; x.up = h.up; x.last_ok = h.last_ok; x.colo = h.colo; x.colo_country = h.colo_country; x.drops = h.drops; x.id = h.id;
 		x.idle = !!h.idle; x.warm = h.warm ?? null;
+		x.via_off = h.via_off ?? null; x.via_off_label = h.via_off ? (cfg.by_name[h.via_off]?.label ?? h.via_off) : null;
 		return x;
 	}) };
 }
@@ -1133,6 +1134,7 @@ function exit_wake(req) {
 	const e = filter(cfg.exits, (x) => x.name == req.args.name)[0];
 	if (!e) return { error: 'no exit ' + (req.args.name ?? '') };
 	if (!e.engine) return { error: 'not an exit on an engine' };
+	if (e.via_off) return { error: sprintf('it connects through "%s", which is switched off', cfg.by_name[e.via_off]?.label ?? e.via_off) };
 	const w = core.warm_list();
 	w[e.name] = time() + WAKE_S;
 	core.write_json(core.WARM, w);
@@ -1464,6 +1466,8 @@ function diag_exit(name, cb) {
 		grp = g;
 		x = { ...m, kind: g.sub_engine, engine: m.name + '_eng', member_of: g.name };
 	}
+	const voff = cfg.by_name[grp?.name ?? name]?.via_off;
+	if (voff) return cb({ verdict: 'via_down', server: x?.server, port: x?.port, via: voff, via_label: cfg.by_name[voff]?.label ?? voff, actions: [] });
 	// not started (no policy uses it; the 10 minutes of "start for a check" are over): nothing ran to fail
 	if (cfg.by_name[grp?.name ?? name]?.idle) return cb({ verdict: 'idle', server: x?.server, port: x?.port, actions: [] });
 	if (x?.kind == 'composite') return diag_group(name, x, cb);
@@ -2219,7 +2223,7 @@ function report() {
 		core.VERSION, board || '?', rel || 'OpenWrt', mem.MemTotal ?? 0, mem.MemAvailable ?? 0, dur(up), dur(st.uptime)));
 	push(L, '', 'Exits:');
 	for (let e in st.exits)
-		push(L, sprintf('  %s: %s%s%s%s', e.name, !e.enabled ? 'off' : e.idle ? 'not started' : e.healthy ? 'works' : 'DOWN',
+		push(L, sprintf('  %s: %s%s%s%s', e.name, !e.enabled ? 'off' : e.via_off ? 'stopped (' + e.via_off + ', which it connects through, is off)' : e.idle ? 'not started' : e.healthy ? 'works' : 'DOWN',
 			e.ms ? sprintf(', %d ms', e.ms) : '', e.fails ? sprintf(', %d failed checks', e.fails) : '', e.trust_left ? sprintf(', trusted in %d s', e.trust_left) : ''));
 	push(L, '', 'Policies:');
 	for (let p in st.policies)

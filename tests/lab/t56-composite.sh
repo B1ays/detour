@@ -102,6 +102,16 @@ R=$(detour group-set grp - - maybe 2>&1); echo "$R" | grep -q 'on or off' && ok 
 detour group-set grp - - on >/dev/null; sleep 3
 grep -q '"interrupt_exist_connections": *true' $GC && ok "on again" || bad "on again"
 
+echo "== a member through an exit that is switched off: the group goes on without it"
+gst() { ubus call detour status | jsonfilter -e "@.exits[@.name='grp'].$1"; }
+uci set detour.ga_eng.via=alt; uci set detour.alt.enabled=0; uci commit detour; /etc/init.d/detour reload >/dev/null 2>&1
+waitfor 127.0.0.1 "jsonfilter -i $GC -e '@.outbounds[@.tag=\"s1\"].server'" 20 && [ -z "$(jsonfilter -i $GC -e '@.outbounds[@.tag="s1"].bind_interface')" ] && ok "ga's server out of reach, its place kept" || bad "s1: $(jsonfilter -i $GC -e '@.outbounds[@.tag="s1"]')"
+waitfor 200 "get grptun" 40 && waitfor true "healthy grp" 40 && [ "$(now)" = 1 ] && ok "the group works through gb" || bad "grp $(healthy grp), now $(now)"
+uci set detour.gb_eng.via=alt; uci commit detour; /etc/init.d/detour reload >/dev/null 2>&1
+waitfor 0 "running grp_eng" 20 && [ "$(gst via_off)" = alt ] && ok "every member through it: the group stops" || bad "group: $(running grp_eng) $(gst via_off)"
+uci -q delete detour.ga_eng.via; uci -q delete detour.gb_eng.via; uci -q delete detour.alt.enabled; uci commit detour; /etc/init.d/detour reload >/dev/null 2>&1
+waitfor true "healthy grp" 60 && ok "back" || bad "grp not back"
+
 echo "== refused"
 mk xa xray 1 >/dev/null; mk xb xray 2 >/dev/null
 R=$(detour group-create bad - - - xa sbx 2>&1); echo "$R" | grep -q 'one engine' && ok "engines mixed" || bad "mixed: $R"

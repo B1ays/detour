@@ -311,7 +311,7 @@ return view.extend({
 			rows.push(E('tr', { 'class': 'tr' }, [
 				td(_('Exit'), self.lab(x.name)),
 				td(_('Device'), x.colo ? [ x.device, ' ', E('small', { 'title': _('Cloudflare point the WARP tunnel lands on') }, '(' + x.colo + ')') ] : x.device),
-				td(_('State'), !x.enabled ? _('switched off') : x.idle ? _('not in use') : (x.checking && !x.healthy) ? E('span', { 'class': 'detour-badge off', 'title': _('Started, the first checks are running') }, _('checking…')) : badge(x.healthy, _('working'), x.up ? _('not responding') : _('down'))),
+				td(_('State'), !x.enabled ? _('switched off') : x.via_off ? _('stopped: «%s» is switched off').format(self.lab(x.via_off)) : x.idle ? _('not in use') : (x.checking && !x.healthy) ? E('span', { 'class': 'detour-badge off', 'title': _('Started, the first checks are running') }, _('checking…')) : badge(x.healthy, _('working'), x.up ? _('not responding') : _('down'))),
 				td(_('Last good probe'), x.probe ? fmtTime(x.last_ok) : _('device state only')),
 				td(_('Blocked leaks'), String(x.drops || 0))
 			]));

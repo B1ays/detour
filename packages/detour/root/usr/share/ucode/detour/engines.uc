@@ -10,7 +10,7 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { M_UNDERLAY, RUN, PERSIST, run, log, load as core_load, warm_list, write_json, WARM } from 'detour.core';
+import { M_UNDERLAY, RUN, PERSIST, run, log, load as core_load, warm_list, write_json, WARM, way_off } from 'detour.core';
 import * as links from 'detour.links';
 import * as autorules from 'detour.autorules';
 import { ensure_zone } from 'detour.warp';
@@ -120,7 +120,7 @@ export function list() {
 		let via_dev = null;
 		if (s.via) { const x = c.get_all('detour', s.via); if (x?.['.type'] == 'exit') via_dev = x.device ?? x.iface ?? s.via; }
 		push(members[s.group] ??= [], { name: s['.name'], exit: replace(s['.name'], /_eng$/, ''), label: s.label ?? replace(s['.name'], /_eng$/, ''),
-			type: s.type, outbound: s.outbound, via: s.via, via_dev, via_bad: !!s.via && !via_dev, fragment: s.fragment == '1', enabled: s.enabled != '0' });
+			type: s.type, outbound: s.outbound, via: s.via, via_dev, via_bad: !!s.via && !via_dev, via_off: s.via ? way_off(c, s.via) : null, fragment: s.fragment == '1', enabled: s.enabled != '0' });
 	});
 	c.foreach('detour', 'engine', function(s) {
 		i++;
@@ -203,6 +203,13 @@ function read_outbound(e) {
 		for (let m in e.members) {
 			if (m.type != e.type) return { error: sprintf('member %s runs on %s, the group on %s', m.exit, m.type, e.type) };
 			if (m.via_bad) return { error: sprintf('member %s: via "%s" is not an exit', m.exit, m.via) };
+			// the exit it connects through is switched off: its place in the list stays, its server is one that refuses
+			// (nothing may go another way) - the group takes the others
+			if (m.via_off) {
+				push(all, m.type == 'xray' ? { protocol: 'socks', settings: { servers: [ { address: '127.0.0.1', port: 1 } ] } }
+					: { type: 'socks', server: '127.0.0.1', server_port: 1 });
+				continue;
+			}
 			const r = read_outbound({ outbound: m.outbound });
 			if (r.error) return { error: sprintf('member %s: %s', m.exit, r.error) };
 			push(all, r.o);
@@ -292,8 +299,8 @@ export function render(e) {
 	// per server: the device it dials through and its TLS fragmentation - a composite exit's members each their own,
 	// a subscription's servers all the engine's
 	const comp = type(e.members) == 'array';
-	let vdev = map(all, (x, i) => comp ? e.members[i].via_dev : e.via_dev);
-	let frag = map(all, (x, i) => comp ? e.members[i].fragment : e.fragment);
+	let vdev = map(all, (x, i) => comp ? (e.members[i].via_off ? null : e.members[i].via_dev) : e.via_dev);
+	let frag = map(all, (x, i) => comp ? (e.members[i].fragment && !e.members[i].via_off) : e.fragment);
 	if (comp) names = map(e.members, (m) => m.label);
 	else if (e.pick || length(all) > 1) try { names = json(fs.readfile(names_file(replace(e.name, /_eng$/, ''))) ?? '[]'); } catch (x) { }
 	if (e.pick) {

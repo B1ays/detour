@@ -323,7 +323,10 @@ function split_addrs(list, errors, where) {
 // Exits that run on an engine (sing-box, Xray) and no policy that is on uses: their engine is not started - a
 // process of tens of MB for nothing. Still started: an exit a used one connects through (via, to any depth), and
 // one woken for a while from LuCI to be checked (WARM: { exit: until }). WireGuard exits are the kernel's and stay.
-// Sets e.engine (its engine section, or null), e.idle, e.warm (until, or null).
+// An exit that connects through one that is switched off stops with it, whatever it runs on (e.via_off: that one):
+// not started, not checked, not taken by a policy. The switched-off exit's own interface stays up (a WireGuard
+// tunnel may serve more than Detour), so without this its riders would go on through it.
+// Sets e.engine (its engine section, or null), e.idle, e.via_off (or null), e.warm (until, or null).
 export const WARM = RUN + '/warm.json';
 export function warm_list() {
 	let w = {};
@@ -332,14 +335,39 @@ export function warm_list() {
 	for (let n, t in w) if (int(t) > time()) out[n] = int(t);
 	return out;
 };
+// the switched-off exit on the way through <via> (itself, or one it connects through), or null
+export function way_off(c, via) {
+	const eng = {};
+	c.foreach('detour', 'engine', (s) => { if (!s.group) eng[s.device ?? s['.name']] = s; });
+	for (let v = via, n = 0; v && n < 10; n++) {
+		const x = c.get_all('detour', v);
+		if (x?.['.type'] != 'exit') return null;
+		if (!bool(x.enabled, true)) return v;
+		const e = eng[x.device ?? x.iface ?? v];
+		v = e ? e.via : x.via;
+	}
+	return null;
+};
 export function mark_idle(cfg) {
-	const eng = {}, vias = {};
+	const eng = {}, vias = {}, members = {}, c = cursor();
 	// a composite exit's members run in its engine: the exits they dial through are needed while it is
-	cursor().foreach('detour', 'engine', (s) => { if (s.group && s.via && s.enabled != '0') push(vias[s.group] ??= [], s.via); });
-	cursor().foreach('detour', 'engine', (s) => {
-		if (s.group) return;
-		eng[s.device ?? s['.name']] = { name: s['.name'], via: (s.composite == '1') ? (vias[replace(s['.name'], /_eng$/, '')] ?? []) : (s.via ? [ s.via ] : []) };
+	c.foreach('detour', 'engine', (s) => {
+		if (!s.group || s.enabled == '0') return;
+		members[s.group] = (members[s.group] ?? 0) + 1;
+		if (s.via) push(vias[s.group] ??= [], s.via);
 	});
+	c.foreach('detour', 'engine', (s) => {
+		if (s.group) return;
+		const g = (s.composite == '1') ? replace(s['.name'], /_eng$/, '') : null;
+		eng[s.device ?? s['.name']] = { name: s['.name'], via: g ? (vias[g] ?? []) : (s.via ? [ s.via ] : []), ways: g ? members[g] : 1 };
+	});
+	// a composite exit stops when the way of every member is off; else it goes on without those (engines.uc)
+	for (let e in cfg.exits) {
+		const x = eng[e.device];
+		const via = x ? x.via : (e.via ? [ e.via ] : []);
+		const off = filter(map(via, (v) => way_off(c, v)), (v) => v);
+		e.via_off = (length(off) && length(off) == (x?.ways ?? 1)) ? off[0] : null;
+	}
 	const warm = warm_list();
 	const need = {};
 	for (let p in cfg.policies) if (p.enabled && !p.block && !p.direct) for (let n in p.exits) need[n] = true;
@@ -347,13 +375,13 @@ export function mark_idle(cfg) {
 	for (let grew = true; grew;) {
 		grew = false;
 		for (let e in cfg.exits) {
-			for (let v in (need[e.name] ? eng[e.device]?.via : null) ?? [])
-				if (!need[v]) { need[v] = true; grew = true; }
+			for (let v in ((need[e.name] && !e.via_off) ? eng[e.device]?.via : null) ?? [])
+				if (!need[v] && !way_off(c, v)) { need[v] = true; grew = true; }
 		}
 	}
 	for (let e in cfg.exits) {
 		e.engine = eng[e.device]?.name ?? null;
-		e.idle = !!e.engine && !need[e.name];
+		e.idle = !!e.via_off || (!!e.engine && !need[e.name]);
 		e.warm = warm[e.name] ?? null;
 	}
 	return cfg;

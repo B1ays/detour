@@ -115,6 +115,7 @@ function fmtTime(ts) { return ts ? new Date(ts * 1000).toLocaleString() : ''; }
 
 function stateBadge(x) {
 	if (!x.enabled) return E('span', { 'class': 'detour-badge off' }, _('switched off'));
+	if (x.via_off) return E('span', { 'class': 'detour-badge off' }, _('stopped'));
 	if (x.idle) return E('span', { 'class': 'detour-badge off' }, _('not in use'));
 	if (x.healthy) return E('span', { 'class': 'detour-badge ok' }, _('working'));
 	if (x.checking) return E('span', { 'class': 'detour-badge off', 'title': _('Started, the first checks are running') }, _('checking…'));
@@ -124,11 +125,13 @@ function stateBadge(x) {
 // an exit on an engine that no policy uses is not started (core.mark_idle): what the card says, and "start for a
 // check" - its engine runs for 10 minutes (exit_wake), the page comes back once its device is up
 function idleLine(x) {
+	if (x.via_off) return E('div', { 'class': 'detour-muted' }, _('Stopped: it connects through «%s», which is switched off.').format(x.via_off_label || x.via_off));
 	if (x.idle) return E('div', { 'class': 'detour-muted' }, _('Not started: no policy uses it. It starts by itself once a policy does.'));
 	if (x.warm) return E('div', { 'class': 'detour-muted' }, _('Started for a check until %s.').format(new Date(x.warm * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
 	return null;
 }
 function wakeButton(x) {
+	if (x.via_off) return '';
 	const b = E('button', { 'class': 'btn cbi-button-action', 'click': function() {
 		busy(b, true);
 		return callWake(x.name).then(function(r) {
@@ -266,8 +269,20 @@ return view.extend({
 		} }, _('Address pool')) : '';
 		const bEdit = E('button', { 'class': 'btn', 'click': function() { self.editExit(x, by); } }, _('Edit'));
 		const bToggle = E('button', { 'class': 'btn', 'click': function() {
-			uci.set('detour', x.name, 'enabled', x.enabled ? '0' : '1');
-			return applyUci();
+			const toggle = function() {
+				uci.set('detour', x.name, 'enabled', x.enabled ? '0' : '1');
+				return applyUci();
+			};
+			// the exits (and members of groups) that connect through it stop with it
+			const riders = [];
+			if (x.enabled) Object.keys(by).forEach(function(n) {
+				if (by[n].via == x.name && by[n].enabled) riders.push(by[n].label || n);
+				(by[n].members || []).forEach(function(m) { if (m.via == x.name && m.enabled) riders.push(m.label || m.name); });
+			});
+			if (!riders.length) return toggle();
+			ui.showModal(_('Turn off «%s»?').format(x.label), [ E('p', {}, _('These connect to their servers through it and will stop too: %s.').format(riders.join(', '))),
+				E('div', { 'class': 'right' }, [ E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')), ' ',
+					E('button', { 'class': 'btn cbi-button-negative', 'click': function() { ui.hideModal(); return toggle(); } }, _('Turn off')) ]) ]);
 		} }, x.enabled ? _('Turn off') : _('Turn on'));
 		const bRemove = E('button', { 'class': 'btn cbi-button-negative', 'click': function() { self.removeExit(x); } }, _('Remove'));
 

@@ -179,6 +179,7 @@ return view.extend({
 				const pinned = self.pinWant == n;
 				// its state now: unknown until applied; an exit of a policy that is off is not started (idle)
 				const health = !s ? { t: _('not applied yet'), c: '' }
+					: s.via_off ? { t: _('stopped: «%s» is switched off').format(pu.exitLabel(s.via_off)), c: 'bad' }
 					: s.idle ? { t: _('not started'), c: '' }
 					// a countdown only where the policy will really go back: above the exit in use, not with "stay"
 					: (s.healthy && s.trust_left > 0 && lv && lv.balance && (lv.spread || []).indexOf(n) < 0) ? { t: _('works again · takes a share in %d s').format(s.trust_left), c: 'ok' }
