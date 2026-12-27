@@ -160,10 +160,10 @@ R=$(ubus -t 30 call detour exit_speed '{"name":"sbx","direct":true}'); [ "$(echo
 
 echo "== why an exit does not work"
 mk() { printf 'vless://11111111-2222-3333-4444-555555555555@%s:443?security=tls&sni=x.example.org&type=tcp#%s' "$1" "$2" > $T/in; detour exit-add $T/in - "$2" >/dev/null; }
-mk 1.1.1.1 tok; mk 192.0.2.1 tdown; mk 1.0.0.1 tblk
+mk 1.0.0.1 tok; mk 192.0.2.1 tdown; mk 1.0.0.1 tblk
 sleep 3
 v() { ubus -t 30 call detour exit_diag "{\"name\":\"$1\"}" | jsonfilter -e '@.verdict'; }
-# 1.1.1.1 completes the TLS handshake with the name (curl -k): the keys or settings, not the provider
+# 1.0.0.1 (1.1.1.1 is silent now and then on the lab's line) completes the TLS handshake with the name (curl -k): the keys or settings, not the provider
 V=$(v tok); [ "$V" = tls_ok ] || [ "$V" = reachable ] && ok "server answers, the protocol fails: '$V'" || bad "tok: $V"
 [ "$(v tdown)" = down ] && ok "nothing answers anywhere: 'down'" || bad "tdown: $(v tdown)"
 # the provider "blocks" 1.0.0.1: only the direct check (user dtnotify) is dropped, a check through another exit passes

@@ -196,6 +196,18 @@ expect "the other rule is kept" "$(ip rule show | grep -c '^11003:.*lookup 4242'
 expect "its table is kept" "$(ip route show table 4242 | grep -c unreachable)" "1"
 expect "our rules unchanged" "$(ip rule show | grep -c 'lookup detour_')" "$NX"
 ip rule del priority 11003 lookup 4242; ip route flush table 4242
+# the daemon and the CLI at once, one with an exit the other does not have: a rule outlived its table's name (t1b)
+cat > /tmp/t2-race.uc <<'U'
+import * as core from 'detour.core';
+import * as net from 'detour.net';
+const cfg = core.load();
+if (ARGV[0] == 'more') push(cfg.exits, { name: 'racex', id: 250, device: 'racex', enabled: true });
+for (let i = 0; i < 25; i++) net.sync_rules(cfg);
+U
+R="ucode -L /usr/share/ucode /tmp/t2-race.uc"
+$R more & RP=$!; $R less; wait $RP; $R less; rm -f /tmp/t2-race.uc
+expect "two at once: no rule left without its table" "$(ip rule show | grep -c 'fwmark 0xfa0000/')" "0"
+expect "a rule per exit still" "$(ip rule show | grep -c 'lookup detour_')" "$NX"
 
 kssec K; echo "== K. kill-switch counters"
 ksacc; KSS=0; expect "ks1 drops over the test" "$KS" "0"

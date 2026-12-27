@@ -64,8 +64,9 @@ offload 1
 ok0=$(F | jsonfilter -e '@.items[@.name="example.net"].ok'); c0=$(F | jsonfilter -e '@.items[@.name="example.net"].cut')
 got=$(cl "for i in 1 2; do curl -s -m 8 -o /dev/null -w '%{http_code} ' --resolve example.net:443:$IP https://example.net/; done")
 conntrack -D -s $CL -d $IP >/dev/null 2>&1
-waitfor $((ok0 + 2)) "F | jsonfilter -e '@.items[@.name=\"example.net\"].ok'" 25 && [ "$(F | jsonfilter -e '@.items[@.name="example.net"].cut')" = "$c0" ] \
-	&& ok "worked ×2 offloaded (cut off still $c0)" || bad "offloaded (curl: $got): $(F | jsonfilter -e '@.items[@.name="example.net"]')"
+# (an offloaded flow may end in conntrack only after the flowtable's 30 s)
+waitfor $((ok0 + 2)) "F | jsonfilter -e '@.items[@.name=\"example.net\"].ok'" 60 && [ "$(F | jsonfilter -e '@.items[@.name="example.net"].cut')" = "$c0" ] \
+	&& ok "worked ×2 offloaded (cut off still $c0)" || bad "offloaded (curl: $got; $ok0 ok before, $c0 cut): $(F | tr -d '\n\t' | head -c 1500)"
 offload ${OFF0:-0}
 
 echo "== into a policy"

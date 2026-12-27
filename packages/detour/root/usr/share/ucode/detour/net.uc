@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import { cursor } from 'uci';
-import { run, shq, marks, pol_mark, exit_mark, RULE_PRIO_BASE, UNREACH_METRIC, M_UNDERLAY } from 'detour.core';
+import { run, shq, marks, pol_mark, exit_mark, RULE_PRIO_BASE, UNREACH_METRIC, M_UNDERLAY, RUN } from 'detour.core';
 
 const RT = '/etc/iproute2/rt_tables';
 const PREFIX = 'detour_';
@@ -27,6 +27,33 @@ function rt_write(lines) {
 	fs.mkdir('/etc/iproute2');
 	fs.writefile(RT + '.tmp', join('\n', lines) + '\n');
 	fs.rename(RT + '.tmp', RT);
+}
+
+// rt_tables and the rules are changed by the daemon and by the CLI (install, "detour fw-start", purge): one at a time.
+// Without it one process released a table's name while the other added a rule for it: a rule no one took for ours any
+// more, left even after an uninstall. Released when the process ends, too. Nested calls take it once.
+const LOCK = RUN + '/.rules.lock';
+let lock_f = null, lock_n = 0;
+function lock() {
+	if (lock_n++) return;
+	fs.mkdir(RUN);
+	lock_f = fs.open(LOCK, 'w');
+	lock_f?.lock('x');
+	cache = {};        // the other one may have released or renumbered a table
+}
+function unlock() {
+	if (--lock_n) return;
+	lock_f?.lock('u');
+	lock_f?.close();
+	lock_f = null;
+}
+function locked(fn) {
+	lock();
+	let r, err = null;
+	try { r = fn(); } catch (x) { err = x; }
+	unlock();
+	if (err) die(err);
+	return r;
 }
 
 // a table number of "lookup X" (a number or a name from rt_tables)
@@ -53,14 +80,16 @@ function tables_in_use(rt) {
 export function table_of(ex) {
 	const name = PREFIX + (type(ex) == 'object' ? ex.name : ex);
 	if (cache[name]) return cache[name];
-	const rt = rt_read();
-	if (rt.names[name]) return cache[name] = rt.names[name];
-	let top = 255;     // after local/main/default (253..255) at least
-	for (let n in keys(tables_in_use(rt))) if (int(n) > top && int(n) < 0x7fffffff) top = int(n);
-	const num = top + 1;
-	push(rt.lines, sprintf('%d\t%s', num, name));
-	rt_write(rt.lines);
-	return cache[name] = num;
+	return locked(() => {
+		const rt = rt_read();
+		if (rt.names[name]) return cache[name] = rt.names[name];
+		let top = 255;     // after local/main/default (253..255) at least
+		for (let n in keys(tables_in_use(rt))) if (int(n) > top && int(n) < 0x7fffffff) top = int(n);
+		const num = top + 1;
+		push(rt.lines, sprintf('%d\t%s', num, name));
+		rt_write(rt.lines);
+		return cache[name] = num;
+	});
 };
 
 // our tables now: { num: exit name }
@@ -109,7 +138,7 @@ function rules_now(rt) {
 
 // make "ip rule" match the exits exactly: our rules (by their table) that are not wanted go, missing ones are added
 // at free priorities; the tables of removed exits are flushed and leave rt_tables
-export function sync_rules(cfg) {
+function sync_rules1(cfg) {
 	const L = marks();
 	const want = {};     // table -> exit mark
 	for (let e in cfg.exits) want[table_of(e)] = exit_mark(e.id);
@@ -150,7 +179,8 @@ export function sync_rules(cfg) {
 	}
 	if (gone) rt_write(lines);
 	for (let e in cfg.exits) ensure_unreachable(e);
-};
+}
+export function sync_rules(cfg) { locked(() => sync_rules1(cfg)); };
 
 // IPv6 to the internet: a default route in the main table (netifd's wan6, usually "default from <prefix>"), not an
 // unreachable/prohibit one. Without it the devices have no use for AAAA answers (dns.uc aaaa_filter). lists-update
@@ -168,7 +198,7 @@ export function discard6(on) {
 };
 
 // down (switched off, stopped, removed): our rules and routes go; forget = the table names leave rt_tables too
-export function remove_all(forget) {
+function remove_all1(forget) {
 	const rt = rt_read();
 	const ours = our_tables(rt);
 	for (let r in rules_now(rt))
@@ -179,7 +209,8 @@ export function remove_all(forget) {
 		cache = {};
 	}
 	discard6(false);
-};
+}
+export function remove_all(forget) { locked(() => remove_all1(forget)); };
 
 // the marks of flows that took no policy: never classified (0) and classified as "directly" (the cached decision).
 // Flows to the router itself are not classified (0): selections by source or port take only "directly", or a

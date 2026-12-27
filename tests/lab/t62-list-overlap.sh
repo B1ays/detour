@@ -8,6 +8,8 @@ FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 i=0; while pgrep -f /usr/libexec/detour/lists-update >/dev/null && [ $i -lt 300 ]; do sleep 2; i=$((i+2)); done
 inset() { nft get element inet detour $1 "{ $2 }" >/dev/null 2>&1 && echo y || echo n; }
 addr() { nslookup $1 127.0.0.1 2>/dev/null | awk '/^Address: [0-9.]+$/ { print $2; exit }'; }
+# dnsmasq takes seconds to restart for the new files, and the old one may still answer meanwhile
+addrw() { j=0; while a=$(addr $1); [ -z "$a" ] && [ $j -lt 20 ]; do j=$((j+1)); sleep 1; done; echo "$a"; }
 P1=$(uci -q get detour.vpn.id); P2=$(uci -q get detour.px.id)
 cleanup() { uci -q delete detour.t62_a; uci -q delete detour.t62_b; uci -q del_list detour.px.domain=t62-own.example; uci reorder detour.px=99; uci commit detour; rm -f /tmp/t62a.txt /tmp/t62b.txt; }
 cleanup
@@ -73,7 +75,7 @@ i=0; until grep -q '^nftset=/.*www.example.com' /tmp/dnsmasq*.d/detour.conf 2>/d
 grep -h '^nftset=/.*www.example.com' /tmp/dnsmasq*.d/detour.conf | grep -q "dom4_p$P1,6#inet#detour#dom6_p$P1,4#inet#detour#dom4_p$P2" && ok "www.example.com: the sets of vpn and px" || bad "www.example.com: $(grep -h www.example.com /tmp/dnsmasq*.d/detour.conf | cut -c1-200)"
 i=0; until [ -n "$(addr example.net)" ] || [ $i -gt 30 ]; do i=$((i+1)); sleep 1; done
 nft flush set inet detour dom4_p$P1; nft flush set inet detour dom4_p$P2
-a=$(addr www.example.com); [ -n "$a" ] && [ "$(inset dom4_p$P1 $a)$(inset dom4_p$P2 $a)" = yy ] && ok "www.example.com ($a) in dom4_p$P1 and dom4_p$P2" || bad "www.example.com ($a): p$P1=$(inset dom4_p$P1 $a) p$P2=$(inset dom4_p$P2 $a)"
+a=$(addrw www.example.com); [ -n "$a" ] && [ "$(inset dom4_p$P1 $a)$(inset dom4_p$P2 $a)" = yy ] && ok "www.example.com ($a) in dom4_p$P1 and dom4_p$P2" || bad "www.example.com ($a): p$P1=$(inset dom4_p$P1 $a) p$P2=$(inset dom4_p$P2 $a)"
 R=$(ubus -t 60 call detour site_explain '{"target":"www.example.com"}')
 [ "$(echo "$R" | jsonfilter -e @.now.goes.policy)" = vpn ] && [ -z "$(echo "$R" | jsonfilter -e @.mismatch.reason)" ] && ok "www.example.com: vpn now, no mismatch" || bad "www.example.com: $(echo "$R" | tr -d '\n\t' | head -c 600)"
 echo "== a name without an address goes nowhere, and says why (not \"directly, not in the set\")"

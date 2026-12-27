@@ -152,7 +152,8 @@ echo "== a link of the subscription only"
 ucode -L /usr/share/ucode -e "import * as tt from 'detour.tt'; print(tt.to_link({ type: 'trusttunnel', subscription_url: 'https://lab:labpass1@tt1.lab/subscription', name: 'Only sub' }), '\n');" > $T/sublink
 expect "parsed: the subscription's host" "$(detour exit-parse $T/sublink | jsonfilter -e '@.candidates[0].server')/$(detour exit-parse $T/sublink | jsonfilter -e '@.candidates[0].subscription')" "tt1.lab/true"
 r=$(detour exit-add $T/sublink - ttsub)
-expect "not reachable (self-signed, no name): not added" "$(echo "$r" | grep -c 'did not answer')/$(uci -q get detour.ttsub_eng)" "1/"
+# (without a name in the DNS it does not answer; with one it is an address of a private network, which is refused)
+expect "not reachable (self-signed, no name): not added" "$(echo "$r" | grep -cE 'did not answer|into a private network')/$(uci -q get detour.ttsub_eng)" "1/"
 expect "the note has no password" "$(echo "$r" | grep -c labpass)" "0"
 
 echo "== cleanup"

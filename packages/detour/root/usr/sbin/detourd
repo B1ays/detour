@@ -1665,7 +1665,14 @@ function diag_exit(name, cb) {
 	// TrustTunnel's client binds its connections to a device set by hand (option bind), else the default route's
 	const tt_bind = x.kind == 'trusttunnel' ? cursor().get('detour', x.engine, 'bind') : null;
 	const first = via ? via.device : (tt_bind ?? wan_dev());
-	const host = index(x.server, ':') >= 0 ? '[' + x.server + ']' : x.server;
+	// TrustTunnel: the address its client dials (its config: given, or resolved by Detour) - the server's host name is
+	// the certificate's and need not resolve
+	let to = x.server, port = x.port;
+	if (x.kind == 'trusttunnel') {
+		const m = match(fs.readfile(engines.conf_file(x.engine, 'trusttunnel')) ?? '', /addresses = \["\[?([0-9A-Fa-f.:]+)\]?:([0-9]+)"/);
+		if (m) { to = m[1]; port = int(m[2]); }
+	}
+	const host = index(to, ':') >= 0 ? '[' + to + ']' : to;
 	// TLS hellos directly, with its own name and with another (DPI by the name, or TLS cut whatever the name): only
 	// when it dials its server itself, directly - a chain's entry is another server
 	const sni = (!via && !length(x.chain ?? []) && x.tls_sni && !match(x.tls_sni, /^[0-9.]+$|:/)) ? x.tls_sni : null;
@@ -1673,9 +1680,9 @@ function diag_exit(name, cb) {
 	const f = sprintf('%s/diag-%s', core.RUN, name);
 	const line = (out) => sprintf(" 2>%s.e; echo \" $? $(head -c 200 %s.e 2>/dev/null | tr '\\n' ' ')\" ) > %s", out, out, out);
 	const t = (dev, bin, tls, out) => sprintf("( %s -sS -k -o /dev/null --connect-timeout 4 -m 5 --interface %s -w '%%{time_connect} %s' %s",
-		bin ?? 'curl', core.shq(dev), tls ? '%{time_appconnect}' : '0', core.shq(sprintf('%s://%s:%d/', tls ? 'https' : 'http', host, x.port))) + line(out);
+		bin ?? 'curl', core.shq(dev), tls ? '%{time_appconnect}' : '0', core.shq(sprintf('%s://%s:%d/', tls ? 'https' : 'http', host, port))) + line(out);
 	const h = (name_, out, dev) => sprintf("( %s -sS -k -o /dev/null --connect-timeout 4 -m 5 --interface %s --connect-to %s -w '%%{time_connect} %%{time_appconnect}' %s",
-		dev ? 'curl' : direct_curl(), core.shq(dev ?? wan_dev()), core.shq(sprintf('%s:%d:%s:%d', name_, x.port, host, x.port)), core.shq(sprintf('https://%s:%d/', name_, x.port))) + line(out);
+		dev ? 'curl' : direct_curl(), core.shq(dev ?? wan_dev()), core.shq(sprintf('%s:%d:%s:%d', name_, port, host, port)), core.shq(sprintf('https://%s:%d/', name_, port))) + line(out);
 	// through each exit it could connect through: the TLS handshake with the name it uses (any exit tells that), or a
 	// TCP connection through a kernel tunnel (a proxy exit's tun takes any connection itself: not a test). A chain's
 	// first server is another one: not tested.
