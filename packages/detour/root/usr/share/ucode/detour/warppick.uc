@@ -223,7 +223,6 @@ function scan(t, s, st, current, need, t_end, all) {
 
 const SILENT = { none: 1, hs: 1, torn: 1 };
 const SAMPLE = 3;              // addresses a masking variant is tried on
-const TRIAL = 200;             // s: a new masking has held - the session it started with is over by then (180 s)
 const TRIAL_FAIL = 900;        // s: a tunnel that dies this soon after a new masking: the masking did not hold
 const RELAX_AFTER = 3600, RELAX_EVERY = 7 * 86400;   // less junk is tried: after a masking held, then weekly
 
@@ -493,7 +492,7 @@ function tend_locked(t, s, opts) {
 	if (st.trial) {
 		const tr = st.trial, age = now - tr.at;
 		if (t.tool != 'awg' || !s.mask_auto || !MK.same(MK.current(name, t.iface), tr.to)) st.trial = null;   // another one by hand
-		else if (cur.ok && age < TRIAL) out.soon = TRIAL - age + 5;
+		else if (cur.ok && age < s.trial) out.soon = s.trial - age + 5;
 		else if (cur.ok || age >= TRIAL_FAIL) {
 			st.trial = null;
 			if (cur.ok) {
@@ -591,7 +590,7 @@ function tend_locked(t, s, opts) {
 				const here = filter(tu.passes, (x) => P.key(x) == current);
 				done = move_to([ ...here, ...P.usable(st.entries, current) ], 'failover', false, time() + 30);
 			}
-			if (tu.to) out.soon = TRIAL + 5;
+			if (tu.to) out.soon = s.trial + 5;
 			else if (tu.left > 0 && !cur.ok) out.soon = 125;
 		}
 		// nothing passes the filters and the live tunnel is dead: a point the filters exclude that works beats it
@@ -629,7 +628,7 @@ function tend_locked(t, s, opts) {
 		st.relax_at ??= now + RELAX_AFTER;
 		if (now >= st.relax_at) {
 			out.relax = relax(t, s, st, time() + s.tune_budget);
-			if (out.relax.to) out.soon = TRIAL + 5;
+			if (out.relax.to) out.soon = s.trial + 5;
 		}
 	}
 	// the live tunnel's tries got no handshake: an outage only if the scan did not reach WARP either

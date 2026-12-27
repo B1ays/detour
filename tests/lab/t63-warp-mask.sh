@@ -103,7 +103,9 @@ state 'st.relax_at = 1;'
 R=$(detour warp-pick wm)
 [ "$(g @.relax.to)" = "Jc 8, I1 stun" ] && [ "$(mask)" = "8 stun" ] && live && ok "Jc 64 -> 8, the tunnel went on" || bad "relax: $R"
 dpi none; cut
+uci set detour.wm.warp_budget=20; uci set detour.wm.warp_tune_budget=20; uci commit detour   # nothing passes: no long search
 R=$(detour warp-pick wm)
+uci -q delete detour.wm.warp_budget; uci -q delete detour.wm.warp_tune_budget; uci commit detour
 [ "$(g @.reverted)" = "Jc 64, I1 stun" ] && [ "$(mask)" = "64 stun" ] && ok "died on trial: the old junk is back" || bad "revert: $R"
 
 echo "== less junk that passes only now and then is not enough"
@@ -130,7 +132,7 @@ R=$(detour warp-pick wm)
 [ -z "$(g @.mask)" ] && live && [ "$(mask)" = "64 stun" ] && ok "the current masking passes again: kept, the tunnel is back" || bad "same: $R"
 
 echo "== data cut after the handshake: such a variant is not taken"
-dpi dnscut; cut; uci set detour.wm.warp_tune_budget=60; uci commit detour
+dpi dnscut; cut; uci set detour.wm.warp_tune_budget=35; uci commit detour
 state 'st.tune = null; st.trial = null;'
 R=$(detour warp-pick wm)
 echo "$R" | tr -d '\n\t' | grep -q '"variant": "Jc 8, I1 dns","endpoint": "[0-9.:]*","verdict": "torn"' && [ -z "$(g @.mask.to)" ] && [ "$(mask)" = "64 stun" ] && ok "DNS shakes hands, its data stops: not taken" || bad "data cut: $(echo "$R" | tr -d '\n\t')"
@@ -142,15 +144,15 @@ uci -q delete detour.wm.warp_exclude_country; uci commit detour
 
 echo "== the daemon: picks, and checks it again when the first session is over"
 awg set wm jc 8; uci set network.wm.awg_jc=8; uci commit network
-uci -q delete detour.wm.warp_tune_budget; uci -q delete detour.wm.warp_budget; uci set detour.main.warp_check=900; uci commit detour; ubus call detour reload >/dev/null
+uci -q delete detour.wm.warp_tune_budget; uci -q delete detour.wm.warp_budget; uci set detour.main.warp_check=900; uci set detour.main.warp_trial=40; uci commit detour; ubus call detour reload >/dev/null
 state 'st.tune = null; st.trial = null;'; rm -f $MJ
 dpi dns; cut
 T0=$(date +%s)
 event() { i=0; while [ $i -lt $2 ]; do ubus call detour status | jsonfilter -e '@.events[*]' | awk -v t=$T0 '$1 >= t' | grep -q "$1" && return 0; sleep 3; i=$((i + 3)); done; return 1; }
 ubus call detour warp_scan '{"name":"wm"}' >/dev/null
 event 'WARP wm: masking .* -> Jc 8, I1 dns' 300 && ok "the daemon picked DNS" || bad "daemon: no pick"
-event 'WARP wm: masking Jc 8, I1 dns holds' 280 && [ "$(date +%s)" -ge $((T0 + 200)) ] && grep -q dns $MJ && ok "checked again after $(( $(date +%s) - T0 )) s: holds" || bad "daemon: no second check"
-uci set detour.main.warp_check=0; uci commit detour
+event 'WARP wm: masking Jc 8, I1 dns holds' 150 && [ "$(date +%s)" -ge $((T0 + 40)) ] && grep -q dns $MJ && ok "checked again after $(( $(date +%s) - T0 )) s: holds" || bad "daemon: no second check"
+uci set detour.main.warp_check=0; uci -q delete detour.main.warp_trial; uci commit detour
 
 echo "== cleanup"
 dpi off

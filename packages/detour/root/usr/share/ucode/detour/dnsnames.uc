@@ -20,7 +20,7 @@ const loop = { process: (c, a, e, cb) => uloop.process(c, a, e, core.safe('dnsna
 
 
 const DIR = core.RUN + '/dnsnames';
-const IDLE = 180, MAXN = 5000, MAXFILE = 2 * 1048576;
+const MAXN = 5000, MAXFILE = 2 * 1048576;
 
 let cap = null;          // { procs: [], files: { path: offset }, timer }
 let used = 0;            // the last look at the page
@@ -28,6 +28,8 @@ let names = {}, n = 0;   // address -> { name, t }
 let rev = {}, rev_busy = false;   // address -> { name ('' = none), t }
 
 export function available() { return !!fs.access('/usr/bin/tcpdump') || !!fs.access('/usr/sbin/tcpdump'); };
+// s the reading goes on after the last look at the page (main.conn_names_idle: shorter in the tests)
+function idle() { return max(int(cursor().get('detour', 'main', 'conn_names_idle') ?? 180) || 180, 5); }
 // 'always' (default) | 'page' | 'off'
 function mode() { const m = cursor().get('detour', 'main', 'conn_names'); return m == 'page' || m == 'off' ? m : 'always'; }
 
@@ -124,7 +126,7 @@ function start() {
 	if (!length(cap.procs)) { cap = null; return; }
 	cap.timer = loop.timer(30000, function() {
 		if (!cap) return;
-		if (mode() != 'always' && !adstats.enabled() && time() - used > IDLE) { stop(); return; }
+		if (mode() != 'always' && !adstats.enabled() && time() - used > idle()) { stop(); return; }
 		if (read()) { stop(); start(); return; }
 		if (cap) cap.timer.set(30000);
 	});

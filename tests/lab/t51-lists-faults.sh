@@ -67,13 +67,13 @@ echo "== dnsmasq slow to restart (over the 2 minutes the restart is waited for)"
 mkdir -p /tmp/t51/init.d; cp /etc/init.d/dnsmasq /tmp/t51/init.d/dnsmasq
 cat > /tmp/t51/dnsmasq-slow <<'E'
 #!/bin/sh
-# past the wait (2 min; 4 where sleep takes no fractions)
-[ "$1" = restart ] && sleep 260
+# past the wait (10 s here; 20 where sleep takes no fractions)
+[ "$1" = restart ] && sleep 30
 exec /bin/sh /etc/rc.common /tmp/t51/init.d/dnsmasq "$@"
 E
 chmod +x /tmp/t51/dnsmasq-slow; mount -o bind /tmp/t51/dnsmasq-slow /etc/init.d/dnsmasq
 echo t51-two.example > /tmp/t51d.txt
-t0=$(date +%s); out=$(/usr/libexec/detour/lists-update t51d 2>&1); rc=$?
+t0=$(date +%s); out=$(DETOUR_DNSMASQ_WAIT=10 /usr/libexec/detour/lists-update t51d 2>&1); rc=$?
 [ $rc = 3 ] && echo "$out" | grep -q "still restarting" && ok "exit 3 after $(( $(date +%s) - t0 )) s: still restarting" || bad "rc $rc: $out"
 [ "$(st t51d ok)" = false ] && st t51d message | grep -q "^dnsmasq is still restarting" && ok "status: not in force yet" || bad "status: $(cat $R/t51d.status)"
 [ "$(cat $S/t51d.snap)" = t51-two.example ] && ok "the snapshot: the new data (they are good, dnsmasq is only slow)" || bad "snapshot: $(cat $S/t51d.snap)"

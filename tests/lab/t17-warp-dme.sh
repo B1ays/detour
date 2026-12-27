@@ -163,6 +163,7 @@ T0=$(date +%s)   # only an event of this step counts (the list keeps those of ea
 moved() { ubus call detour status | jsonfilter -e '@.events[*]' | awk -v t=$T0 '$1 >= t && /WARP wd moved/' | tail -n1; }
 uci set detour.main.warp_check=20; uci commit detour; ubus call detour reload >/dev/null
 waitfor yes '[ -n "$(moved)" ] && echo yes' 200 && ok "daemon moved it ($(moved))" || bad "daemon did not move"
+T=$(ubus call detour report | jsonfilter -e '@.text'); echo "$T" | grep -q 'WARP wd moved to' && ! echo "$T" | grep -q '10\.199\.' && ok "the report for support tells the move without the address" || bad "report: $(echo "$T" | grep 'WARP wd' | tail -3)"
 r=$(ubus call detour warp_scan '{"name":"wd"}'); echo "$r" | grep -q '"queued": true' && ok "warp_scan queued" || bad "warp_scan: $r"
 waitfor yes "ubus call detour status | jsonfilter -e '@.events[*]' | awk -v t=$T0 '\$1 >= t && /WARP wd: pool scan/' | grep -q . && echo yes" 90 && ok "LuCI scan ran" || bad "no scan event"
 r=$(ubus call detour warp_pool '{"name":"wd"}'); echo "$r" | grep -q '"xcolo"' && ok "warp_pool answers" || bad "warp_pool: $r"

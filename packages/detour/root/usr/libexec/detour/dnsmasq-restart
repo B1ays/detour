@@ -21,7 +21,9 @@ if [ "$1" != --work ]; then
 	# a start with big lists takes a few seconds (much longer on the emulated lab)
 	i=0
 	# sleep 0.5 where sleep takes fractions; a busybox without them (Beam WRT) fails at once: then a whole second
-	while [ ! -e "$done" ] && [ $i -lt 240 ]; do sleep 0.5 2>/dev/null || sleep 1; i=$((i + 1)); done
+	# (DETOUR_DNSMASQ_WAIT: the seconds to wait, for the tests)
+	n=$((${DETOUR_DNSMASQ_WAIT:-120} * 2))
+	while [ ! -e "$done" ] && [ $i -lt $n ]; do sleep 0.5 2>/dev/null || sleep 1; i=$((i + 1)); done
 	rc=$(cat "$done" 2>/dev/null)
 	# not done yet: nobody waits for its answer any more (the work sees it and corrects the statuses itself)
 	if [ -z "$rc" ]; then

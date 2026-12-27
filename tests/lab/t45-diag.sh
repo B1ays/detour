@@ -6,7 +6,7 @@ cl() { ssh -y -i /root/.ssh/id_dropbear root@$CL "$@" 2>/dev/null; }
 . /tmp/lab-lib.sh
 FAIL=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; FAIL=1; }
 waitfor() { i=0; while [ $i -lt ${3:-15} ]; do [ "$(eval "$2")" = "$1" ] && return 0; sleep 1; i=$((i+1)); done; return 1; }
-cleanup() { uci -q del_list dhcp.@dnsmasq[0].server=9.9.9.9; uci commit dhcp; uci -q delete detour.main.dns; uci commit detour; ubus call detour reload >/dev/null; }
+cleanup() { uci -q del_list dhcp.@dnsmasq[0].server=9.9.9.9; uci commit dhcp; uci -q delete detour.main.dns; uci -q delete detour.main.conn_names_idle; uci commit detour; ubus call detour reload >/dev/null; }
 cleanup
 
 # the tests before bounce the tunnels: the vpn policy's exit must work first
@@ -14,11 +14,16 @@ waitfor true "ubus call detour status | jsonfilter -e '@.exits[@.name=\"warp\"].
 
 echo "== connections"
 # a slow download through the vpn policy (1.1.1.0/24): open long enough to be seen and closed
-cl "curl -s -m 40 --limit-rate 1k -o /dev/null 'https://1.1.1.1/cdn-cgi/trace?x=$(date +%s)'" &
-CP=$!
+# (the test before may have left the tunnels moving: a connection reset at once is opened again)
 c() { ubus call detour connections '{"ip":"192.168.1.145"}'; }
-waitfor 1 "c | jsonfilter -e '@.items[@.dst=\"1.1.1.1\"].dport' | grep -c 443" 30
-R=$(c)
+for i in 1 2 3; do
+	cl "curl -s -m 40 --limit-rate 1k -o /dev/null 'https://1.1.1.1/cdn-cgi/trace?x=$(date +%s)'" &
+	CP=$!
+	waitfor 1 "c | jsonfilter -e '@.items[@.dst=\"1.1.1.1\"].dport' | grep -c 443" 10
+	sleep 1; R=$(c)
+	[ -n "$(echo "$R" | jsonfilter -e '@.items[@.dst="1.1.1.1"].sport')" ] && break
+	kill $CP 2>/dev/null; wait $CP 2>/dev/null
+done
 [ "$(echo "$R" | jsonfilter -e '@.items[@.dst="1.1.1.1"].policy' | head -n1)" = vpn ] && ok "client -> 1.1.1.1:443 by policy vpn through $(echo "$R" | jsonfilter -e '@.items[@.dst="1.1.1.1"].exit_label' | head -n1)" || bad "flow: $R"
 [ "$(echo "$R" | jsonfilter -e '@.items[@.dst="1.1.1.1"].device' | head -n1)" = client ] && ok "the device's name" || bad "device: $(echo "$R" | jsonfilter -e '@.items[0]')"
 SP=$(echo "$R" | jsonfilter -e '@.items[@.dst="1.1.1.1"].sport' | head -n1)
@@ -37,12 +42,14 @@ kill $CP 2>/dev/null; wait $CP 2>/dev/null
 # read all the time (conn_names 'always', the default): a name asked over IPv6 (the answer as tcpdump writes it:
 # "[bad udp cksum ...]" before the id), with nobody looking at the page, is known when it is looked at
 V6=$(ip -6 addr show br-lan | grep -o 'fd[0-9a-f:]*::1' | head -n1)
-sleep 200   # longer than the 3 minutes a page reading lasts
+# longer than a page reading lasts (3 min, 5 s here), and the reading's own 30-second look at that
+uci set detour.main.conn_names_idle=5; uci commit detour
+sleep 40
 IP=$(nslookup example.net 127.0.0.1 2>/dev/null | awk '/^Address: [0-9.]+$/{print $2; exit}')
 cl "nslookup example.net $V6" >/dev/null
 cl "curl -s -m 60 --limit-rate 100 -o /dev/null http://$IP/" &
 CP=$!
-sleep 35
+sleep 5
 # (any flow to it: one left from a test before may have no name)
 c | jsonfilter -e "@.items[@.dst=\"$IP\"].name" | grep -qx example.net && ok "asked over IPv6 before the page was looked at: example.net ($IP)" || bad "no name for $IP: $(c | jsonfilter -e "@.items[@.dst=\"$IP\"]" | head -n1)"
 kill $CP 2>/dev/null; wait $CP 2>/dev/null

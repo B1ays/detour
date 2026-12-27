@@ -29,6 +29,11 @@ done
 [ -e /etc/apk/cache ] || { mkdir -p /root/apk-cache && ln -s /root/apk-cache /etc/apk/cache; }
 
 up() { cut -d. -f1 /proc/uptime; }
+# the whole output of every test, each line with the seconds since the test began: $LOGS/<test>.log
+LOGS=/root/lab-logs; mkdir -p $LOGS
+stamp() { _s=$(up); while IFS= read -r _l; do read -r _u _ < /proc/uptime; printf '%4d %s\n' $((${_u%%.*} - _s)) "$_l"; done; }
+# the three longest waits of a test (10 s or more): the line that ended each
+slow() { awk '{ d = $1 - p; p = $1; if (d >= 10) { l = $0; sub(/^ *[0-9]+ /, "", l); printf "%d s before: %s\n", d, substr(l, 1, 110) } }' $1 | sort -rn | head -n 3 | sed 's/^/   . /'; }
 T0=$(up); n=0; nf=0; ns=0; failed=; skipped=
 on=${FROM:+0}
 for t in $ALL; do
@@ -39,9 +44,11 @@ for t in $ALL; do
 	echo "######## $t"
 	[ $t = t2-routing ] && apk add -q detour
 	s=$(up)
-	r=$(lab tests/lab/$t.sh 2>&1 | grep -E "FAIL|RESULT|-- diag|  skip")
+	lab tests/lab/$t.sh 2>&1 | stamp > $LOGS/$t.log
+	r=$(sed 's/^ *[0-9]* //' $LOGS/$t.log | grep -E "FAIL|RESULT|-- diag|  skip")
 	echo "$r"
 	echo "   ($(( $(up) - s )) s)"
+	slow $LOGS/$t.log
 	n=$((n + 1))
 	if echo "$r" | grep -q "RESULT: SKIP"; then ns=$((ns + 1)); skipped="$skipped $t"
 	else echo "$r" | grep -q "RESULT: PASS" || { nf=$((nf + 1)); failed="$failed $t"; }; fi

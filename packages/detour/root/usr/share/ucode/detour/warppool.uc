@@ -49,6 +49,8 @@ export function settings_of(e, m) {
 		mask_auto: e.warp_mask_auto == '1',
 		tune_budget: num(e.warp_tune_budget, 90, 20, 600),
 		tune_every: num(e.warp_tune_every ?? m.warp_tune_every, 1800, 60, 86400),
+		// s after which a new masking has held: the session it started with is over by then (180 s); shorter in the tests
+		trial: num(m.warp_trial, 200, 5, 3600),
 		ports: length(ports) ? map(ports, (p) => int(p)) : PORTS,
 		// lab: fixed candidate hosts, the probe URLs and the ping target inside the lab "WARP"
 		hosts: as_list(m.warp_hosts),

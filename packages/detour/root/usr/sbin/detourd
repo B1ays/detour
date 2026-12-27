@@ -2420,7 +2420,9 @@ function report() {
 	push(L, '', 'Events:');
 	for (let e in slice(events, -20)) {
 		const sp = index(e, ' '), t = localtime(int(substr(e, 0, sp)));
-		push(L, sprintf('  %02d.%02d %02d:%02d:%02d %s', t.mday, t.mon, t.hour, t.min, t.sec, substr(e, sp + 1)));
+		// (an event may name an address: "WARP x moved to 162.159.192.1:2408")
+		push(L, sprintf('  %02d.%02d %02d:%02d:%02d %s', t.mday, t.mon, t.hour, t.min, t.sec,
+			replace(replace(substr(e, sp + 1), /[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/g, '***'), /\[[0-9a-fA-F:]+:[0-9a-fA-F:]*\]/g, '[***]')));
 	}
 	return { text: join('\n', L) + '\n' };
 }
