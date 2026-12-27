@@ -156,14 +156,37 @@ export function shq(s) {
 	return "'" + replace('' + s, "'", "'\\''") + "'";
 };
 
-// run a shell command line, return { code, out }
+// The output and the exit code of a shell command, { code, out }; stderr goes where the caller's goes.
+// In a program with uloop (the daemon calls in_loop() once) the output comes through a file: every child of uloop that
+// ends sends SIGCHLD, a read of a pipe under way is interrupted by it and gives nothing - a command's answer was lost
+// whenever a probe happened to end meanwhile. Waiting for the command to end (close, system()) is not affected.
+let out_file = null;
+export function in_loop() {
+	const d = RUN + '/.run';
+	fs.mkdir(RUN); fs.mkdir(d); fs.chmod(d, 0700);
+	out_file = sprintf('%s/%s', d, fs.readlink('/proc/self') ?? 'out');
+};
+export function sh(cmd) {
+	if (!out_file) {
+		const p = fs.popen(cmd, 'r');
+		if (!p) return { code: -1, out: '' };
+		const out = p.read('all') ?? '';
+		return { code: p.close(), out };
+	}
+	fs.unlink(out_file);   // a new file: something a command left running may still write to the old one
+	const p = fs.popen(sprintf('{ %s\n} > %s', cmd, out_file), 'r');
+	if (!p) return { code: -1, out: '' };
+	const code = p.close(), out = fs.readfile(out_file) ?? '';
+	fs.unlink(out_file);
+	return { code, out };
+};
+
+// run a shell command line, return { code, out } (stderr in it too)
 let run_seen = {};   // command -> [ its last outcome, how often it repeated since it was written ]
 export function run(cmd) {
 	const v = verbose(), t = v ? ms() : 0;
-	const p = fs.popen(cmd + ' 2>&1', 'r');
-	if (!p) { if (v) vlog('run', cmd + ' -> could not start'); return { code: -1, out: '' }; }
-	const out = p.read('all') ?? '';
-	const code = p.close();
+	const r = sh(cmd + ' 2>&1'), code = r.code, out = r.out;
+	if (code == -1) { if (v) vlog('run', cmd + ' -> could not start'); return r; }
 	if (v) {
 		// the same command with the same outcome as last time (the routes every probe cycle puts back) is counted,
 		// not written again: the log keeps what changed or failed, and how often the rest repeated

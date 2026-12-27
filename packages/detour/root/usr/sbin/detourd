@@ -981,6 +981,7 @@ function do_pin(pol, ex) {
 }
 
 uloop.init();
+core.in_loop();
 const conn = ubus.connect();
 if (!conn) { warn('detourd: no ubus\n'); exit(1); }
 fs.mkdir(core.RUN);
@@ -1516,10 +1517,7 @@ function sub_speed(req) {
 // HS_FRESH means the server stopped answering it.
 const HS_FRESH = 180;
 function wg_handshake(dev, kind) {
-	const p = fs.popen(sprintf('%s show %s latest-handshakes 2>/dev/null', kind == 'amneziawg' ? 'awg' : 'wg', core.shq(dev)));
-	if (!p) return null;
-	const o = p.read('all') ?? '';
-	p.close();
+	const o = core.sh(sprintf('%s show %s latest-handshakes 2>/dev/null', kind == 'amneziawg' ? 'awg' : 'wg', core.shq(dev))).out;
 	if (!length(trim(o))) return null;
 	let last = 0;
 	for (let l in split(o, '\n')) { const m = match(l, /\t([0-9]+)/); if (m && int(m[1]) > last) last = int(m[1]); }
@@ -1539,14 +1537,13 @@ function wg_handshake(dev, kind) {
 function ks_counts() {
 	const ids = map(cfg.exits, (e) => e.id);
 	if (!length(ids)) return {};
-	const p = fs.popen(sprintf("for i in %s; do echo \"$i $(nft list chain inet detour ks$i 2>/dev/null | grep -oE 'packets [0-9]+' | head -n1 | cut -d' ' -f2)\"; done", join(' ', ids)));
+	const o = core.sh(sprintf("for i in %s; do echo \"$i $(nft list chain inet detour ks$i 2>/dev/null | grep -oE 'packets [0-9]+' | head -n1 | cut -d' ' -f2)\"; done", join(' ', ids))).out;
 	const by = {}, out = {};
 	for (let e in cfg.exits) by['' + e.id] = e.name;
-	for (let l in split(p?.read('all') ?? '', '\n')) {
+	for (let l in split(o, '\n')) {
 		const m = match(l, /^([0-9]+) ([0-9]+)$/);
 		if (m && by[m[1]]) out[by[m[1]]] = int(m[2]);
 	}
-	p?.close();
 	return out;
 }
 // the enabled policy that has this IPv4 address among its own addresses or the addresses of its domains
@@ -2248,9 +2245,7 @@ function ads_sources(names, lists) {
 	for (let n in names) { let d = n; while (index(d, '.') > 0) { pats[d] = true; d = substr(d, index(d, '.') + 1); } }
 	const pf = core.RUN + '/ads-pats';
 	fs.writefile(pf, join('\n', keys(pats)) + '\n');
-	const p = fs.popen('grep -HFx -f ' + core.shq(pf) + ' ' + join(' ', map(keys(files), (f) => core.shq(f))) + ' 2>/dev/null', 'r');
-	const text = p ? (p.read('all') ?? '') : '';
-	if (p) p.close();
+	const text = core.sh('grep -HFx -f ' + core.shq(pf) + ' ' + join(' ', map(keys(files), (f) => core.shq(f))) + ' 2>/dev/null').out;
 	fs.unlink(pf);
 	const has = {};   // domain in a list -> [ list labels ]
 	for (let l in split(text, '\n')) {
@@ -2294,8 +2289,8 @@ function ads_blocked(names) {
 		const pf = core.RUN + '/ads-pats-b';
 		fs.writefile(pf, join('\n', keys(pats)) + '\n');
 		const hits = (f) => {
-			const h = {}, p = fs.access(f) ? fs.popen('grep -Fx -f ' + core.shq(pf) + ' ' + core.shq(f) + ' 2>/dev/null', 'r') : null;
-			if (p) { for (let l in split(p.read('all') ?? '', '\n')) if (length(l)) h[l] = true; p.close(); }
+			const h = {};
+			if (fs.access(f)) for (let l in split(core.sh('grep -Fx -f ' + core.shq(pf) + ' ' + core.shq(f) + ' 2>/dev/null').out, '\n')) if (length(l)) h[l] = true;
 			return h;
 		};
 		const B = {}, A = hits(af);

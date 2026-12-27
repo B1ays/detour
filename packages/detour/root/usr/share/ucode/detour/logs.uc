@@ -80,9 +80,7 @@ export function archive() {
 	ct += '### flows by mark (ct mark & 0x' + sprintf('%x', L.both) + '), counts only\n';
 	const counts = {};
 	// read here, not through core.run: its verbose record would hold the start of the list - addresses of sites
-	const pp = fs.popen('conntrack -L 2>/dev/null', 'r');
-	const flows = pp ? (pp.read('all') ?? '') : '';
-	if (pp) pp.close();
+	const flows = core.sh('conntrack -L 2>/dev/null').out;
 	for (let line in split(flows, '\n')) {
 		const m = match(line, / mark=([0-9]+)/);
 		if (!m) continue;

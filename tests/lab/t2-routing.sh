@@ -208,6 +208,22 @@ R="ucode -L /usr/share/ucode /tmp/t2-race.uc"
 $R more & RP=$!; $R less; wait $RP; $R less; rm -f /tmp/t2-race.uc
 expect "two at once: no rule left without its table" "$(ip rule show | grep -c 'fwmark 0xfa0000/')" "0"
 expect "a rule per exit still" "$(ip rule show | grep -c 'lookup detour_')" "$NX"
+# a command of the daemon while children of its event loop end: the answer is whole (it came back empty)
+cat > /tmp/t2-loop.uc <<'U'
+import * as uloop from 'uloop';
+import * as core from 'detour.core';
+uloop.init(); core.in_loop();
+let n = 0, bad = 0, t;
+t = uloop.timer(10, function() {
+	for (let i = 1; i < 4; i++) uloop.process('/bin/sh', [ '-c', sprintf('i=0; while [ $i -lt %d ]; do i=$((i+1)); done', i * 300) ], {}, () => {});
+	const w = 'i=0; while [ $i -lt 2000 ]; do i=$((i+1)); done; ', r = core.run(w + 'echo a; ' + w + 'echo b; exit 7');
+	if (r.out != 'a\nb\n' || r.code != 7) bad++;
+	if (++n >= 40) uloop.end(); else t.set(10);
+});
+uloop.run();
+print(bad);
+U
+expect "40 commands while other children end: wrong answers" "$(ucode -L /usr/share/ucode /tmp/t2-loop.uc)" "0"; rm -f /tmp/t2-loop.uc
 
 kssec K; echo "== K. kill-switch counters"
 ksacc; KSS=0; expect "ks1 drops over the test" "$KS" "0"

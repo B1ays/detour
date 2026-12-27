@@ -97,6 +97,9 @@ function add(x, nets, L) {
 // what conntrack wrote since the last reading (whole lines only); true: the file grew too big - the caller starts anew
 function read() {
 	if (!cap) return false;
+	// the names first: they are read every 30 s, and a connection counted before its name was known went to the
+	// address, the next ones to the name - one site as two, its successes apart from its failures
+	dnsnames.poll();
 	const fh = fs.open(F);
 	if (!fh) return false;
 	fh.seek(cap.off);

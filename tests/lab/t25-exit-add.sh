@@ -155,8 +155,8 @@ grep -q "$K1" /tmp/detour/qr-* 2>/dev/null && bad "QR input left" || ok "QR inpu
 
 echo "== speed"
 uci set detour.main.speed_url='https://speed.cloudflare.com/__down?bytes=3000000'; uci commit detour
-R=$(ubus -t 30 call detour exit_speed '{"name":"sbx"}'); [ "$(echo "$R" | jsonfilter -e '@.ok')" = true ] && ok "through sbx: $(echo "$R" | jsonfilter -e '@.mbps') Mbit/s" || bad "speed sbx: $R"
-R=$(ubus -t 30 call detour exit_speed '{"name":"sbx","direct":true}'); [ "$(echo "$R" | jsonfilter -e '@.ok')" = true ] && ok "directly: $(echo "$R" | jsonfilter -e '@.mbps') Mbit/s" || bad "speed direct: $R"
+R=$(ubus -t 30 call detour exit_speed '{"name":"sbx"}'); [ "$(echo "$R" | jsonfilter -e '@.ok')" = true ] && ok "through sbx: $(echo "$R" | jsonfilter -e '@.mbps') Mbit/s" || bad "speed sbx: $(echo "$R" | tr -d '\n\t')"
+R=$(ubus -t 30 call detour exit_speed '{"name":"sbx","direct":true}'); [ "$(echo "$R" | jsonfilter -e '@.ok')" = true ] && ok "directly: $(echo "$R" | jsonfilter -e '@.mbps') Mbit/s" || bad "speed direct: $(echo "$R" | tr -d '\n\t')"
 
 echo "== why an exit does not work"
 mk() { printf 'vless://11111111-2222-3333-4444-555555555555@%s:443?security=tls&sni=x.example.org&type=tcp#%s' "$1" "$2" > $T/in; detour exit-add $T/in - "$2" >/dev/null; }

@@ -482,9 +482,8 @@ export function sub_fetch(o, dir, bind, check) {
 	if (bind) cfg += sprintf('interface = "%s"\n', q(bind));
 	fs.writefile(k, ''); fs.chmod(k, 0600); fs.writefile(k, cfg);
 	fs.writefile(body, ''); fs.chmod(body, 0600);
-	const p = fs.popen(sprintf("curl -fsS --connect-timeout 15 -m 40 -K '%s' -o '%s' 2>&1", k, body), 'r');
-	const err = p ? trim(p.read('all') ?? '') : 'no curl';
-	const code = p ? p.close() : 1;
+	const got = core.sh(sprintf("curl -fsS --connect-timeout 15 -m 40 -K '%s' -o '%s' 2>&1", k, body));
+	const err = trim(got.out), code = got.code;
 	const text = fs.readfile(body);
 	fs.unlink(k); fs.unlink(ca); fs.unlink(body);
 	// curl's first line only (mbedTLS adds a page of advice)

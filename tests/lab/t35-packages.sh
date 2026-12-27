@@ -60,7 +60,9 @@ ipid() { ubus call service list '{"name":"detour"}' | jsonfilter -e "@.detour.in
 exe() { readlink /proc/$(ipid $1)/exe 2>/dev/null; }
 up() { [ -n "$(ipid $1)" ] && [ -d /proc/$(ipid $1) ] && echo up; }
 replaced() {   # replaced <instance> <package>: a new file in place of its binary, then the action of LuCI's "Update"
-	b=$(exe $1); [ -n "$b" ] || { bad "$1 does not run"; return; }
+	b=/usr/bin/$2
+	# (a process just forked is still procd's file until its exec)
+	waitfor yes "[ \"\$(exe $1)\" = $b ] && echo yes" 15 || { bad "$1 does not run from $b: $(exe $1)"; return; }
 	p=$(ipid $1); /etc/init.d/detour reload; sleep 4
 	[ "$(ipid $1)" = "$p" ] && ok "$1: a reload with the same binary leaves it alone" || bad "$1 restarted by a plain reload"
 	p=$(ipid $1)
