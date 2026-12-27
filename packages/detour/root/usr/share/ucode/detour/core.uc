@@ -361,10 +361,12 @@ export function mark_idle(cfg) {
 		const g = (s.composite == '1') ? replace(s['.name'], /_eng$/, '') : null;
 		eng[s.device ?? s['.name']] = { name: s['.name'], via: g ? (vias[g] ?? []) : (s.via ? [ s.via ] : []), ways: g ? members[g] : 1 };
 	});
+	// what an exit connects through: a proxy exit has it on its engine, a WireGuard / AmneziaWG one on itself
+	const via_of = (e) => eng[e.device] ? eng[e.device].via : (e.via ? [ e.via ] : []);
 	// a composite exit stops when the way of every member is off; else it goes on without those (engines.uc)
 	for (let e in cfg.exits) {
 		const x = eng[e.device];
-		const via = x ? x.via : (e.via ? [ e.via ] : []);
+		const via = via_of(e);
 		const off = filter(map(via, (v) => way_off(c, v)), (v) => v);
 		e.via_off = (length(off) && length(off) == (x?.ways ?? 1)) ? off[0] : null;
 	}
@@ -372,10 +374,12 @@ export function mark_idle(cfg) {
 	const need = {};
 	for (let p in cfg.policies) if (p.enabled && !p.block && !p.direct) for (let n in p.exits) need[n] = true;
 	for (let n in keys(warm)) need[n] = true;
+	// an exit without an engine is never idle (netifd keeps its tunnel up, in a policy or not): its way must be up too
+	for (let e in cfg.exits) if (e.enabled && !eng[e.device]) need[e.name] = true;
 	for (let grew = true; grew;) {
 		grew = false;
 		for (let e in cfg.exits) {
-			for (let v in ((need[e.name] && !e.via_off) ? eng[e.device]?.via : null) ?? [])
+			for (let v in (need[e.name] && !e.via_off) ? via_of(e) : [])
 				if (!need[v] && !way_off(c, v)) { need[v] = true; grew = true; }
 		}
 	}

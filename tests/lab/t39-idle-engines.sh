@@ -10,7 +10,7 @@ running() { ps w | grep -v grep | grep -c "engines/$1.json"; }
 st() { ubus call detour status | jsonfilter -e "@.exits[@.name='$1'].$2"; }
 apply() { uci commit detour; /etc/init.d/detour reload >/dev/null 2>&1; sleep 3; }
 cleanup() {
-	uci -q delete detour.px.enabled; uci -q delete detour.xr.via; uci -q delete detour.sb.via; uci -q delete detour.warp.via; uci -q delete detour.alt.enabled
+	uci -q delete detour.px.enabled; uci -q delete detour.xr.via; uci -q delete detour.sb.via; uci -q delete detour.warp.via; uci -q delete detour.alt.enabled; uci -q delete detour.vpn.enabled
 	uci -q delete detour.px.exit; uci add_list detour.px.exit=sbx; uci add_list detour.px.exit=xrx; rm -f /tmp/detour/warm.json
 	apply
 }
@@ -47,7 +47,15 @@ echo "== an exit another one connects through runs"
 uci set detour.xr.via=sbx; uci set detour.px.enabled=1; uci set detour.px.exit=xrx; apply
 waitfor 1 "running xr" 20 && waitfor 1 "running sb" 20 && ok "xrx in use and sbx (its via) run" || bad "sb $(running sb), xr $(running xr)"
 [ "$(st sbx idle)" = false ] && ok "sbx not idle" || bad "sbx idle"
-uci -q delete detour.px.exit; uci add_list detour.px.exit=sbx; uci add_list detour.px.exit=xrx; uci -q delete detour.xr.via
+echo "-- a WireGuard exit through it (its via is on the exit, not on an engine)"
+uci set detour.px.enabled=0; uci -q delete detour.xr.via; uci set detour.warp.via=sbx; rm -f /tmp/detour/warm.json; apply
+waitfor 1 "running sb" 20 && [ "$(st sbx idle)" = false ] && ok "warp in use: sbx (its via) runs" || bad "sb $(running sb), sbx idle $(st sbx idle)"
+waitfor 0 "running xr" 20 && ok "xrx, used by nothing, does not" || bad "xr runs"
+waitfor 1 "ping -c 1 -W 2 -I wgx1 10.200.1.2 2>/dev/null | grep -c ' 0% packet loss'" 30 && ok "warp works through it" || bad "no answer through wgx1"
+uci set detour.vpn.enabled=0; apply; sleep 3
+[ "$(running sb)" = 1 ] && [ "$(st sbx idle)" = false ] && ok "no policy uses warp: its tunnel is up all the same, so is sbx" || bad "sb $(running sb), sbx idle $(st sbx idle)"
+uci -q delete detour.vpn.enabled; uci -q delete detour.warp.via; uci set detour.px.enabled=1
+uci -q delete detour.px.exit; uci add_list detour.px.exit=sbx; uci add_list detour.px.exit=xrx
 
 echo "== the exit they connect through is switched off: they stop too, whatever they run on"
 uci set detour.xr.via=alt; uci set detour.sb.via=xrx; uci set detour.warp.via=alt; apply
