@@ -117,6 +117,8 @@ function stateBadge(x) {
 	if (!x.enabled) return E('span', { 'class': 'detour-badge off' }, _('switched off'));
 	if (x.via_off) return E('span', { 'class': 'detour-badge off' }, _('stopped'));
 	if (x.idle) return E('span', { 'class': 'detour-badge off' }, _('not in use'));
+	if (x.healthy && x.outside === false)
+		return E('span', { 'class': 'detour-badge bad', 'title': _('The tunnel is up and Cloudflare answers through it, but nothing outside Cloudflare does: sites and the exits that connect through it do not work') }, _('only Cloudflare answers'));
 	if (x.healthy) return E('span', { 'class': 'detour-badge ok' }, _('working'));
 	if (x.checking) return E('span', { 'class': 'detour-badge off', 'title': _('Started, the first checks are running') }, _('checking…'));
 	return E('span', { 'class': 'detour-badge bad' }, x.up ? _('not responding') : _('down'));

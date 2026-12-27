@@ -200,6 +200,7 @@ RU_NOTIFY = {
 	'the engine chosen for it is not installed': 'выбранный для неё движок не установлен',
 	'wrong subscription address': 'неверный адрес подписки',
 	'the subscription address points into the local network': 'адрес подписки указывает во внутреннюю сеть',
+	"The provider's internet did not answer for %s; the exits were not switched": 'Интернет у провайдера не отвечал %s; выходы не переключались',
 	"The provider's internet is back (it was gone for %s)": 'Интернет у провайдера вернулся (не было %s)',
 	"The provider's internet is gone. Messages about the exits wait until it is back": 'Пропал интернет у провайдера. Сообщения о выходах подождут его возвращения',
 	'The router rebooted, Detour works: %d of %d exits work': 'Роутер перезагрузился, Detour работает: выходов работает %d из %d',

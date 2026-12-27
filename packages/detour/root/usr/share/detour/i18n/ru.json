@@ -31,6 +31,7 @@
 	"The encrypted DNS servers do not answer: the router looks up the names of the VPN servers (and all names while the exits are down) at the provider's DNS until they do": "Шифрованные DNS-серверы не отвечают: пока имена VPN-серверов (а пока выходы не работают — и все имена) роутер узнаёт у DNS провайдера",
 	"The list %s did not update: %s. %s": "Список %s не обновился: %s. %s",
 	"The previous one works (entries: %d)": "Работает прежний (записей: %d)",
+	"The provider's internet did not answer for %s; the exits were not switched": "Интернет у провайдера не отвечал %s; выходы не переключались",
 	"The provider's internet is back (it was gone for %s)": "Интернет у провайдера вернулся (не было %s)",
 	"The provider's internet is gone. Messages about the exits wait until it is back": "Пропал интернет у провайдера. Сообщения о выходах подождут его возвращения",
 	"The router rebooted, Detour works: %d of %d exits work": "Роутер перезагрузился, Detour работает: выходов работает %d из %d",

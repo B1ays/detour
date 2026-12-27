@@ -93,6 +93,12 @@ let events = [];
 let switches = 0, last_switch = null, auth_state = 'ok';
 let down_noted = {};
 let opened = {};          // policies with on_down 'direct' that go directly now (all their exits down): name -> id
+let fresh_cfg = true;     // the configuration was just loaded: a policy that moves for it takes its open flows along
+// the provider's line, asked when an exit fails (LN.check, below wan_dev): ok_at - when it last answered; down - since
+// when nothing answers past the exits either; back - when it came back. LN: called from above their declarations
+const LN = { check: null, up: null };
+const OUT = { state: () => null };   // what warp_outside found
+let line = { ok_at: 0, at: 0, busy: false, down: null, back: 0 };
 let bal = {};             // policies spread over several exits (balance): policy id -> [ exit ids ] as set in nft now
 let bkey = {}, bshare = {};   // ... what the chain was written from; how many buckets each exit has
 let aw = {}, aw_at = {};  // balance_adapt: policy name -> { exit name: weight } from the speed of the exits; when set
@@ -205,6 +211,17 @@ function spread(p) {
 	const ok = filter(map(p.exits, (n) => cfg.by_name[n]), (e) => healthy(e));
 	const take = filter(ok, (e) => trusted(e) || index(had, e.id) >= 0);
 	return map(length(take) ? take : ok, (e) => e.id);
+}
+
+// The provider's line is out (or its check runs this moment, or it came back seconds ago and the exits are still
+// connecting): another exit would not help, and a switch would only reset the connections. An exit whose device is
+// gone failed by itself: not held.
+function line_hold() { return line.busy || line.down != null || time() - line.back < cfg.main.probe_timeout + 4; }
+function held(p, cur) {
+	if (!line_hold()) return false;
+	const on = p.balance ? (bal['' + p.id] ?? []) : (cur ? [ cur ] : []);
+	const bad = filter(map(on, (id) => core.exit_by_id(cfg, id)), (e) => e && !healthy(e));
+	return length(bad) > 0 && !length(filter(bad, (e) => !e.enabled || e.idle || !net.dev_up(e.device)));
 }
 
 function choose(p) {
@@ -335,10 +352,20 @@ function spread_apply(p, cur) {
 function evaluate() {
 	if (off || !ready()) return;
 	let changed = false;
+	// an exit went down: the flows a policy left on it when it moved back up its list (below) would hang on it
+	for (let e in cfg.exits) {
+		const h = health[e.name];
+		if (!h?.drop || (line_hold() && net.dev_up(e.device))) continue;
+		delete h.drop;
+		for (let p in cfg.policies)
+			if (p.enabled && !p.block && !p.direct && !p.balance && index(p.exits, e.name) >= 0 && active['' + p.id] != e.id)
+				net.flush_conntrack_policy(p.id, e.id);
+	}
 	for (let p in cfg.policies) {
 		if (!p.enabled || p.block || p.direct) continue;   // "Block" and "Directly" have no exits to choose
 		const want = choose(p);
 		const cur = active['' + p.id];
+		if (!pins[p.name] && held(p, cur)) continue;
 		if (want == null) {
 			// told only when it lasts (main.alert_hold): a blip of a second or two is not an outage
 			const d = (down_noted[p.name] ??= { t: time(), told: false });
@@ -377,14 +404,18 @@ function evaluate() {
 		if (was_open) { delete opened[p.name]; ev(sprintf('policy %s: an exit works again - through it', p.name)); }
 		// the flows it opened directly (podirect: the policy mark, no exit) go through the exit from now on
 		if (was_open) net.flush_conntrack_policy(p.id, 0);
-		// flows of this policy pinned to the old exit are dropped, the next packet re-classifies
-		if (cur) net.flush_conntrack_policy(p.id, cur);
+		// flows of this policy pinned to the old exit are dropped, the next packet re-classifies. Not when the policy
+		// goes back up its list from an exit that works: the open connections end where they are, new ones go up
+		const cur_e = cur ? core.exit_by_id(cfg, cur) : null;
+		const soft = cur_e && !fresh_cfg && !pins[p.name] && index(p.exits, cur_e.name) >= 0 && healthy(cur_e);
+		if (cur && !soft) net.flush_conntrack_policy(p.id, cur);
 		active['' + p.id] = want;
 		changed = true;
 		switches++; last_switch = time();
 		ev(sprintf('policy %s: %s -> %s%s', p.name, cur ? exit_name(cur) : '-', exit_name(want), pins[p.name] ? ' (pinned ' + pins[p.name] + ')' : ''));
 		if (cur) tell('switch', 'switch:' + p.name, sprintf(_('Policy %s switched: %s → %s'), pl(p), xl(cur), xl(want)));
 	}
+	fresh_cfg = false;
 	if (changed) fw.save_active(active);
 	update_dns();
 }
@@ -464,6 +495,9 @@ function probe_result(e, good, ms) {
 		h.ok = true; h.fails = 0; h.last_ok = time(); h.ms = ms;
 		// answering since: 0 = never failed (trusted at once, see trusted())
 		h.good_since ??= h.failed ? time() : 0;
+		delete h.drop;
+		// something answers: the line works. The others get a moment to come back before a policy moves
+		if (line.down != null) LN.up(sprintf('exit %s answers', e.name));
 	}
 	else { h.fails++; h.failed = true; h.good_since = null; if (h.fails >= cfg.main.fails) h.ok = false; }
 	hist_add(e.name, good ? ms : -1);
@@ -471,13 +505,33 @@ function probe_result(e, good, ms) {
 	if (was != now) {
 		ev(sprintf('exit %s %s', e.name, now ? 'up' : 'down'));
 		// the message about "down" waits main.alert_hold seconds (alerts()); "up" is said only after it
-		if (!now) { h.down_at = time(); h.told = false; }
+		if (!now) { h.down_at = time(); h.told = false; h.drop = true; h.why = null; }
 		else {
 			if (h.told) tell('exit_up', null, sprintf(_('Exit %s works again (it did not answer for %s)'), watch.q(e.label ?? e.name), watch.dur(time() - h.down_at)));
-			h.down_at = null; h.told = false;
+			h.down_at = null; h.told = false; h.why = null;
 		}
 	}
+	// failing: is it the line? Known before the policies move (only around the change: an exit that stays down is
+	// no reason to go on asking)
+	if (!good && h.fails <= cfg.main.fails + 1) LN.check();
 	evaluate();
+}
+
+// several requests at once: cb(true) at the first that succeeds, cb(false) when all have failed
+function ask(cmds, cb) {
+	let left = length(cmds), told = false;
+	if (!left) return cb(false);
+	for (let c in cmds) loop.process('/bin/sh', [ '-c', c ], {}, function(code) {
+		left--;
+		if (told || (code != 0 && left > 0)) return;
+		told = true;
+		cb(code == 0);
+	});
+}
+// an address through an exit's device: any HTTP answer (a proxy exit's tun takes every TCP connection itself, so a
+// connection alone says nothing)
+function outside_cmd(dev, url, limit) {
+	return sprintf("c=$(curl -s -k -o /dev/null -m %d --interface %s -w '%%{http_code}' %s 2>/dev/null); [ -n \"$c\" ] && [ \"$c\" != 000 ]", limit, core.shq(dev), core.shq(url));
 }
 
 function probe(e) {
@@ -485,19 +539,43 @@ function probe(e) {
 	// one probe of an exit at a time: a slow answer must not be counted twice by the probes started after it
 	if (!cmd || !e.enabled || e.idle || probing[e.name]) return;
 	probing[e.name] = true;
-	const t_start = clock(true);
-	const proc = loop.process(cmd[0], slice(cmd, 1), {}, function(code) {
+	const since = (t0) => { const t = clock(true); return (t[0] - t0[0]) * 1000 + int((t[1] - t0[1]) / 1000000); };
+	const t_start = clock(true), limit = cfg.main.probe_timeout;
+	// the second address (main.probe_second), for the checks of 1.1.1.1 only - an address of the owner's choice is what
+	// they want checked. Asked when the first failed or is silent for 3 s, within the same time limit: a dead exit
+	// is noticed no later than with one address
+	const second = match(e.probe, /^https?:\/\/1\.(1\.1\.1|0\.0\.1)\//) ? cfg.main.probe_second : [];
+	let fin = false, a_done = false, b_run = false, b_done = !length(second), tm = null;
+	const answer = function(good, ms, how) {
+		if (fin) return;
+		fin = true;
+		if (tm) { tm.cancel(); tm = null; }
 		delete probing[e.name];
-		if (code == -1) return;   // it did not start (fork failed): no answer about the exit
-		if (core.verbose()) {
-			const t = clock(true);
-			core.vlog('probe', sprintf('%s via %s: %s -> %s (%d ms)', e.name, e.device, e.probe, code == 0 ? 'ok' : 'failed, code ' + code,
-				(t[0] - t_start[0]) * 1000 + int((t[1] - t_start[1]) / 1000000)));
+		if (core.verbose()) core.vlog('probe', sprintf('%s via %s: %s (%d ms)', e.name, e.device, how, ms));
+		probe_result(e, good, ms);
+	};
+	const run_b = function() {
+		if (fin || b_run || b_done) return;
+		b_run = true;
+		const t_b = clock(true);
+		ask(map(second, (u) => outside_cmd(e.device, u, max(2, limit - int(since(t_start) / 1000)))), function(ok) {
+			b_done = true;
+			if (ok) answer(true, since(t_b), sprintf('%s -> no answer, the second address -> ok', e.probe));
+			else if (a_done) answer(false, since(t_start), sprintf('%s -> failed, the second address -> failed', e.probe));
+		});
+	};
+	if (!b_done) tm = loop.timer(min(3000, limit * 500), () => { tm = null; run_b(); });
+	const proc = loop.process(cmd[0], slice(cmd, 1), {}, function(code) {
+		a_done = true;
+		if (code == -1) {   // it did not start (fork failed): no answer about the exit
+			if (!fin) { fin = true; if (tm) tm.cancel(); delete probing[e.name]; }
+			return;
 		}
-		const t = clock(true);
-		probe_result(e, code == 0, (t[0] - t_start[0]) * 1000 + int((t[1] - t_start[1]) / 1000000));
+		if (code == 0) answer(true, since(t_start), e.probe + ' -> ok');
+		else if (b_done) answer(false, since(t_start), sprintf('%s -> failed, code %d', e.probe, code));
+		else run_b();
 	});
-	if (!proc) delete probing[e.name];
+	if (!proc && !fin) { fin = true; if (tm) tm.cancel(); delete probing[e.name]; }
 }
 
 function guard() {
@@ -671,6 +749,7 @@ function ads_pause(minutes) {
 function load_all(reason) {
 	log_sync();
 	cfg = core.load();
+	fresh_cfg = true;
 	off = !cfg.main.enabled;
 	if (off) {
 		// switched off in the settings: the table, the rules and the DNS management go (fw.start does it)
@@ -865,7 +944,7 @@ function status() {
 		push(ex, { name: e.name, id: e.id, device: e.device, enabled: e.enabled, idle: e.idle, via_off: e.via_off, warm: e.warm, up: net.dev_up(e.device),
 			healthy: healthy(e), checking: checking(e), probe: e.probe, fails: h.fails ?? 0,
 			speed: cap[e.name] ? { mbps: int(cap[e.name].mbps * 10 + 0.5) / 10.0, src: cap[e.name].src, at: cap[e.name].at } : null, last_ok: h.last_ok, ms: h.ms, drops: nft.counter_drops(e.id),
-			trust_left: healthy(e) ? trust_left(e) : null,
+			trust_left: healthy(e) ? trust_left(e) : null, why: h.why == '?' ? null : h.why, outside: healthy(e) ? OUT.state(e.name) : null,
 			colo: warp_colo(e.name)[0], colo_country: warp_colo(e.name)[1],
 			rx: int(fs.readfile(sprintf('/sys/class/net/%s/statistics/rx_bytes', e.device)) ?? 0),
 			tx: int(fs.readfile(sprintf('/sys/class/net/%s/statistics/tx_bytes', e.device)) ?? 0) });
@@ -883,7 +962,7 @@ function status() {
 	return { version: core.VERSION, uptime: time() - t0, exits: ex, policies: pol, blocked: nft.counter_blocked(), dns: dns_mode ?? cfg.main.dns, dns_plain,
 		dns_refused: dns.refused(),
 		dnsproxy: !!core.dnsproxy_bin(), socks: socks.info(cfg),
-		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, fw: fw.state(), events, extip, log: log_state() };
+		switches, last_switch, engines: engines.list(), lists: lists_status(), lists_memory: listmem.budget(), subscriptions: lists_status('subs'), auth: auth.status(), notify_queued: notify.queued(), wan: watch.wan_down() || line.down != null ? 'down' : 'up', notify_quiet: watch.quiet(), errors: apply_errors, fw: fw.state(), events, extip, log: log_state() };
 }
 
 function do_pin(pol, ex) {
@@ -1272,6 +1351,71 @@ function direct_curl() {
 function wan_dev() {
 	const m = match(core.run('ip -4 route show default table main').out, /dev ([^ \n]+)/);
 	return m ? m[1] : null;
+}
+
+// Does the provider's line work? Asked past the exits when one fails, and every 5 min to know that it can be asked at
+// all: "no answer" counts only on a line that answered in the last 15 min (one that never lets these addresses through
+// must not stop the policies from switching). While it is out: every 3 s, and the exits are checked at once - one that
+// answers ends it.
+const LINE_KNOWN = 900;
+LN.up = function(why) {
+	const s = time() - line.down;
+	line.down = null; line.back = line.ok_at = time();
+	ev(sprintf('line: works again after %d s (%s)', s, why));
+	if (s >= cfg.main.alert_hold && !watch.quiet())
+		notify.event('wan', null, sprintf(_("The provider's internet did not answer for %s; the exits were not switched"), watch.dur(s)));
+	for (let e in cfg.exits) probe(e);
+	loop.timer((cfg.main.probe_timeout + 5) * 1000, () => { if (!off) evaluate(); });
+};
+LN.check = function() {
+	if (off || line.busy || !length(cfg.main.line_check) || (!line.down && time() - line.at < 2)) return;
+	const dev = wan_dev();
+	if (!dev) return;   // no default route: watch.uc tells that
+	line.busy = true; line.at = time();
+	ask(map(cfg.main.line_check, (u) => sprintf("c=$(%s -s -k -o /dev/null --connect-timeout 3 -m 4 --interface %s -w '%%{time_connect}' %s 2>/dev/null); [ -n \"$c\" ] && [ \"$c\" != 0.000000 ]",
+		direct_curl(), core.shq(dev), core.shq(u))), function(ok) {
+		line.busy = false;
+		if (off) return;
+		if (ok) {
+			if (line.down != null) LN.up('answers directly');
+			line.ok_at = time();
+		}
+		else if (line.down == null && time() - line.ok_at < LINE_KNOWN
+			&& !length(filter(cfg.exits, (e) => (health[e.name]?.last_ok ?? 0) > line.at))) {
+			line.down = time();
+			ev('line: no answer past the exits either - the policies stay on their exits');
+			for (let e in cfg.exits) probe(e);
+		}
+		if (line.down != null) loop.timer(3000, () => LN.check());
+		evaluate();
+	});
+};
+function line_tick() { if (!line.down && length(cfg.exits) && time() - line.at >= 300) LN.check(); }
+
+// A WARP tunnel can be up and reach nothing but Cloudflare, where 1.1.1.1 is: asked every 2 min (30 s while in doubt)
+// for an address outside. Told in the log and in LuCI; the exit's state stays what its checks say.
+const wout = {};
+OUT.state = (n) => wout[n]?.state ?? null;
+function warp_outside() {
+	if (off || line_hold() || !length(cfg.main.probe_second)) return;
+	const c = cursor();
+	for (let x in cfg.exits) {
+		const e = x;   // not the loop variable: the callback below would see the last exit
+		if (c.get('detour', e.name, 'warp') != '1') continue;
+		const s = (wout[e.name] ??= { at: 0, bad: 0, busy: false, state: null });
+		if (!healthy(e)) { s.bad = 0; s.state = null; continue; }
+		if (s.busy || time() - s.at < (s.bad ? 25 : 120)) continue;
+		s.busy = true; s.at = time();
+		ask(map(cfg.main.probe_second, (u) => outside_cmd(e.device, u, 6)), function(ok) {
+			s.busy = false;
+			if (line_hold() || !healthy(e)) return;
+			if (ok) {
+				if (s.state === false) ev(sprintf('WARP %s: addresses outside Cloudflare answer again', e.name));
+				s.bad = 0; s.state = true;
+			}
+			else if (++s.bad == 2) { s.state = false; ev(sprintf('WARP %s: connected, but nothing outside Cloudflare answers through it', e.name)); }
+		});
+	}
 }
 
 // "Speed": like a speed test site - SPEED_N downloads at once, again and again for SPEED_T s, of a big file over plain
@@ -1728,14 +1872,36 @@ function action_text(d) {
 	return length(out) ? sprintf(_('What may help: %s (Exits → Check).'), join('; ', out)) : null;
 }
 
+// why an exit is down while the line works, in a few words for the log: the WARP it rides, else what the diagnosis says
+const WHY_LOG = {
+	down: 'its server does not answer, through another exit neither', silent: 'its server does not answer',
+	blocked: 'its server answers through another exit: the way to it is blocked', hs_stale: 'the server does not answer the handshake',
+	hs_fresh: 'the server answers the handshake, but nothing gets through the tunnel',
+	nodev: 'its engine did not start', via_down: 'the exit it connects through is down',
+};
+function why_down(e, cb) {
+	const v = e.via ? cfg.by_name[e.via] : null;
+	const rest = () => diag_exit(e.name, (d) => cb(sprintf('the line works; %s', WHY_LOG[d.verdict] ?? 'the server or the way to it (' + d.verdict + ')')));
+	if (!v || !healthy(v) || cursor().get('detour', v.name, 'warp') != '1' || !length(cfg.main.probe_second)) return rest();
+	ask(map(cfg.main.probe_second, (u) => outside_cmd(v.device, u, 6)), (ok) => ok ? rest()
+		: cb(sprintf('the line works; WARP %s, which it connects through, reaches nothing outside Cloudflare', v.name)));
+}
+
 // exits that stopped answering and stayed so for main.alert_hold seconds: now it is worth a message
 // (here, below diag_exit and verdict_text: ucode resolves a name not declared yet as a global - calling it
 // from above crashed the daemon the first time an exit stayed down)
 function alerts() {
-	for (let e in cfg.exits) {
+	for (let x in cfg.exits) {
+		const e = x;   // a loop variable is one for all the callbacks below: they would name the last exit
 		const h = health[e.name];
 		if (!h?.down_at || h.told || time() - h.down_at < cfg.main.alert_hold) continue;
 		if (!e.enabled || e.idle) { h.down_at = null; continue; }
+		if (line_hold()) continue;   // the line's fault, or not known yet
+		// why, for the log: once per failure
+		if (!h.why) {
+			h.why = '?';
+			why_down(e, function(w) { if (h.down_at) { h.why = w; ev(sprintf('exit %s: %s', e.name, w)); } });
+		}
 		// the message says why, when the router can tell (diag_exit, a few seconds); nothing to send - no check
 		const nc = notify.config();
 		if (h.diag || watch.quiet() || !nc.enabled || index(nc.events, 'exit_down') < 0) continue;
@@ -1990,6 +2156,7 @@ function warp_check() {
 			// one that reaches Cloudflare through another exit (via) is not judged by the provider's path: the scanner and
 			// the masking checks go directly, so no move / masking change on its own (LuCI's "scan now" still runs)
 			if (e.via) continue;
+			if (line_hold()) continue;   // the line is out: no other address or masking would help
 			// '0' = off; the first check waits 2 min after start (exits come up, a move at boot would cut the tunnel)
 			const every = int(c.get('detour', e.name, 'warp_check') ?? c.get('detour', 'main', 'warp_check') ?? 900);
 			if (every <= 0 || time() - t0 < 120) continue;
@@ -2499,6 +2666,8 @@ function aaaa_watch() {
 let iptick;
 iptick = loop.timer(20000, function() {
 	try { ip_watch(); } catch (x) { core.log('ip watch: ' + x); }
+	try { line_tick(); } catch (x) { core.log('line check: ' + x); }
+	try { warp_outside(); } catch (x) { core.log('warp outside: ' + x); }
 	try { update_check(); } catch (x) { core.log('update check: ' + x); }
 	try { dns_probe(); } catch (x) { core.log('dns probe: ' + x); }
 	try { aaaa_watch(); } catch (x) { core.log('aaaa watch: ' + x); }

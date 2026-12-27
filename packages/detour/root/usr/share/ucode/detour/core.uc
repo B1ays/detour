@@ -410,6 +410,11 @@ export function load(conf) {
 		// an HTTPS probe through a chained proxy takes 2-4 s when all is well (measured on the BE7000): the limit
 		// must be well above that, or a slow handshake counts as a failure
 		probe_timeout: int(m.probe_timeout ?? 8) || 8,
+		// the second opinion of a check of 1.1.1.1 (an exit is not down because one address is): outside Cloudflare, so
+		// it also tells a WARP that reaches nothing but Cloudflare. Any HTTP answer counts. '0': none
+		probe_second: filter(as_list(m.probe_second ?? [ 'https://8.8.8.8/', 'https://9.9.9.9/' ]), (x) => match(x, /^https?:\/\/[^ ]+$/)),
+		// asked directly, past the exits, when one fails: does the provider's line work (a TCP connection to any). '0': never
+		line_check: filter(as_list(m.line_check ?? [ 'https://77.88.8.8/', 'https://8.8.8.8/', 'https://1.1.1.1/' ]), (x) => match(x, /^https?:\/\/[^ ]+$/)),
 		// "exit down" / "policy blocked" are told only when it lasts this long, seconds (0 = at once)
 		alert_hold: int(m.alert_hold ?? 10),
 		ipv6_block: m.ipv6_block,              // null = auto (on when a policy takes all IPv4: 0.0.0.0/0)
