@@ -55,4 +55,30 @@ waitfor false running 120 && [ "$(code)" = 0 ] && ! grep -q 'Not continuing' /tm
 cp /tmp/t35-feeds $L
 apk update -q >/dev/null 2>&1
 
+echo "== a replaced program runs at once: procd itself does not see that a binary changed"
+ipid() { ubus call service list '{"name":"detour"}' | jsonfilter -e "@.detour.instances.$1.pid"; }
+exe() { readlink /proc/$(ipid $1)/exe 2>/dev/null; }
+up() { [ -n "$(ipid $1)" ] && [ -d /proc/$(ipid $1) ] && echo up; }
+replaced() {   # replaced <instance> <package>: a new file in place of its binary, then the action of LuCI's "Update"
+	b=$(exe $1); [ -n "$b" ] || { bad "$1 does not run"; return; }
+	p=$(ipid $1); /etc/init.d/detour reload; sleep 4
+	[ "$(ipid $1)" = "$p" ] && ok "$1: a reload with the same binary leaves it alone" || bad "$1 restarted by a plain reload"
+	p=$(ipid $1)
+	cp -p $b $b.t35 && cp $b $b.new && mv $b.new $b
+	c pkg_run "{\"action\":\"upgrade\",\"packages\":\"$2\"}" >/dev/null
+	# dnsproxy may ignore SIGTERM: procd kills it after some seconds
+	waitfor false running 120
+	waitfor yes "[ \"\$(ipid $1)\" != $p ] && [ \"\$(exe $1)\" = $b ] && echo yes" 20
+	[ -n "$(ipid $1)" ] && [ "$(ipid $1)" != "$p" ] && [ "$(exe $1)" = "$b" ] && ok "$1: runs from the new file" || bad "$1: pid $p -> $(ipid $1), $(exe $1)"
+	mv $b.t35 $b
+}
+dns0=$(uci -q get detour.main.dns)
+uci set detour.main.dns=encrypted; uci commit detour; /etc/init.d/detour reload
+waitfor up "up dnsfb" 20
+replaced dnsfb dnsproxy
+e=$(ubus call service list '{"name":"detour"}' | grep -o '"engine_[A-Za-z0-9_]*"' | tr -d '"' | while read n; do case "$(exe $n)" in */sing-box) echo $n; break ;; esac; done)
+[ -n "$e" ] && replaced $e sing-box || echo "  note: no sing-box engine runs here"
+if [ -n "$dns0" ]; then uci set detour.main.dns=$dns0; else uci -q delete detour.main.dns; fi
+uci commit detour; /etc/init.d/detour reload
+
 echo "RESULT: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"

@@ -20,6 +20,13 @@ go_limits() {   # go_limits <share of the RAM: divisor> <minimum MiB>
 	procd_set_param limits nofile="65535 65535"
 }
 
+# An upgraded program: procd restarts an instance when its command, files or environment change, not when the binary
+# behind the command was replaced, and the old version would run on until the next restart. So the binary's date and
+# size are in the environment. After the other "env" of the instance: procd_set_param starts that list anew.
+bin_stamp() {   # bin_stamp <binary>
+	procd_append_param env DETOUR_BIN="$(date -r "$1" +%s 2>/dev/null)-$(ls -Lln "$1" 2>/dev/null | awk '{ print $5 }')"
+}
+
 # QUIC (Hysteria2, TUIC, HTTP/3) asks for socket buffers of several MB; OpenWrt allows about 200 KB, and bursts are
 # lost. Raised to 4 MB, never lowered (another package may have set more); the default stays as it is.
 udp_buffers() {
@@ -61,6 +68,7 @@ dnsproxy_instance() {
 	procd_set_param user dnsproxy
 	procd_set_param group dnsproxy
 	go_limits 16 24
+	bin_stamp $bin
 	[ -f /etc/capabilities/dnsproxy.json ] && procd_set_param capabilities /etc/capabilities/dnsproxy.json
 	procd_set_param respawn 3600 5 0
 	procd_set_param stderr 1
@@ -81,6 +89,7 @@ engine_instances() {
 		*) go_limits 8 40
 			procd_set_param file /tmp/detour/engines/$name.json ;;
 		esac
+		bin_stamp $bin
 		procd_set_param respawn 3600 5 0
 		procd_set_param stderr 1
 		procd_close_instance
@@ -101,6 +110,7 @@ socks_instance() {
 		procd_set_param group dtsocks
 		# restart when its config (port, login, addresses) changes
 		procd_set_param file $conf
+		bin_stamp $bin
 		procd_set_param respawn 3600 5 0
 		procd_set_param stderr 1
 		procd_close_instance
